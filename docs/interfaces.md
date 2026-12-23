@@ -1,0 +1,116 @@
+# Interfaces
+
+`crates/contracts` holds the types, traits and checks that every other part is built on. It reads no file, calls no system function and opens no connection. The comments in the code say what each type means. This page says how they fit together and how to add to them.
+
+| Module | What it covers |
+|---|---|
+| `action` | The registry entry of an action, its input, `prepare`, `execute` and the call between them |
+| `approval`, `canonical` | A person's yes to one exact call, and the hash that ties the two together |
+| `view` | The tree that built-in actions and extensions both draw |
+| `message` | Everything between the launcher, its windows, an extension process and the builder |
+| `capability` | One small trait for each thing the system can do |
+| `storage`, `settings` | What is kept, where, for how long, and how both formats move forward |
+| `clock`, `random`, `outbound` | Time, chance and the internet, so that a test can replace them |
+| `problem` | The one error that reaches the person |
+| `tokens` | The names of the design tokens. The values are in the interface |
+| `names`, `value`, `system`, `task` | Checked ids, plain values, the two systems and small helpers for async code |
+
+## One action, from Enter to result
+
+1. The launcher collects the input and calls `OperationSpec::accept`, which fills in defaults and refuses what does not fit. Input from a model goes the same way.
+2. The handler's `prepare` looks up the exact targets and returns a `ResolvedCall`. It changes nothing.
+3. `OperationSpec::check` refuses a call that belongs to another operation or goes beyond its registry entry: another host, an undeclared input, something private that is not listed, a link that the call does not name, a change without a target, or anything online while the person is still typing.
+4. The call becomes an `UncheckedCall`, which `execute` asks for. There are three ways to get one:
+   - `UncheckedCall::by_person`, for what a person started. `ResolvedCall::needs` says how. One press is enough for Read and Change. A call with a `confirm` question needs a second press after it was shown. Destroy needs a hold of 1.2 seconds after it was shown, and the launcher measures it.
+   - `PendingApproval::answer` and `Approval::redeem`, for what a model asked for. The approval window shows the card. `redeem` opens only the call with the same hash, for the same step, within 5 minutes, once. It also says whether the model may see the result. If the step destroys something, a yes needs the hold too.
+   - `UncheckedCall::by_relaxed_read`, for a model's step that only reads, when the person has allowed that for good. It refuses everything that goes online, asks a question or belongs to an extension, and everything private if the model is not on this computer.
+5. `Context::to_execute` takes the `UncheckedCall` and makes the context for `execute`.
+6. `execute` opens the call with `recheck`, which compares the targets as they are now. `wanted` says what to look up again, without the old facts. If a fact differs, the answer is `Problem::Changed`, "This changed, approve again", and nothing was done.
+
+A handler gets everything through `Context`: the platform, the clock, chance, saved records and the internet. A guard stands in front of all of it and refuses what the registry entry and the running call do not cover. During `prepare` nothing can be changed, shown or sent. During `execute` a call with risk `read` cannot change anything, only a call with risk `destroy` can delete for good, a private source has to be in `reads`, and a request goes only to a place in `sends`. The guard limits mistakes in our own actions. It cannot hold back code that calls the system without it, so reviews have to keep that out.
+
+An operation that only calculates is a plain function passed to `calculate`. An action that understands typed text, such as "todo buy milk", adds `typed`. One that has to run when Sneck starts adds `at_start`.
+
+`crates/contracts/tests/sketches` has actions 10, 18, 27, 33, 62, 71 and 97 written this way, with tests. They show the shape and are not the shipped actions. `bypasses.rs` in the same folder has one test for each way around the approval that was found so far. Two of them show a rule that other code has to keep: `Paste` in `crates/platform` compares the number of the clipboard, and the launcher compares `revision`.
+
+## Views
+
+A `View` is a flat map of nodes that name their children, and a list of pages, each with its own root. The last page is shown, and Esc goes back to the one under it. Code writes nested `Element` values and turns them into a `View`. `changes_to` finds the difference to the next one, and `apply` checks a whole update before it changes anything.
+
+- A handler is an id. The interface sends back the id and a value, never a call. The reply to `view.used` says how it went.
+- A built-in action gets its handler ids from `Screen::on`. The id comes from the call itself, so an event that arrives late cannot start a different one. `effects` in `view.changed` says how far each handler reaches.
+- Rows are told apart by `key`. Node ids of built-in actions follow the position.
+- `LoadState` says whether the view is ready, loading, partly there or failed. What is already there stays usable.
+- An alert belongs to a view and never stands in for an approval. A toast has its own message, because it can outlive the view.
+- `value` of a field is what its owner wants in it. Without one the field keeps what the person typed, starting from `default`. An empty text means no date and no selected item.
+- What the person typed stays when an older answer arrives. `ViewUpdate` has the exact rule.
+- `Kept` is what the person leaves in a view: the search text, the selected row and the fields. The window hands it over with `view.leave` and `window.clear`, forgets it, and gets it back with `view.opened`.
+- A view of a built-in action cannot load a picture from the internet. For every other picture that is not in the window already, it asks the launcher at an address with `PICTURE_SCHEME`.
+- A link in a view opens nothing. The window sends `view.open-link`, and the launcher decides.
+
+## Messages
+
+All channels speak JSON-RPC 2.0. The module comment of `message` has the rules for starting, canceling, late answers and size. Each message names who may send it, and `read` refuses it from anyone else. Only the approval window can send `approval.answer`.
+
+Search results and the reply to Enter follow two numbers. `generation` counts what the person typed, and `revision` counts the results for it. `operation.start-item` names both. If the call reaches farther than the row said, the launcher does not run it. After the launcher was hidden, `strip.show` says how something went.
+
+| Channel | Limit | Between |
+|---|---|---|
+| Interface | 16 MiB | the launcher and its windows |
+| Extension | 16 MiB | the launcher and one extension process |
+| Builder | 4 MiB | the launcher and the process that builds an extension |
+
+## Conventions
+
+- Fields have the same `snake_case` name in Rust, JSON, TOML and TypeScript. The values of enums use `kebab-case`.
+- A field that can be empty is written as `null` and may be left out when it is read.
+- Whole numbers stay below 2^53, because JavaScript cannot hold more. Inputs, results and facts have no fractions. An exact decimal is text.
+- Positions in text count UTF-16 units, as JavaScript does. Make them with `TextRange::from_bytes`.
+- A name that ends in `_at` is a `Timestamp`, in milliseconds since 1970. It is for showing and storing. To measure how much time has passed, use `Moment`, which nobody can set and which goes on while the computer sleeps.
+- A place on the internet is a `Destination`: a host, and the port if it is not the usual one.
+- Whatever has to stay the same between `prepare` and `execute` is a `fact` of its target. `show` is only for reading. `FileInfo::target` and `TrashSummary::target` do this for files and for the trash.
+- An error that may have changed something says so with `may_have_happened`. Look before trying again.
+
+## How to add something
+
+Every list below has one line for each entry, so nobody has to change a line that somebody else needs. If git still reports a conflict because two branches added in the same place, keep both lines.
+
+**An action.** Add a table to `crates/actions/catalog.toml`, and a file in `crates/actions/src` with a function that returns its `ActionHandlers`. Tests call `ActionSpec::faults` and `ActionHandlers::faults`, which name every mistake. No file here changes.
+
+**A method of a capability.** Add it to the trait in `capability/<name>.rs` with a body that answers `unsupported_later()`. Add its line in `action/guard.rs`, which says what a call needs to use it. Then add it for each system in `crates/platform`. The lint `clippy::missing_trait_methods` fails for a method without a line in the guard and lists what a system still lacks.
+
+**A capability.** Add `capability/<name>.rs`. In `capability/mod.rs` add the module, its names, a method in `Platform` and a line for `Missing`. Add a block in `action/guard.rs`.
+
+**A message.** Add a struct to the file of its area, for example `message/interface/search.rs`. Implement `Message`, and `Request` if it gets a reply, and add a line to `METHODS` in the same file. A new area is a new file and one line in the `mod.rs` beside it. Add a sample in `tests/wire/samples`. A test fails if one is missing.
+
+**A node.** Add a struct in `view`, a variant of `Part` with the parents it may have in `may_hold`, and a sample. An exhaustive `switch` over `kind` in the interface then stops compiling until it handles the new one.
+
+**A setting.** Add a constant and its line in `ALL` in `settings/known.rs`. Settings that differ between computers, such as hotkeys and paths, use `ThisComputer`.
+
+**A kind of record.** Add a variant to `Collection` and to `ALL`, and say in `rules` how long it stays and whether it may sync. A test checks that history never syncs.
+
+**A design token.** Add its name to its group in `tokens.rs` and its values to the interface's CSS.
+
+## TypeScript
+
+`packages/contracts/src/index.ts` is written from the Rust types, and `samples.ts` holds one example of every message as serde writes it. Import them as `@sneck/contracts` and `@sneck/contracts/samples`. A test fails if either file is stale, and `tsc` checks the samples against the types. After any change to a type or a comment here, and after a merge conflict in one of these files, write them again:
+
+```
+SNECK_WRITE=1 scripts/with-compile-lock.sh cargo test -p sneck-contracts --test wire
+```
+
+## What makes a change breaking
+
+- **Messages.** A new message or a new optional field is safe. Anything that an older build would misread needs a higher `PROTOCOL`. The launcher and its child processes ship together, so this only catches a mixed installation.
+- **The hash.** A test holds the known hash of one call. If a change to `ResolvedCall` moves it, raise the number in the purpose text in `approval.rs`.
+- **The database.** Add an `Upgrade` with the next number. Never edit an old one. Make a backup first, and run all upgrades in one transaction. A database from a newer version is refused and left alone.
+- **Settings files.** Unknown keys, unknown values and values of the wrong type stay in the file. A file from a newer version is read and never written. Comments are lost when Sneck changes a file.
+
+## Not here yet
+
+These only add to what is here and come with the milestones that need them:
+
+- For extensions: a tool that asks the person before it runs, `AI.ask`, sign-in, menu bar commands and moving windows.
+- Buttons in the short message of an extension, the app that opens a file by default, and a handler for a field that gets the keyboard. Until then the wrapper for extensions has to say plainly that these are not supported.
+- Making a quick link or a snippet from the launcher, the preview of a file, a dialog that picks or saves a file, and Apple's own color picker.
+- Sync itself. The formats already hold what it needs.

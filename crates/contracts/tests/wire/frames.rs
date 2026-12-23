@@ -1,0 +1,103 @@
+use serde_json::json;
+use sneck_contracts::message::common::{Cancel, Hello, Welcome};
+use sneck_contracts::message::interface::approval::AnswerApproval;
+use sneck_contracts::message::{
+    Channel, Frame, Party, RequestId, length_prefix, read, read_length_prefix,
+};
+use sneck_contracts::problem::Problem;
+use sneck_contracts::value::Json;
+
+#[test]
+fn a_frame_is_plain_json_rpc() {
+    let write = |frame: Frame| -> serde_json::Value {
+        let bytes = frame.to_bytes(Channel::Extension).unwrap();
+        assert_eq!(Frame::from_bytes(&bytes, Channel::Extension), Ok(frame));
+        serde_json::from_slice(&bytes).unwrap()
+    };
+    let id = RequestId(7);
+    assert_eq!(
+        write(Frame::request(id, &Hello { protocol: 1 })),
+        json!({"jsonrpc": "2.0", "id": 7, "method": "hello", "params": {"protocol": 1}})
+    );
+    assert_eq!(
+        write(Frame::notice(&Cancel { id })),
+        json!({"jsonrpc": "2.0", "method": "cancel", "params": {"id": 7}})
+    );
+    assert_eq!(
+        write(Frame::reply::<Hello>(id, Ok(&Welcome { protocol: 1 }))),
+        json!({"jsonrpc": "2.0", "id": 7, "result": {"protocol": 1}})
+    );
+    assert_eq!(
+        write(Frame::reply::<Hello>(id, Err(Problem::Cancelled))),
+        json!({"jsonrpc": "2.0", "id": 7, "error": {
+            "code": -32001, "message": "This was stopped", "data": {"code": "cancelled"}
+        }})
+    );
+}
+
+#[test]
+fn a_broken_frame_is_never_taken_for_another_kind() {
+    for text in [
+        r#"{"jsonrpc":"2.0","id":"7","method":"hello","params":{}}"#,
+        r#"{"jsonrpc":"2.0","id":-7,"method":"hello","params":{}}"#,
+        r#"{"jsonrpc":"1.0","id":7,"method":"hello","params":{}}"#,
+        r#"{"jsonrpc":"2.0","id":7,"result":1,"error":{}}"#,
+        r#"{"id":7,"method":"hello","params":{}}"#,
+        r#"[]"#,
+        "",
+    ] {
+        let read = Frame::from_bytes(text.as_bytes(), Channel::Interface);
+        assert!(matches!(read, Err(Problem::BadMessage { .. })), "{text}");
+    }
+}
+
+#[test]
+fn only_the_approval_window_can_approve() {
+    let answer = || Json(json!({"id": "a1", "choice": "run-and-show"}));
+    for party in [
+        Party::Launcher,
+        Party::MainWindow,
+        Party::SettingsWindow,
+        Party::OverlayWindow,
+        Party::StripWindow,
+        Party::Extension,
+        Party::Builder,
+    ] {
+        let refused = read::<AnswerApproval>(party, answer());
+        assert!(
+            matches!(refused, Err(Problem::BadMessage { .. })),
+            "{party:?}"
+        );
+    }
+    assert!(read::<AnswerApproval>(Party::ApprovalWindow, answer()).is_ok());
+}
+
+#[test]
+fn too_much_is_refused_before_it_is_read() {
+    for channel in Channel::ALL {
+        let limit = channel.limit();
+        let refused = Problem::TooLarge { limit };
+        let most = limit as usize;
+        let prefix = length_prefix(most, channel).unwrap();
+        assert_eq!(read_length_prefix(prefix, channel), Ok(most));
+        assert_eq!(length_prefix(most + 1, channel), Err(refused.clone()));
+        let over = (limit + 1).to_be_bytes();
+        assert_eq!(read_length_prefix(over, channel), Err(refused.clone()));
+        let text = vec![b' '; most + 1];
+        assert_eq!(Frame::from_bytes(&text, channel), Err(refused));
+    }
+    assert_eq!(length_prefix(258, Channel::Builder), Ok([0, 0, 1, 2]));
+}
+
+#[test]
+fn every_method_has_its_own_name_on_its_channel() {
+    for channel in Channel::ALL {
+        let mut names: Vec<_> = channel.methods().map(|method| method.name).collect();
+        let count = names.len();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), count, "{channel:?}");
+        assert!(channel.methods().all(|method| !method.senders.is_empty()));
+        assert!(channel.method("search.nothing").is_none());
+    }
+}

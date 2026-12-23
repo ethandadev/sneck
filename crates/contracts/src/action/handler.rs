@@ -1,0 +1,377 @@
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use super::guard::Guard;
+use super::{ActionSpec, Input, OperationRef, OperationSpec, ResolvedCall, State, UncheckedCall};
+use crate::capability::{Front, Missing, Platform};
+use crate::clock::Clock;
+use crate::names::{ActionId, ConversationId, FieldName, HandlerId, OperationId, ToolCallId};
+use crate::outbound::Outbound;
+use crate::problem::Problem;
+use crate::random::{Chance, SecureRandom};
+use crate::storage::Records;
+use crate::task::{BoxFuture, Cancellation};
+use crate::value::{TextRange, Value};
+use crate::view::View;
+
+/// The code of one operation. One value of it lives as long as the launcher, so
+/// it can hold what is kept in memory only, such as the count of a coin.
+pub trait Handler: Send + Sync {
+    /// Works out exactly what would happen and changes nothing. An operation
+    /// that has nothing to look up can keep this one.
+    fn prepare<'a>(
+        &'a self,
+        input: Input,
+        context: &'a Context<'a>,
+    ) -> BoxFuture<'a, Result<ResolvedCall, Problem>> {
+        Box::pin(async move { Ok(context.call(input)) })
+    }
+
+    /// Looks at the targets again, opens the call with `recheck`, and does it.
+    fn execute<'a>(
+        &'a self,
+        call: UncheckedCall,
+        context: &'a Context<'a>,
+    ) -> BoxFuture<'a, Result<Outcome, Problem>>;
+}
+
+/// Turns a function into a handler for an operation that only calculates.
+pub fn calculate<F>(function: F) -> impl Handler
+where
+    F: Fn(&Input, &Context) -> Result<Outcome, Problem> + Send + Sync,
+{
+    struct Calculation<F>(F);
+
+    impl<F> Handler for Calculation<F>
+    where
+        F: Fn(&Input, &Context) -> Result<Outcome, Problem> + Send + Sync,
+    {
+        fn execute<'a>(
+            &'a self,
+            call: UncheckedCall,
+            context: &'a Context<'a>,
+        ) -> BoxFuture<'a, Result<Outcome, Problem>> {
+            Box::pin(async move { (self.0)(&call.recheck(&[])?.input, context) })
+        }
+    }
+
+    Calculation(function)
+}
+
+/// Everything an operation may use besides its input.
+pub struct Context<'a> {
+    pub operation: &'a OperationRef,
+    pub spec: &'a OperationSpec,
+    guard: Guard<'a>,
+    pub caller: Caller,
+    pub trigger: Trigger,
+    /// What was in front when the launcher opened.
+    pub front: Front,
+    pub cancel: Cancellation,
+}
+
+impl<'a> Context<'a> {
+    /// For `prepare`, as if a person pressed Enter with no app in front.
+    pub fn new(
+        operation: &'a OperationRef,
+        spec: &'a OperationSpec,
+        services: &'a dyn Services,
+    ) -> Self {
+        Self {
+            operation,
+            spec,
+            guard: Guard {
+                services,
+                spec,
+                running: None,
+            },
+            caller: Caller::Person,
+            trigger: Trigger::Enter,
+            front: Front::default(),
+            cancel: Cancellation::default(),
+        }
+    }
+
+    /// The same for `execute`, where this one call may change what its risk says
+    /// and send to the places it named.
+    #[must_use]
+    pub fn to_execute(&self, call: &UncheckedCall) -> Self {
+        Self {
+            guard: Guard {
+                running: call.running(self.operation, self.trigger),
+                ..self.guard
+            },
+            caller: self.caller.clone(),
+            front: self.front.clone(),
+            cancel: self.cancel.clone(),
+            ..*self
+        }
+    }
+
+    /// A call of this operation with nothing filled in but its input.
+    pub fn call(&self, input: Input) -> ResolvedCall {
+        ResolvedCall {
+            operation: self.operation.clone(),
+            risk: self.spec.risk,
+            does: String::new(),
+            confirm: None,
+            input,
+            tool_input: None,
+            reads: Vec::new(),
+            targets: Vec::new(),
+            sends: Vec::new(),
+            notes: Vec::new(),
+        }
+    }
+
+    /// Everything here is held to the entry in the catalog and to the call that
+    /// runs. Whatever goes beyond them is refused with `CapabilityError::Blocked`.
+    pub fn services(&self) -> &dyn Services {
+        &self.guard
+    }
+
+    pub fn platform(&self) -> &dyn Platform {
+        &self.guard
+    }
+
+    pub fn clock(&self) -> &dyn Clock {
+        self.guard.services.clock()
+    }
+}
+
+/// What the launcher gives to one call. A test replaces any part of it.
+pub trait Services: Send + Sync {
+    fn platform(&self) -> &dyn Platform;
+    fn clock(&self) -> &dyn Clock;
+    fn chance(&self) -> &dyn Chance;
+    fn secure_random(&self) -> &dyn SecureRandom;
+
+    fn outbound(&self) -> &dyn Outbound {
+        &Missing
+    }
+
+    fn records(&self) -> &dyn Records {
+        &Missing
+    }
+
+    /// Shows something before the operation has ended.
+    fn screen(&self) -> &dyn ScreenSink {
+        &Missing
+    }
+}
+
+/// Where a running operation shows what it has so far.
+pub trait ScreenSink: Send + Sync {
+    /// Replaces what the operation showed before. The launcher sends only the
+    /// difference to the interface.
+    fn show(&self, screen: Screen);
+}
+
+/// The AI has no screen, so there is nobody to show it to.
+impl ScreenSink for Missing {
+    fn show(&self, _screen: Screen) {}
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Caller {
+    Person,
+    /// A model's step. Nothing of the person's own state may change through it,
+    /// such as the count of a coin.
+    Assistant {
+        conversation: ConversationId,
+        tool_call: ToolCallId,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Trigger {
+    /// The text is still changing. Nothing goes online.
+    Typing,
+    /// Enter, a button, a key or an approved step.
+    Enter,
+}
+
+/// How it went.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Outcome {
+    pub output: Output,
+    /// One plain sentence, such as "Deleted 3 items".
+    pub message: Option<String>,
+    /// What to draw. Without it the launcher draws the output, with Copy and
+    /// Paste for a text. If a button in a screen started this, it takes the place
+    /// of that screen.
+    pub screen: Option<Screen>,
+    /// The call that takes this back.
+    pub undo: Option<Invocation>,
+}
+
+impl Outcome {
+    pub fn text(text: impl Into<String>) -> Self {
+        let mut outcome = Self::default();
+        outcome.output.text = Some(text.into());
+        outcome
+    }
+
+    pub fn message(message: impl Into<String>) -> Self {
+        Self {
+            message: Some(message.into()),
+            ..Self::default()
+        }
+    }
+
+    #[must_use]
+    pub fn value(mut self, name: &str, value: impl Into<Value>) -> Self {
+        self.output.values.insert(name.to_owned(), value.into());
+        self
+    }
+
+    #[must_use]
+    pub fn screen(mut self, screen: Screen) -> Self {
+        self.screen = Some(screen);
+        self
+    }
+}
+
+/// What the AI gets back and what Copy and Paste use.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[ts(optional_fields = nullable)]
+pub struct Output {
+    pub text: Option<String>,
+    pub values: BTreeMap<String, Value>,
+}
+
+/// A view and what its parts run. The interface gets only the view and names a
+/// handler, so it cannot make up a call.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Screen {
+    pub view: View,
+    pub calls: BTreeMap<HandlerId, ScreenCall>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ScreenCall {
+    pub call: Invocation,
+    pub takes: Takes,
+}
+
+/// What a call takes from the event that starts it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub enum Takes {
+    Nothing,
+    /// The value of the event becomes this input.
+    Value(FieldName),
+    /// Each field of the form becomes the input of the same name.
+    Form,
+}
+
+impl Screen {
+    /// Remembers a call and returns the handler that runs it. The same call
+    /// always gets the same id, also when the screen is drawn again.
+    pub fn on(&mut self, call: Invocation, takes: Takes) -> HandlerId {
+        let call = ScreenCall { call, takes };
+        let id = call.id();
+        self.calls.insert(id.clone(), call);
+        id
+    }
+}
+
+impl ScreenCall {
+    fn id(&self) -> HandlerId {
+        let hash = crate::canonical::hash("sneck screen call 1", self);
+        HandlerId::from_hash(&hash)
+    }
+}
+
+/// An operation with its input, not yet prepared.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct Invocation {
+    pub operation: OperationRef,
+    pub input: Input,
+}
+
+/// Reads what is typed into the main search and answers with a call if it is
+/// meant for this action, such as "todo buy milk". It runs on every key for
+/// every action, so it only looks at the text.
+pub type Recognize = Box<dyn Fn(&str) -> Option<Typed> + Send + Sync>;
+
+/// What an action made of the typed text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Typed {
+    pub operation: OperationId,
+    pub input: Input,
+    /// Which part of the text became which input, so that the search can mark
+    /// what would leave.
+    pub words: BTreeMap<FieldName, TextRange>,
+}
+
+/// Runs once when the launcher starts, for work that a crash or a quit left
+/// half done. It gets the services without a guard, because nobody asked for
+/// an operation.
+pub type AtStart = for<'a> fn(&'a dyn Services) -> BoxFuture<'a, Result<(), Problem>>;
+
+/// The code of one action. Each file in `crates/actions/src` returns one, and
+/// the registry joins it with the entry of the same id in the catalog.
+pub struct ActionHandlers {
+    pub action: ActionId,
+    pub operations: BTreeMap<OperationId, Box<dyn Handler>>,
+    pub typed: Option<Recognize>,
+    pub at_start: Option<AtStart>,
+}
+
+impl ActionHandlers {
+    pub fn new(action: &'static str) -> Self {
+        Self {
+            action: ActionId::fixed(action),
+            operations: BTreeMap::new(),
+            typed: None,
+            at_start: None,
+        }
+    }
+
+    #[must_use]
+    pub fn on(mut self, operation: &'static str, handler: impl Handler + 'static) -> Self {
+        self.operations
+            .insert(OperationId::fixed(operation), Box::new(handler));
+        self
+    }
+
+    #[must_use]
+    pub fn typed(
+        mut self,
+        recognize: impl Fn(&str) -> Option<Typed> + Send + Sync + 'static,
+    ) -> Self {
+        self.typed = Some(Box::new(recognize));
+        self
+    }
+
+    #[must_use]
+    pub fn at_start(mut self, run: AtStart) -> Self {
+        self.at_start = Some(run);
+        self
+    }
+
+    /// Everything that does not match the catalog entry.
+    pub fn faults(&self, spec: &ActionSpec) -> Vec<String> {
+        let mut faults = Vec::new();
+        if self.action != spec.id {
+            faults.push(format!("{} was joined with {}", self.action, spec.id));
+        }
+        for operation in &spec.operations {
+            let has_code = self.operations.contains_key(&operation.id);
+            if operation.state == State::Ready && !has_code {
+                faults.push(format!(
+                    "{}: {} is ready but has no code",
+                    spec.id, operation.id
+                ));
+            }
+        }
+        for id in self.operations.keys() {
+            if spec.operation(id).is_none() {
+                faults.push(format!("{}: {id} is not in the catalog", spec.id));
+            }
+        }
+        faults
+    }
+}

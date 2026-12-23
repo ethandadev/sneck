@@ -1,0 +1,31 @@
+[package]
+name = "sneck-storage"
+description = "Encrypted database, encrypted files and backups"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+chacha20poly1305.workspace = true
+getrandom.workspace = true
+hkdf.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sneck-contracts.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+zeroize.workspace = true
+
+# SQLCipher uses Apple's CommonCrypto on macOS, which needs nothing bundled.
+[target.'cfg(target_os = "macos")'.dependencies]
+rusqlite = { workspace = true, features = ["bundled-sqlcipher"] }
+
+# Elsewhere OpenSSL is built from source, so no OpenSSL has to be installed.
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+rusqlite = { workspace = true, features = ["bundled-sqlcipher-vendored-openssl"] }
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true

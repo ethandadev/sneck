@@ -1,0 +1,81 @@
+name: macOS and Windows
+
+# On main, checks.yml calls this after every push. On other branches it runs only
+# when something changed that can behave differently on macOS or Windows.
+on:
+  push:
+    branches-ignore: [main]
+    paths:
+      - .github/workflows/native.yml
+      - apps/desktop/src-tauri/**
+      - crates/**
+      - packages/extension-builder/**
+      - packages/extension-host/**
+      - "**/Cargo.toml"
+      - Cargo.lock
+      - pnpm-lock.yaml
+      - rust-toolchain.toml
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  native:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      # On Windows, OpenSSL is built without its assembly code when nasm.exe is
+      # missing. That makes encryption several times slower and is easy to
+      # overlook. With this set, the build stops instead.
+      OPENSSL_RUST_USE_NASM: "1"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS arm64
+            runner: macos-26
+          - name: Windows x64
+            runner: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: rustup toolchain install
+
+      - name: Restore cache
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &cached |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: ${{ matrix.runner }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: ${{ matrix.runner }}-
+
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/check-npm-licenses.mjs
+      - run: pnpm -r test
+      # Unsigned, and thrown away afterwards. Releases have their own workflow.
+      - name: Build the app
+        run: pnpm tauri build --debug --no-bundle
+
+      - name: Save cache
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *cached
+          key: ${{ steps.cache.outputs.cache-primary-key }}

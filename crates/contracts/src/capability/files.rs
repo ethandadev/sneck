@@ -1,0 +1,201 @@
+use super::{Later, unsupported_later};
+use crate::action::{Target, TargetKind};
+use crate::value::Timestamp;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileInfo {
+    /// The full path, with links not followed.
+    pub path: String,
+    pub name: String,
+    pub kind: FileKind,
+    /// The drive and the number of the file on it. Two paths with the same id
+    /// are one file. Nothing if the drive has no such numbers.
+    pub id: Option<String>,
+    /// How many paths lead to this same file.
+    pub links: u32,
+    /// Where a link leads, as it is written in the link.
+    pub leads_to: Option<String>,
+    /// A folder that the system shows as one file, such as a Mac app.
+    pub package: bool,
+    pub bytes: u64,
+    /// The space it really takes, which is less for a file kept in the cloud.
+    pub disk_bytes: u64,
+    pub changed_at: Timestamp,
+    /// Only its name is here. Reading it would download it.
+    pub cloud_only: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileKind {
+    File,
+    Folder,
+    Link,
+    /// A pipe, a device or a socket. It is never read, because that may never
+    /// end.
+    Other,
+}
+
+impl FileInfo {
+    pub fn target(&self) -> Target {
+        let kind = match self.kind {
+            FileKind::Folder => TargetKind::Folder,
+            FileKind::File | FileKind::Link | FileKind::Other => TargetKind::File,
+        };
+        let mut target =
+            Target::new(kind, &self.path, &self.name).fact("changed_at", self.changed_at);
+        if self.kind != FileKind::Folder {
+            target = target.fact("bytes", self.bytes);
+        }
+        if let Some(id) = &self.id {
+            target = target.fact("id", id.as_str());
+        }
+        if let Some(place) = &self.leads_to {
+            target = target.fact("leads_to", place.as_str());
+        }
+        target
+    }
+}
+
+/// Whether this is a full path that no part of the system turns into a
+/// connection: `/a/b` or `C:\a\b`, without `.` and `..`.
+///
+/// Windows connects to a server, and sends the person's sign-in to it, as soon
+/// as somebody asks about a path that starts with two slashes. A Mac does so
+/// for anything below `/net`.
+pub fn is_local_path(path: &str) -> bool {
+    let bytes = path.as_bytes();
+    let slash = |at: usize| matches!(bytes.get(at), Some(b'/' | b'\\'));
+    let drive = bytes.first().is_some_and(u8::is_ascii_alphabetic)
+        && bytes.get(1) == Some(&b':')
+        && slash(2)
+        && !slash(3)
+        && !path[2..].contains(':');
+    let lower = path.to_ascii_lowercase();
+    let lower = lower.strip_prefix("/system/volumes/data").unwrap_or(&lower);
+    let unix =
+        bytes.first() == Some(&b'/') && !slash(1) && lower != "/net" && !lower.starts_with("/net/");
+    (drive || unix)
+        && !path.contains('\0')
+        && !path
+            .split(['/', '\\'])
+            .any(|part| part == "." || part == "..")
+}
+
+/// Files by their full path.
+///
+/// - No method follows a path that `is_local_path` refuses, and none downloads
+///   anything. For a file that is only in the cloud, `read` answers `Blocked`,
+///   and so does `info` if it cannot tell without a download.
+/// - Nothing here ever replaces a file. If the name is taken, the answer is
+///   `Blocked`.
+/// - A method that takes a `FileInfo` compares the id, kind, size and time once
+///   more, right before it does something, and answers `Blocked` if this is no
+///   longer the same file.
+pub trait Files: Send + Sync {
+    /// Nothing if there is no such file.
+    fn info<'a>(&'a self, _path: &'a str) -> Later<'a, Option<FileInfo>> {
+        unsupported_later()
+    }
+
+    /// What is directly in a folder.
+    fn list<'a>(&'a self, _folder: &'a str) -> Later<'a, Vec<FileInfo>> {
+        unsupported_later()
+    }
+
+    /// Up to `longest` bytes from `start`. Fewer means that the file ended.
+    /// Only for `FileKind::File`. To read what a link leads to, ask for the
+    /// info of that place first, so that it is named.
+    fn read<'a>(&'a self, _file: &'a FileInfo, _start: u64, _longest: u32) -> Later<'a, Vec<u8>> {
+        unsupported_later()
+    }
+
+    /// Makes a new file and writes it completely, or leaves nothing behind.
+    fn create<'a>(&'a self, _path: &'a str, _contents: &'a [u8]) -> Later<'a, FileInfo> {
+        unsupported_later()
+    }
+
+    /// Adds to the end of a file and touches nothing before it.
+    fn append<'a>(&'a self, _file: &'a FileInfo, _contents: &'a [u8]) -> Later<'a, FileInfo> {
+        unsupported_later()
+    }
+
+    /// Takes away what `append` added. Refuses if the file does not end with
+    /// exactly these bytes.
+    fn cut_end<'a>(&'a self, _file: &'a FileInfo, _ending: &'a [u8]) -> Later<'a, FileInfo> {
+        unsupported_later()
+    }
+
+    /// Renames a file within its folder.
+    fn rename<'a>(&'a self, _file: &'a FileInfo, _name: &'a str) -> Later<'a, FileInfo> {
+        unsupported_later()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_path_that_opens_a_connection_is_not_local() {
+        for good in [
+            "/Users/me/a b.txt",
+            "/network/a",
+            "/",
+            r"C:\Users\me\a.txt",
+            "D:/x",
+            "E:\\",
+        ] {
+            assert!(is_local_path(good), "{good}");
+        }
+        for bad in [
+            "",
+            "a.txt",
+            "a/../../b",
+            "/a/../b",
+            "/./net/evil.example/x",
+            "/net/evil.example/x",
+            "/NET/evil.example/x",
+            "/net",
+            "/System/Volumes/Data/net/evil.example/x",
+            "//evil.example@SSL/x",
+            r"\\evil.example\share\x",
+            r"\/evil.example\x",
+            r"\\?\UNC\evil.example\x",
+            r"\??\UNC\evil.example\x",
+            r"\x",
+            "C:x",
+            "C:",
+            r"C:\\evil.example\x",
+            r"C:\a.txt:hidden",
+            "/a\0b",
+        ] {
+            assert!(!is_local_path(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_target_says_where_a_link_leads_and_which_file_it_is() {
+        let info = |id: &str, place: &str| FileInfo {
+            path: "/a/n".into(),
+            name: "n".into(),
+            kind: FileKind::Link,
+            id: Some(id.into()),
+            links: 1,
+            leads_to: Some(place.into()),
+            package: false,
+            bytes: 4,
+            disk_bytes: 0,
+            changed_at: Timestamp(5),
+            cloud_only: false,
+        };
+        let changes =
+            |now: FileInfo| crate::action::compare(&[info("1", "/b").target()], &[now.target()]);
+        assert!(changes(info("1", "/b")).is_empty());
+        assert_eq!(changes(info("1", "/etc/passwd")).len(), 1);
+        assert_eq!(
+            changes(info("2", "/b")).len(),
+            1,
+            "another file took its place"
+        );
+    }
+}

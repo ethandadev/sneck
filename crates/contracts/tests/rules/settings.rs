@@ -1,0 +1,216 @@
+use std::collections::BTreeSet;
+
+use serde_json::json;
+use sneck_contracts::names::{DeviceId, RecordId};
+use sneck_contracts::settings::{
+    ALL, Alias, CLIPBOARD_KEEP, CLIPBOARD_SKIPPED_APPS, Document, Entry, HOTKEY_OPEN, LOOK_THEME,
+    NOTES_FILE, QuickLink, Saved, SavedFile, SettingsError, ThemeChoice,
+};
+use sneck_contracts::storage::SyncStamp;
+use sneck_contracts::value::Json;
+
+const FILE: &str = "\
+version = 1
+from_the_future = 2026-12-23T10:00:00Z
+
+[look]
+theme = \"dark\"
+sparkle = [1, 2.5]
+
+[clipboard]
+keep = \"maybe\"
+skipped-apps = [\"com.example.vault\", 5]
+";
+
+#[test]
+fn a_change_keeps_everything_else() {
+    let mut file = Document::parse(FILE).unwrap();
+    assert_eq!(file.get(&LOOK_THEME).value, ThemeChoice::Dark);
+    file.set(&LOOK_THEME, &ThemeChoice::Light).unwrap();
+    file.set(&NOTES_FILE, &"/tmp/notes.md".to_owned()).unwrap();
+
+    let expected = FILE.replace("\"dark\"", "\"light\"") + "\n[notes]\nfile = \"/tmp/notes.md\"\n";
+    assert_eq!(file.to_text(), expected);
+    let again = Document::parse(&file.to_text()).unwrap();
+    assert_eq!(again, file);
+    assert_eq!(again.get(&NOTES_FILE).value, "/tmp/notes.md");
+}
+
+/// Clipboard history protects something, so a mistake in the file never turns it
+/// on, and the apps that can be read stay skipped.
+#[test]
+fn a_value_that_cannot_be_used_gives_the_safe_side_and_stays() {
+    let file = Document::parse(FILE).unwrap();
+    let reading = file.get(&CLIPBOARD_KEEP);
+    assert!(!reading.value);
+    assert!(reading.problem.is_some());
+    assert!(file.to_text().contains("keep = \"maybe\""));
+
+    let skipped = file.get(&CLIPBOARD_SKIPPED_APPS);
+    let apps: Vec<_> = skipped.value.iter().map(|app| app.as_str()).collect();
+    assert_eq!(apps, ["com.example.vault"]);
+    assert!(skipped.problem.is_some());
+
+    let wrong = Document::parse("[hotkey.open]\nheld = []\nkey = \"warp\"").unwrap();
+    let keys = wrong.get(&HOTKEY_OPEN);
+    assert_eq!(keys.value, (HOTKEY_OPEN.default)());
+    assert!(keys.problem.is_some());
+
+    let missing = Document::new().get(&CLIPBOARD_KEEP);
+    assert_eq!((missing.value, missing.problem), (true, None));
+}
+
+/// The settings window knows a setting only by its key.
+#[test]
+fn a_setting_is_read_and_changed_without_its_type() {
+    let named = |key: &str| *ALL.iter().find(|one| one.key() == key).unwrap();
+    let theme = named("look.theme");
+    let mut file = Document::new();
+    assert_eq!(theme.read(&file).value, Json(json!("system")));
+    theme.change(&mut file, Some(Json(json!("dark")))).unwrap();
+    assert_eq!(file.get(&LOOK_THEME).value, ThemeChoice::Dark);
+
+    let before = file.clone();
+    for (key, wrong) in [
+        ("look.theme", json!("blue")),
+        ("clipboard.keep", json!("yes")),
+        ("hotkey.open", json!({"held": [], "key": "warp"})),
+    ] {
+        let refused = named(key).change(&mut file, Some(Json(wrong)));
+        assert!(matches!(refused, Err(SettingsError::BadValue(_))), "{key}");
+    }
+    assert_eq!(file, before);
+
+    theme.change(&mut file, None).unwrap();
+    assert_eq!(file.get(&LOOK_THEME).value, ThemeChoice::System);
+    named("notes.file").change(&mut file, None).unwrap();
+    assert!(!file.to_text().contains("notes"));
+}
+
+/// A file without a version is one of version 1, and an old one does not get a
+/// new number without being upgraded.
+#[test]
+fn a_file_without_a_version_is_version_1() {
+    let mut file = Document::parse("[look]\ntheme = \"dark\"\n").unwrap();
+    file.set(&LOOK_THEME, &ThemeChoice::Light).unwrap();
+    assert!(file.to_text().contains("version = 1"));
+}
+
+#[test]
+fn a_newer_file_is_read_and_never_written() {
+    let mut file = Document::parse(&FILE.replace("version = 1", "version = 2")).unwrap();
+    assert_eq!(file.get(&LOOK_THEME).value, ThemeChoice::Dark);
+    let before = file.clone();
+    let refused = file.set(&LOOK_THEME, &ThemeChoice::Light);
+    assert_eq!(refused, Err(SettingsError::Newer { found: 2 }));
+    assert_eq!(file, before);
+}
+
+#[test]
+fn a_value_where_a_section_belongs_is_not_overwritten() {
+    let mut file = Document::parse("look = 5").unwrap();
+    let refused = file.set(&LOOK_THEME, &ThemeChoice::Light);
+    assert_eq!(refused, Err(SettingsError::InTheWay("look.theme")));
+    assert_eq!(file.to_text(), "look = 5\n");
+}
+
+#[test]
+fn a_broken_file_is_an_error_and_not_an_empty_one() {
+    for text in ["[look", "version = \"1\"", "version = 0", "version = -1"] {
+        let read = Document::parse(text);
+        assert!(matches!(read, Err(SettingsError::BadToml(_))), "{text}");
+    }
+}
+
+#[test]
+fn a_new_file_says_its_version() {
+    let mut file = Document::new();
+    file.set(&CLIPBOARD_KEEP, &false).unwrap();
+    let text = file.to_text();
+    assert!(text.contains("version = 1"), "{text}");
+    assert_eq!(Document::parse(&text).unwrap(), file);
+}
+
+#[test]
+fn every_setting_is_listed_once_as_section_and_name() {
+    let keys: BTreeSet<_> = ALL.iter().map(|setting| setting.key()).collect();
+    assert_eq!(keys.len(), ALL.len());
+    for key in keys {
+        assert_eq!(key.split('.').count(), 2, "{key}");
+        assert!(
+            key.bytes()
+                .all(|byte| matches!(byte, b'a'..=b'z' | b'-' | b'.')),
+            "{key}"
+        );
+    }
+}
+
+#[test]
+fn saved_items_keep_what_a_newer_version_added() {
+    let text = "\
+version = 1
+added = 2026-12-23
+
+[[items]]
+id = \"r1\"
+word = \"coin\"
+item = \"action:flip-a-coin\"
+color = \"red\"
+
+[[items]]
+word = \"written by hand\"
+item = \"action:flip-a-coin\"
+
+[[items]]
+word = 5
+";
+    let file = SavedFile::<Alias>::parse(text).unwrap();
+    let [Saved::Entry(first), Saved::Entry(by_hand), Saved::Kept(_)] = &file.items[..] else {
+        panic!("{file:?}");
+    };
+    assert_eq!(first.content.word, "coin");
+    assert_eq!((&by_hand.id, by_hand.needs_stamp()), (&None, true));
+    let read = |text: &str| text.parse::<toml::Table>().unwrap();
+    assert_eq!(read(&file.to_text().unwrap()), read(text));
+
+    let newer = text.replace("version = 1", "version = 2");
+    let newer = SavedFile::<Alias>::parse(&newer).unwrap();
+    assert_eq!(newer.to_text(), Err(SettingsError::Newer { found: 2 }));
+}
+
+/// Somebody who edits the file by hand does not know about stamps, and the edit
+/// still has to reach the other computers.
+#[test]
+fn an_edit_by_hand_is_noticed() {
+    let mut entry = Entry {
+        id: Some(RecordId::fixed("r1")),
+        stamp: None,
+        content: QuickLink {
+            title: "Search the docs".to_owned(),
+            link: "https://example.com/?q={text}".to_owned(),
+            keywords: Vec::new(),
+        },
+        other: toml::Table::new(),
+    };
+    entry.stamp = Some(SyncStamp {
+        order: 1,
+        device: DeviceId::fixed("d1"),
+        content: entry.content_hash(),
+        deleted_at: None,
+    });
+    let mut file = SavedFile::new();
+    file.items.push(Saved::Entry(entry));
+    let text = file.to_text().unwrap();
+    let needs_stamp = |text: &str| {
+        let file = SavedFile::<QuickLink>::parse(text).unwrap();
+        let [Saved::Entry(entry)] = &file.items[..] else {
+            panic!("{file:?}");
+        };
+        entry.needs_stamp()
+    };
+    assert!(!needs_stamp(&text));
+    assert!(needs_stamp(&text.replace("example.com", "example.org")));
+    assert!(needs_stamp(
+        &text.replace("title =", "color = \"red\"\ntitle =")
+    ));
+}

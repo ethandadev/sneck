@@ -1,0 +1,356 @@
+//! One node of every kind, and the updates and events around them.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use sneck_contracts::capability::{KeyCombo, Modifier};
+use sneck_contracts::names::{HandlerId, ViewId};
+use sneck_contracts::value::{Generation, Timestamp};
+use sneck_contracts::view::{
+    Accessory, ActionPanel, Alert, Checkbox, DateField, Detail, Drawing, Dropdown, DropdownItem,
+    Empty, EventValue, ExactText, Field, FilePicker, Filter, Fit, Form, FormText, Grid, GridItem,
+    GridLayout, Hue, Inset, Kept, KeptField, List, ListItem, Mark, Metadata, MetadataLink,
+    MetadataTags, MetadataText, Node, NodeId, Notice, PanelAction, PanelMenu, PanelSection,
+    PanelStyle, Part, Picture, PictureSource, SearchField, Section, Tag, TagPicker, TextField,
+    Tint, Toast, ToastButton, ToastKind, Tone, View, ViewEvent, ViewUpdate,
+};
+
+fn handler() -> HandlerId {
+    HandlerId::fixed("h1")
+}
+
+fn text(text: &str) -> Option<String> {
+    Some(text.to_owned())
+}
+
+fn picture() -> Picture {
+    Picture::from(PictureSource::Icon {
+        name: "coins".to_owned(),
+    })
+}
+
+fn keys() -> KeyCombo {
+    KeyCombo {
+        held: BTreeSet::from([Modifier::Command, Modifier::Shift]),
+        key: "k".to_owned(),
+    }
+}
+
+fn field() -> Field {
+    Field {
+        on_change: Some(handler()),
+        ..Field::new("name", "Name")
+    }
+}
+
+fn search() -> SearchField {
+    SearchField {
+        hint: text("Find a color"),
+        text: None,
+        filter: Filter::Owner,
+        on_change: Some(handler()),
+        wait_for_pause: true,
+    }
+}
+
+fn layout() -> GridLayout {
+    GridLayout {
+        columns: 5,
+        shape: (16, 9),
+        fit: Fit::Contain,
+        inset: Inset::Small,
+    }
+}
+
+pub fn toast() -> Toast {
+    Toast {
+        kind: ToastKind::Failure,
+        title: "Could not copy".to_owned(),
+        text: text("Try it again"),
+        buttons: vec![ToastButton {
+            title: "Try again".to_owned(),
+            keys: Some(keys()),
+            on_press: handler(),
+        }],
+    }
+}
+
+pub fn alert() -> Alert {
+    Alert {
+        title: "Remove this color?".to_owned(),
+        text: None,
+        picture: Some(picture()),
+        yes: "Remove".to_owned(),
+        yes_is_danger: true,
+        no: "Cancel".to_owned(),
+        can_remember: false,
+        on_answer: handler(),
+    }
+}
+
+pub fn event() -> ViewEvent {
+    ViewEvent {
+        view: ViewId::fixed("v1"),
+        handler: handler(),
+        generation: Generation(5),
+        value: EventValue::Value {
+            value: "abc".into(),
+        },
+    }
+}
+
+/// A form with a text and an empty date.
+pub fn kept() -> Kept {
+    let field = |value: &str, is_date| KeptField {
+        value: value.into(),
+        is_date,
+    };
+    Kept {
+        view: ViewId::fixed("v1"),
+        search: text("re"),
+        selected: text("red"),
+        fields: BTreeMap::from([
+            ("name".to_owned(), field("2026-12-23", false)),
+            ("due".to_owned(), field("", true)),
+        ]),
+    }
+}
+
+/// Opens a list with one row.
+pub fn update() -> ViewUpdate {
+    let item = ListItem {
+        key: "red".to_owned(),
+        title: "Red".to_owned(),
+        ..ListItem::default()
+    };
+    let list = sneck_contracts::view::Element::from(Part::List(List::default()));
+    ViewUpdate {
+        view: ViewId::fixed("v1"),
+        revision: 1,
+        generation: Generation(5),
+        changes: View::default().changes_to(&list.child(item).into()),
+    }
+}
+
+pub fn nodes() -> Vec<Node> {
+    let node = |(id, part)| Node {
+        id: NodeId(id),
+        part,
+        children: vec![NodeId(id + 100)],
+    };
+    (1..).zip(all()).map(node).collect()
+}
+
+fn all() -> Vec<Part> {
+    let mut all = pages();
+    all.extend(fields());
+    all.extend(details());
+    all.extend(panels());
+    all
+}
+
+fn pages() -> Vec<Part> {
+    vec![
+        Part::List(List {
+            title: text("Colors"),
+            search: Some(search()),
+            shows_detail: true,
+            selected: text("red"),
+            on_select: Some(handler()),
+            on_more: None,
+        }),
+        Part::Section(Section {
+            title: text("Warm"),
+            subtitle: None,
+            layout: Some(layout()),
+        }),
+        Part::ListItem(ListItem {
+            key: "red".to_owned(),
+            title: "Red".to_owned(),
+            subtitle: text("#FF0000"),
+            hint: None,
+            picture: Some(picture()),
+            accessories: vec![Accessory {
+                text: text("new"),
+                date: Some(Timestamp(1_798_000_000_000)),
+                picture: None,
+                tint: Some(Tint::Named { hue: Hue::Red }),
+                is_tag: true,
+                hint: text("Added today"),
+            }],
+            keywords: vec!["warm".to_owned()],
+            preview: text("/tmp/red.png"),
+        }),
+        Part::Empty(Empty {
+            title: "No colors".to_owned(),
+            text: None,
+            picture: Some(picture()),
+        }),
+        Part::Grid(Grid {
+            title: None,
+            search: None,
+            layout: layout(),
+            selected: None,
+            on_select: None,
+            on_more: Some(handler()),
+        }),
+        Part::GridItem(GridItem {
+            key: "red".to_owned(),
+            picture: picture(),
+            picture_words: text("A red square"),
+            title: text("Red"),
+            subtitle: None,
+            accessory: Some(Box::new(Accessory {
+                picture: Some(picture()),
+                hint: text("Added today"),
+                ..Accessory::default()
+            })),
+            keywords: Vec::new(),
+            preview: None,
+        }),
+    ]
+}
+
+fn fields() -> Vec<Part> {
+    vec![
+        Part::Form(Form {
+            title: text("New color"),
+            keeps_draft: true,
+            on_change: Some(handler()),
+        }),
+        Part::TextField(TextField {
+            field: field(),
+            value: None,
+            default: text("Red"),
+            hint: None,
+            lines: false,
+            secret: true,
+            markdown: false,
+        }),
+        Part::Checkbox(Checkbox {
+            field: field(),
+            text: "Warm".to_owned(),
+            value: Some(true),
+            default: None,
+        }),
+        Part::DateField(DateField {
+            field: field(),
+            value: text("2026-12-23T14:00"),
+            default: None,
+            with_time: true,
+            earliest: text("2026-01-01"),
+            latest: None,
+        }),
+        Part::Dropdown(Dropdown {
+            field: field(),
+            value: text("red"),
+            default: None,
+            search: Some(search()),
+            loading: false,
+        }),
+        Part::DropdownItem(DropdownItem {
+            value: "red".to_owned(),
+            title: "Red".to_owned(),
+            picture: None,
+            keywords: Vec::new(),
+        }),
+        Part::TagPicker(TagPicker {
+            field: field(),
+            value: Some(vec!["red".to_owned()]),
+            default: None,
+            hint: None,
+        }),
+        Part::FilePicker(FilePicker {
+            field: field(),
+            value: None,
+            default: Some(vec!["/tmp/a.png".to_owned()]),
+            files: true,
+            folders: false,
+            several: true,
+            hidden_files: false,
+        }),
+        Part::FormText(FormText {
+            title: None,
+            text: "Pick a name that says something".to_owned(),
+        }),
+    ]
+}
+
+fn details() -> Vec<Part> {
+    let content = "Red \u{1F600} blue";
+    vec![
+        Part::Detail(Detail {
+            title: None,
+            loading: false,
+            markdown: text("# Red\n\n**Warm**"),
+            loads_pictures: true,
+        }),
+        Part::ExactText(ExactText {
+            label: text("Result"),
+            text: content.to_owned(),
+            monospaced: true,
+            marks: Mark::new(content, 9..13, Tone::Success, "Match")
+                .into_iter()
+                .collect(),
+        }),
+        Part::Drawing(Drawing {
+            name: "coin".to_owned(),
+            words: "Heads".to_owned(),
+            values: BTreeMap::from([("heads".to_owned(), true.into())]),
+            on_result: None,
+        }),
+        Part::Notice(Notice {
+            tone: Tone::Warning,
+            text: "This is an estimate".to_owned(),
+        }),
+        Part::Divider {},
+        Part::Metadata(Metadata {}),
+        Part::MetadataText(MetadataText {
+            label: "Name".to_owned(),
+            text: text("Red"),
+            picture: None,
+            tint: Some(Tint::Exact {
+                light: "#AA0000".to_owned(),
+                dark: text("#FF8888"),
+            }),
+        }),
+        Part::MetadataLink(MetadataLink {
+            label: "Source".to_owned(),
+            text: "The list".to_owned(),
+            url: "https://example.com".to_owned(),
+        }),
+        Part::MetadataTags(MetadataTags {
+            label: "Tags".to_owned(),
+        }),
+        Part::Tag(Tag {
+            text: text("warm"),
+            picture: None,
+            tint: Some(Tint::Named { hue: Hue::Orange }),
+            on_press: Some(handler()),
+        }),
+    ]
+}
+
+fn panels() -> Vec<Part> {
+    vec![
+        Part::ActionPanel(ActionPanel { title: text("Red") }),
+        Part::PanelSection(PanelSection { title: None }),
+        Part::PanelMenu(PanelMenu {
+            title: "Copy as".to_owned(),
+            picture: None,
+            keys: Some(keys()),
+            filters: true,
+            loading: false,
+            on_open: Some(handler()),
+            on_search: None,
+        }),
+        Part::PanelAction(PanelAction {
+            title: "Remove".to_owned(),
+            picture: Some(picture()),
+            keys: None,
+            style: PanelStyle::Danger,
+            submits: false,
+            selected: false,
+            on_run: handler(),
+        }),
+    ]
+}

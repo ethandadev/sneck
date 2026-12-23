@@ -1,0 +1,4 @@
+# To allow a made-up value in a test, end its line with a comment containing
+# gitleaks:allow
+[extend]
+useDefault = true

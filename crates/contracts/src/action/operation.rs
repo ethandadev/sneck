@@ -1,0 +1,408 @@
+use std::collections::BTreeSet;
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use super::{Input, InputField, Outgoing, ResolvedCall, TargetKind, Trigger};
+use crate::names::{ActionId, Destination, ExtensionId, FieldName, HostName, OperationId};
+use crate::problem::Problem;
+use crate::system::{PerSystem, Permission};
+use crate::value::Value;
+
+/// Names one operation anywhere in Sneck.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
+#[ts(optional_fields = nullable)]
+pub struct OperationRef {
+    /// Set for an extension's AI tool, whose name is then the action.
+    pub extension: Option<ExtensionId>,
+    pub action: ActionId,
+    pub operation: OperationId,
+}
+
+impl OperationRef {
+    pub fn built_in(action: ActionId, operation: OperationId) -> Self {
+        Self {
+            extension: None,
+            action,
+            operation,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(optional_fields = nullable)]
+pub struct OperationSpec {
+    pub id: OperationId,
+    /// The words on its button. The first operation can go without and then
+    /// uses the title of the action.
+    #[serde(default)]
+    pub title: Option<PerSystem<String>>,
+    #[serde(default)]
+    pub input: Vec<InputField>,
+    #[serde(default)]
+    pub output: OutputSpec,
+    pub risk: Risk,
+    /// Everything private that its code looks at. A cloud model never gets one
+    /// of these without a question, and a source that is missing here answers
+    /// `Blocked`. What the launcher fills in for a person does not belong here.
+    #[serde(default)]
+    pub reads: Vec<ReadSource>,
+    #[serde(default)]
+    pub sends_to: Vec<SendsTo>,
+    #[serde(default)]
+    pub permissions: Vec<PermissionNeed>,
+    #[serde(default)]
+    pub ai: AiUse,
+    /// Tells the model what the operation does and when to use it.
+    #[serde(default)]
+    pub ai_description: Option<String>,
+    pub timeout_ms: u32,
+    pub state: State,
+    /// Runs again after each key instead of waiting for Enter. Only for risk
+    /// `read`, and it stays offline while it does.
+    #[serde(default)]
+    pub as_you_type: bool,
+    #[serde(default)]
+    pub launcher: LauncherWindow,
+    /// Not in search and not among the buttons of the action. Only an undo or a
+    /// screen of the action starts it.
+    #[serde(default)]
+    pub unlisted: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum Risk {
+    /// Shows or calculates something.
+    Read,
+    /// Alters a setting, file, app or device, saves something, opens a program
+    /// or types into another app.
+    Change,
+    /// Cannot be undone, or can lose work. The person holds to confirm.
+    Destroy,
+}
+
+/// How far something reaches, which is the length of the bar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum Reach {
+    /// It does nothing at all. The bar has no length.
+    None,
+    /// It only shows something. The bar stops short of the line.
+    Here,
+    /// It opens or changes something. The bar touches the line.
+    Computer,
+    /// Something leaves the computer. The bar crosses the line.
+    Outside,
+    /// Code of an extension runs, and Sneck cannot see what that sends. The bar
+    /// crosses the line as a dashed one.
+    Unseen,
+}
+
+/// Something private that an operation looks at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum ReadSource {
+    Selection,
+    Clipboard,
+    ClipboardHistory,
+    /// What is inside files.
+    Files,
+    /// Which files there are, their names and sizes.
+    FileNames,
+    Screen,
+    /// Which apps are open or installed.
+    Apps,
+    Processes,
+    Network,
+    Computer,
+    /// To-dos, notes, reminders and other things saved in Sneck.
+    Saved,
+}
+
+/// A place an operation may contact. Any place sees the internet address of
+/// this computer, so that goes without saying here.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct SendsTo {
+    pub host: SendsHost,
+    /// The inputs that go there. Empty if nothing typed is sent.
+    #[serde(default)]
+    pub inputs: Vec<FieldName>,
+}
+
+/// In `catalog.toml` that is `host = "api.example.com"` or
+/// `host = { of_input = "link" }`.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[serde(untagged)]
+pub enum SendsHost {
+    Named(HostName),
+    /// Wherever the web links in this input lead, and nowhere else.
+    OfInput(OfInput),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct OfInput {
+    pub of_input: FieldName,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct PermissionNeed {
+    pub permission: Permission,
+    /// The operation still works without it, only with less to go on.
+    #[serde(default)]
+    pub optional: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum AiUse {
+    /// The model never sees it.
+    #[default]
+    No,
+    /// Asks each time, unless the person relaxed the rule for reading.
+    Offered,
+    /// Asks each time, even then.
+    AlwaysAsks,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum State {
+    /// Hidden from search and from the AI.
+    Planned,
+    /// Has handlers and a test.
+    Ready,
+}
+
+/// What an operation gives back, for the AI and for the Copy and Paste buttons.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct OutputSpec {
+    /// There is a text to copy or paste.
+    #[serde(default)]
+    pub text: bool,
+    /// The names of further values, such as `removed`.
+    #[serde(default)]
+    pub values: Vec<FieldName>,
+    /// The person sees it, but the AI is only told that it worked, and a copy
+    /// is marked so that clipboard histories skip it.
+    #[serde(default)]
+    pub secret: bool,
+}
+
+/// What happens to the launcher's own window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum LauncherWindow {
+    #[default]
+    Stays,
+    /// It is cleared and hidden, and the app before it is in front again,
+    /// before `execute` starts.
+    HidesFirst,
+}
+
+impl OperationSpec {
+    /// The farthest this operation can reach. One call can stop earlier.
+    pub fn reach(&self) -> Reach {
+        reach(self.risk, !self.sends_to.is_empty())
+    }
+
+    pub fn timeout(&self) -> Duration {
+        Duration::from_millis(self.timeout_ms.into())
+    }
+
+    /// Fills in what was left out and refuses what does not fit. Everything
+    /// from a form or a model goes through here before `prepare` sees it.
+    pub fn accept(&self, mut input: Input) -> Result<Input, Problem> {
+        if let Some(name) = input
+            .values
+            .keys()
+            .find(|name| !self.input.iter().any(|field| field.name == **name))
+        {
+            return Err(Problem::input(name.as_str(), "There is no such input"));
+        }
+        input
+            .sources
+            .retain(|name, _| input.values.contains_key(name));
+        for field in &self.input {
+            field.accept(&mut input)?;
+        }
+        Ok(input)
+    }
+
+    /// Whether a resolved call stays within what the registry promises. The
+    /// launcher asks this for every call, before anything is shown or run.
+    pub fn check(
+        &self,
+        operation: &OperationRef,
+        trigger: Trigger,
+        call: &ResolvedCall,
+    ) -> Result<(), String> {
+        if operation.operation != self.id || call.operation != *operation || call.risk != self.risk
+        {
+            return Err("it names another operation or another risk".into());
+        }
+        if trigger == Trigger::Typing && !self.as_you_type {
+            return Err("it does not run while the person is typing".into());
+        }
+        if trigger == Trigger::Typing && !call.sends.is_empty() {
+            return Err("it wants to send while the person is typing".into());
+        }
+        match (&operation.extension, &call.tool_input) {
+            (None, None) => {}
+            (Some(_), Some(input)) if !call.input.values.is_empty() || !is_exact(&input.0) => {
+                return Err("its input could reach the extension changed".into());
+            }
+            (Some(_), Some(_)) => {}
+            _ => return Err("only a tool of an extension has a tool input".into()),
+        }
+        for outgoing in &call.sends {
+            self.check_outgoing(outgoing, call)?;
+        }
+        if self.risk != Risk::Read && call.targets.is_empty() {
+            return Err("it changes something without naming it".into());
+        }
+        if let Some(link) = call
+            .targets
+            .iter()
+            .find(|target| target.kind == TargetKind::Link && !call.names_link(&target.id))
+        {
+            return Err(format!(
+                "it opens {} without saying where that leads",
+                link.name
+            ));
+        }
+        if let Some(note) = call
+            .reads
+            .iter()
+            .find(|note| !self.reads.contains(&note.from))
+        {
+            return Err(format!("it reads {:?}, which is not declared", note.from));
+        }
+        let mut seen = BTreeSet::new();
+        if let Some(twice) = call
+            .targets
+            .iter()
+            .find(|target| !seen.insert((target.kind, &target.id)))
+        {
+            return Err(format!("it names {} twice", twice.name));
+        }
+        Ok(())
+    }
+
+    fn check_outgoing(&self, outgoing: &Outgoing, call: &ResolvedCall) -> Result<(), String> {
+        let leads_there = |allowed: &&SendsTo| match &allowed.host {
+            SendsHost::Named(host) => host.as_str() == outgoing.to.as_str(),
+            SendsHost::OfInput(OfInput { of_input }) => call
+                .input
+                .values
+                .get(of_input)
+                .is_some_and(|links| has_link_to(links, &outgoing.to)),
+        };
+        let Some(allowed) = self.sends_to.iter().find(leads_there) else {
+            return Err(format!(
+                "it sends to {}, which is not declared",
+                outgoing.to
+            ));
+        };
+        for name in &outgoing.inputs {
+            if !allowed.inputs.contains(name) {
+                return Err(format!("it sends {name}, which is not declared"));
+            }
+            if !call.input.has(name.as_str()) {
+                return Err(format!("it sends {name}, which is empty"));
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn faults(&self) -> Vec<String> {
+        let mut faults = Vec::new();
+        let mut fault = |wrong: bool, text: &str| {
+            if wrong {
+                faults.push(text.to_owned());
+            }
+        };
+        let described = self
+            .ai_description
+            .as_ref()
+            .is_some_and(|text| !text.trim().is_empty());
+        fault(
+            (self.ai != AiUse::No) != described,
+            "ai_description belongs to an operation offered to the AI, and only there",
+        );
+        fault(self.timeout_ms == 0, "timeout_ms is 0");
+        fault(
+            self.as_you_type && self.risk != Risk::Read,
+            "only an operation of risk read can run as you type",
+        );
+        let names: BTreeSet<_> = self.input.iter().map(|field| &field.name).collect();
+        fault(names.len() < self.input.len(), "two inputs share a name");
+        fault(
+            self.sends_to
+                .iter()
+                .flat_map(|sends| &sends.inputs)
+                .any(|name| !names.contains(name)),
+            "sends_to names an input that does not exist",
+        );
+        fault(
+            self.sends_to.iter().any(|sends| match &sends.host {
+                SendsHost::Named(_) => false,
+                SendsHost::OfInput(link) => !sends.inputs.contains(&link.of_input),
+            }),
+            "sends_to takes its host from an input that it does not list in inputs",
+        );
+        fault(
+            self.unlisted && self.ai != AiUse::No,
+            "an unlisted operation cannot be offered to the AI",
+        );
+        let hosts: BTreeSet<_> = self.sends_to.iter().map(|sends| &sends.host).collect();
+        fault(
+            hosts.len() < self.sends_to.len(),
+            "sends_to names a host twice",
+        );
+        for field in &self.input {
+            for text in field.faults() {
+                fault(true, &format!("{}: {text}", field.name));
+            }
+        }
+        faults
+    }
+}
+
+pub(super) fn reach(risk: Risk, sends: bool) -> Reach {
+    match risk {
+        _ if sends => Reach::Outside,
+        Risk::Read => Reach::Here,
+        Risk::Change | Risk::Destroy => Reach::Computer,
+    }
+}
+
+fn has_link_to(links: &Value, place: &Destination) -> bool {
+    match links {
+        Value::Text(link) => Destination::of_link(link).as_ref() == Some(place),
+        Value::List(links) => links.iter().any(|link| has_link_to(link, place)),
+        Value::Flag(_) | Value::Integer(_) => false,
+    }
+}
+
+/// Whether JavaScript reads the same numbers that were approved.
+fn is_exact(value: &serde_json::Value) -> bool {
+    use serde_json::Value::{Array, Number, Object};
+    match value {
+        Number(number) => {
+            number.is_f64()
+                || number.as_i64().is_some_and(|number| {
+                    (-Value::LARGEST_INTEGER..=Value::LARGEST_INTEGER).contains(&number)
+                })
+        }
+        Array(items) => items.iter().all(is_exact),
+        Object(fields) => fields.values().all(is_exact),
+        _ => true,
+    }
+}

@@ -1,0 +1,18 @@
+[package]
+name = "sneck-policy"
+description = "Decides what may run and matches approvals to exact targets"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+getrandom.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sneck-contracts.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

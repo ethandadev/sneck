@@ -1,0 +1,20 @@
+[package]
+name = "sneck-contracts"
+description = "Types shared by every part of Sneck"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+# It warns about serde attributes that change nothing in TypeScript.
+ts-rs = { workspace = true, features = ["no-serde-warnings"] }
+
+[dev-dependencies]
+proptest.workspace = true
+regex.workspace = true

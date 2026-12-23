@@ -1,0 +1,93 @@
+//! Every setting there is. To add one, add a constant and its line in `ALL`,
+//! next to the others of its section.
+
+use std::collections::BTreeSet;
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use super::SettingsFile::{Shared, ThisComputer};
+use super::{AnySetting, Reading, Setting};
+use crate::capability::{KeyCombo, Modifier};
+use crate::names::AppId;
+
+pub const ALL: &[&dyn AnySetting] = &[
+    &CLIPBOARD_IMAGE_MEGABYTES,
+    &CLIPBOARD_KEEP,
+    &CLIPBOARD_SKIPPED_APPS,
+    &HOTKEY_OPEN,
+    &LOOK_THEME,
+    &NOTES_FILE,
+    &SEARCH_FUNNY_ACTIONS,
+];
+
+/// How much space copied images may take before the oldest ones go.
+pub const CLIPBOARD_IMAGE_MEGABYTES: Setting<u32> =
+    Setting::new("clipboard.image-megabytes", Shared, || 2048);
+
+/// A value that cannot be used is taken as no, because the person may have
+/// meant to turn it off.
+pub const CLIPBOARD_KEEP: Setting<bool> = Setting {
+    key: "clipboard.keep",
+    file: Shared,
+    default: || true,
+    read: |value, _| match value.as_bool() {
+        Some(value) => Reading::fine(value),
+        None => Reading::bad(false, "This is neither true nor false, so nothing is kept"),
+    },
+};
+
+/// Nothing copied while one of these apps is in front is kept. One entry that
+/// cannot be used takes nothing away from the others. While there is a problem,
+/// keep nothing at all, because an app that has to be skipped can be missing.
+pub const CLIPBOARD_SKIPPED_APPS: Setting<BTreeSet<AppId>> = Setting {
+    key: "clipboard.skipped-apps",
+    file: Shared,
+    default: BTreeSet::new,
+    read: |value, _| {
+        let entries = value.as_array().map(Vec::as_slice).unwrap_or_default();
+        let apps: Vec<AppId> = entries
+            .iter()
+            .filter_map(|entry| AppId::new(entry.as_str()?).ok())
+            .collect();
+        let complete = value.is_array() && apps.len() == entries.len();
+        let apps = apps.into_iter().collect();
+        if complete {
+            Reading::fine(apps)
+        } else {
+            Reading::bad(apps, "Not all of this names an app, so nothing is kept")
+        }
+    },
+};
+
+/// Option+Space on a Mac, Alt+Space on Windows.
+pub const HOTKEY_OPEN: Setting<KeyCombo> = Setting {
+    key: "hotkey.open",
+    file: ThisComputer,
+    default: || KeyCombo {
+        held: BTreeSet::from([Modifier::Option]),
+        key: "space".to_owned(),
+    },
+    read: |value, default| match value.clone().try_into::<KeyCombo>() {
+        Ok(keys) if keys.is_valid() => Reading::fine(keys),
+        _ => Reading::bad(default(), "There is no such key"),
+    },
+};
+
+pub const LOOK_THEME: Setting<ThemeChoice> =
+    Setting::new("look.theme", Shared, || ThemeChoice::System);
+
+/// The Markdown file of action 58, as a full path. Empty until one is chosen.
+pub const NOTES_FILE: Setting<String> = Setting::new("notes.file", ThisComputer, String::new);
+
+/// Off hides all 30 funny actions.
+pub const SEARCH_FUNNY_ACTIONS: Setting<bool> =
+    Setting::new("search.funny-actions", Shared, || true);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum ThemeChoice {
+    System,
+    Light,
+    Dark,
+}

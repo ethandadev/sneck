@@ -1,0 +1,112 @@
+[workspace]
+resolver = "3"
+members = ["apps/desktop/src-tauri", "crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+
+# Every version is exact, and only the main session changes this table.
+# Entries that no code uses yet belong to milestones 0 and 1 (docs/plan.md).
+[workspace.dependencies]
+sneck-actions = { path = "crates/actions" }
+sneck-ai = { path = "crates/ai" }
+sneck-calc = { path = "crates/calc" }
+sneck-contracts = { path = "crates/contracts" }
+sneck-platform = { path = "crates/platform" }
+sneck-policy = { path = "crates/policy" }
+sneck-ranking = { path = "crates/ranking" }
+sneck-search = { path = "crates/search" }
+sneck-settings = { path = "crates/settings" }
+sneck-storage = { path = "crates/storage" }
+
+# Shared
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+thiserror = "=2.0.21"
+toml = { version = "=1.2.3", features = ["preserve_order"] }
+tracing = "=0.1.45"
+ts-rs = "=12.0.1"
+
+# Text and search
+deunicode = "=1.6.2"
+frizbee = "=0.13.0"
+icu_casemap = "=2.4.0"
+icu_collator = "=2.4.1"
+icu_locale_core = "=2.4.0"
+icu_segmenter = "=2.4.0"
+idna = "=1.1.0"
+linkify = "=0.12.0"
+regex = "=1.13.2"
+unicode-normalization = "=0.1.26"
+unicode-segmentation = "=1.14.0"
+
+# Numbers, dates and formats
+base64 = "=0.23.1"
+jiff = { version = "=1.1.1", features = ["tzdb-bundle-always"] }
+num-bigint = "=0.5.1"
+qrcodegen = "=1.8.0"
+rust_decimal = "=1.43.0"
+saphyr = "=0.4.1"
+uuid = { version = "=1.30.0", features = ["v4", "v7"] }
+
+# Randomness, hashing and encryption
+chacha20poly1305 = "=0.11.0"
+getrandom = "=0.4.4"
+hkdf = "=0.13.0"
+md-5 = "=0.11.0"
+rand = "=0.10.5"
+sha1 = "=0.11.0"
+sha2 = "=0.11.3"
+zeroize = "=1.9.2"
+
+# Storage. The crypto feature differs by system, see crates/storage/Cargo.toml.
+rusqlite = { version = "=0.44.0", features = ["backup"] }
+
+# Tauri. Only sneck-desktop may use it, and scripts/check-core-crates.sh enforces that.
+tauri = { version = "=2.13.1", features = ["tray-icon"] }
+tauri-build = "=2.8.1"
+tauri-plugin-dialog = "=2.9.0"
+tauri-plugin-single-instance = "=2.5.5"
+
+# Desktop shell
+tokio = { version = "=1.55.0", features = ["io-util", "macros", "process", "rt-multi-thread", "sync", "time"] }
+tracing-subscriber = "=0.3.24"
+
+# macOS and Windows
+global-hotkey = "=0.11.0"
+
+# macOS
+block2 = "=0.6.2"
+libc = "=0.2.192"
+objc2 = "=0.6.5"
+objc2-app-kit = "=0.3.2"
+objc2-application-services = "=0.3.2"
+objc2-core-foundation = "=0.3.2"
+objc2-core-graphics = "=0.3.2"
+objc2-foundation = "=0.3.2"
+objc2-service-management = "=0.3.2"
+security-framework = "=3.7.0"
+
+# Windows. This is the version Tauri uses, so only one copy is built.
+windows = "=0.62.2"
+
+# Tests only
+croner = "=5.1.1"
+gungraun = "=0.20.2"
+proptest = "=1.12.0"
+tempfile = "=3.27.0"
+
+# Debug information for our own code only keeps each worktree's target folder small.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = "symbols"

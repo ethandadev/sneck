@@ -1,0 +1,23 @@
+{
+  "name": "@sneck/extension-host",
+  "description": "Runs one extension command and sends its view tree to the launcher",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "test": "vitest run --passWithNoTests",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@sneck/extension-api": "workspace:*",
+    "react": "catalog:",
+    "react-reconciler": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-reconciler": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

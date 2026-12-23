@@ -1,0 +1,42 @@
+# Run by scripts/check.sh as: cargo deny check bans licenses sources
+# Known security advisories are looked up separately, because a newly published
+# one would otherwise fail every open branch at once.
+
+[graph]
+targets = [
+  "aarch64-apple-darwin",
+  "x86_64-pc-windows-msvc",
+  "x86_64-unknown-linux-gnu",
+]
+all-features = false
+
+[licenses]
+# Dependencies used only in tests count too.
+include-dev = true
+allow = [
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-3-Clause",
+  "ISC",
+  "MIT",
+  "MPL-2.0",
+  "Unicode-3.0",
+  "Zlib",
+]
+confidence-threshold = 0.9
+exceptions = [
+  # The blessing is SQLite's public domain notice. WTFPL covers the bundled
+  # libtomcrypt files, which our builds do not compile.
+  { crate = "sqlcipher-src", allow = ["blessing", "WTFPL"] },
+]
+# Our own crates have no license field until the owner chooses one.
+private = { ignore = true }
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

@@ -1,0 +1,13 @@
+[package]
+name = "sneck-ai"
+description = "Agent loop, approval gate and journal"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+sneck-contracts.workspace = true
+sneck-policy.workspace = true
+thiserror.workspace = true

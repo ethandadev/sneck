@@ -1,0 +1,15 @@
+[package]
+name = "sneck-ranking"
+description = "Orders matches by text, frequency, recency and past picks"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+sneck-contracts.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+serde.workspace = true
+toml.workspace = true

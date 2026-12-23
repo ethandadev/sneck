@@ -1,0 +1,19 @@
+{
+  "name": "sneck",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.10",
+  "engines": {
+    "node": ">=22.22.2"
+  },
+  "scripts": {
+    "check": "scripts/check.sh",
+    "tauri": "cd apps/desktop/src-tauri && tauri",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "catalog:",
+    "typescript": "catalog:"
+  }
+}

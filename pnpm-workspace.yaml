@@ -1,0 +1,35 @@
+packages:
+  - apps/desktop/ui
+  - packages/*
+
+# Every version is exact, and only the main session changes this list.
+catalogMode: strict
+catalog:
+  "@fontsource/atkinson-hyperlegible-mono": 5.3.1
+  "@fontsource/atkinson-hyperlegible-next": 5.3.1
+  # Matches the Chromium build that is preinstalled on the build machine.
+  "@playwright/test": 1.63.0
+  "@tauri-apps/api": 2.13.0
+  "@tauri-apps/cli": 2.13.1
+  "@testing-library/dom": 10.4.2
+  "@testing-library/react": 16.3.3
+  "@types/node": 22.20.8
+  "@types/react": 19.3.4
+  "@types/react-dom": 19.3.0
+  "@types/react-reconciler": 0.34.1
+  "@vitejs/plugin-react": 6.4.0
+  esbuild: 0.28.2
+  jsdom: 31.3.0
+  lucide-react: 1.95.0
+  react: 19.3.1
+  react-dom: 19.3.1
+  react-reconciler: 0.34.0
+  typescript: 7.1.2
+  vite: 8.4.5
+  vitest: 5.1.2
+
+# No package may run code while it is being installed. esbuild and the Tauri
+# command line work without their install scripts.
+onlyBuiltDependencies: []
+ignoredBuiltDependencies:
+  - esbuild

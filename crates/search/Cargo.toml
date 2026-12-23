@@ -1,0 +1,19 @@
+[package]
+name = "sneck-search"
+description = "Matches what you type against titles, keywords and aliases"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+frizbee.workspace = true
+sneck-contracts.workspace = true
+unicode-normalization.workspace = true
+unicode-segmentation.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+gungraun.workspace = true
