@@ -24,12 +24,19 @@ const PATIENCE: Duration = Duration::from_secs(5);
 
 #[derive(Default)]
 struct Held {
-    text: String,
+    /// Everything the field or the terminal holds.
+    all: String,
     /// What was there before the run and does not count.
     before: String,
     connected: bool,
     /// Whether the text field of the page has the keyboard.
     focused: bool,
+}
+
+impl Held {
+    fn text(&self) -> &str {
+        self.all.strip_prefix(&self.before).unwrap_or(&self.all)
+    }
 }
 
 pub struct Reader {
@@ -97,11 +104,11 @@ impl Reader {
     /// From now on only new text counts, not what the owner typed before.
     pub fn begin(&self) {
         let mut held = self.held();
-        held.before = std::mem::take(&mut held.text);
+        held.before = held.all.clone();
     }
 
     pub fn text(&self) -> String {
-        self.held().text.clone()
+        self.held().text().to_owned()
     }
 
     pub fn connected(&self) -> bool {
@@ -115,7 +122,7 @@ impl Reader {
 
     /// Waits until the text fulfills a condition.
     pub fn wait(&self, limit: Duration, arrived: impl Fn(&str) -> bool) -> bool {
-        self.wait_until(limit, |held| arrived(&held.text))
+        self.wait_until(limit, |held| arrived(held.text()))
     }
 
     fn wait_until(&self, limit: Duration, done: impl Fn(&Held) -> bool) -> bool {
@@ -162,7 +169,7 @@ impl Reader {
     fn take_text(&self, text: &str) {
         let mut held = self.held();
         held.connected = true;
-        held.text = text.strip_prefix(&held.before).unwrap_or(text).to_owned();
+        text.clone_into(&mut held.all);
         self.changed.notify_all();
     }
 }
@@ -276,6 +283,9 @@ mod tests {
         assert_eq!(reader.text(), "");
         post(&reader, "text", "typed by accident, new");
         assert_eq!(reader.text(), ", new");
+        reader.begin();
+        post(&reader, "text", "typed by accident, new, mark");
+        assert_eq!(reader.text(), ", mark");
         // If the owner changed it meanwhile, everything counts, so it is seen.
         post(&reader, "text", "changed");
         assert_eq!(reader.text(), "changed");

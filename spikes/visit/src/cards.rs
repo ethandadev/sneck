@@ -41,7 +41,7 @@ fn start(card: Card) -> Card {
 /// `updated` says that the app has been replaced since the permissions test.
 pub fn intro(system: System, test: Test, updated: bool) -> Card {
     const CLIPBOARD: &str = "The clipboard, for a minute. What you had copied is put back, and clipboard managers are told to skip the test text.";
-    const CLIPBOARD_IN_ELECTRON: &str = "The clipboard, for a minute. What you had copied is put back. To read the text back, the test copies it inside that app, so a clipboard manager may keep the test text. You can delete it there.";
+    const CLIPBOARD_IN_ELECTRON: &str = "The clipboard, for a minute. What you had copied is put back. To read the text back, the test copies it inside that app, so a clipboard manager may keep the test text. In the document it is deleted at the end.";
     let hotkey = hotkey(system, false);
     let paste = |title: &str, first: &str, changes: &str| {
         Card::new(title)
