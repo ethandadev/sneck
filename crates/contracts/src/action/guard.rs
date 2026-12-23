@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use super::handler::{ScreenSink, Services};
-use super::{Caller, OperationSpec, ReadSource, ResolvedCall, Risk, Target, TargetKind, Trigger};
+use super::{Caller, CheckedCall, OperationSpec, ReadSource, Risk, Target, TargetKind, Trigger};
 use crate::capability::{
     Answer, AppInfo, Appearance, Apps, AudioOutput, AwakeRequest, Bitmap, CapabilityError,
     Clipboard, ClipboardContents, CloseResult, Computer, ComputerDetails, Copied, CopiedSelection,
@@ -14,7 +14,7 @@ use crate::capability::{
     Power, PowerEvent, ProcessInfo, ProcessLoad, Processes, RecognizedText, Rect, RunningApp,
     Screen, ScreenCapture, Secret, SecretName, SecretStore, Selected, Selection, SessionEnd,
     SleepStart, SoundDevice, Sounds, Speech, SpeechRequest, StopHow, SystemIndex, TextRecognition,
-    Themes, Trash, TrashSummary, Voice, WindowInfo, Windows, is_local_path,
+    Themes, Trash, TrashSummary, Voice, WindowInfo, Windows, is_link_file, is_local_path,
 };
 use crate::clock::Clock;
 use crate::names::{AppId, DeviceName, RecordId};
@@ -42,7 +42,7 @@ pub(super) struct Guard<'a> {
 
 /// The call that `execute` got.
 pub(super) struct Running {
-    pub call: ResolvedCall,
+    pub call: CheckedCall,
     /// Set by `recheck`. Until then this call may only look.
     pub opened: Arc<AtomicBool>,
     /// The files that it made, moved or changed so far. It may go on with them,
@@ -82,6 +82,9 @@ enum Thing<'a> {
     Any(TargetKind),
     /// By its full path, and it is on this computer.
     Path(&'a str),
+    /// The same for something that opens. A model gets no file whose target
+    /// nobody sees.
+    Opened(&'a str),
     /// By the full path that it will have, or by the folder it goes into.
     New(&'a str),
     /// A file that is named, and gets this name in the same folder.
@@ -90,7 +93,7 @@ enum Thing<'a> {
     Unknown,
 }
 
-use Thing::{Any, Named, New, Path, Renamed, Same, Unknown};
+use Thing::{Any, Named, New, Opened, Path, Renamed, Same, Unknown};
 
 impl<'a> Need<'a> {
     fn reads(source: ReadSource, may_ask: MayAsk) -> Self {
@@ -118,7 +121,7 @@ impl<'a> Need<'a> {
     fn opens(what: &'a OpenTarget, with: Option<&AppId>) -> Self {
         let mut things = vec![match what {
             OpenTarget::Link(link) => Named(TargetKind::Link, link.clone()),
-            OpenTarget::Path(path) => Path(path),
+            OpenTarget::Path(path) => Opened(path),
         }];
         things.extend(with.map(app));
         Self::changes(things)
@@ -152,7 +155,8 @@ impl Running {
             Same(target) => same(target),
             Named(kind, id) => named(*kind, id),
             Any(kind) => any(&|target| target.kind == *kind),
-            Path(path) => {
+            Opened(path) if is_link_file(path) && *self.call.caller() != Caller::Person => false,
+            Path(path) | Opened(path) => {
                 is_local_path(path)
                     && (named(TargetKind::File, path) || named(TargetKind::Folder, path))
             }
@@ -510,14 +514,16 @@ impl Outbound for Guard<'_> {
     fn send(&self, request: OutboundRequest) -> BoxFuture<'_, Result<OutboundResponse, Problem>> {
         let to = request.host.clone().into();
         let mut allowed = self.open().into_iter().flat_map(|open| &open.call.sends);
-        if allowed.any(|outgoing| outgoing.to == to) {
-            self.services.outbound().send(request)
+        let message = if !allowed.any(|outgoing| outgoing.to == to) {
+            format!("{} may not send anything to {to}", self.spec.id)
+        } else if !request.stays_with_its_host() {
+            format!("{} built a request that could go elsewhere", self.spec.id)
         } else {
-            let message = format!("{} may not send anything to {to}", self.spec.id);
-            Box::pin(std::future::ready(Err(
-                CapabilityError::Blocked(message).into()
-            )))
-        }
+            return self.services.outbound().send(request);
+        };
+        Box::pin(std::future::ready(Err(
+            CapabilityError::Blocked(message).into()
+        )))
     }
 }
 

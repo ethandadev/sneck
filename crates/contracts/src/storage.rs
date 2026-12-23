@@ -88,7 +88,9 @@ impl Backup {
 /// What to do about the database when Sneck starts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Opening {
-    /// There was never one here. Make a key, a key file and a database.
+    /// There was never one here. Make a key, a key file and a database, both
+    /// files under other names first, and give them their real names only when
+    /// both are complete. A key file that is left alone looks like lost data.
     FirstRun,
     Open(Secret),
     /// Make nothing and touch nothing. The person decides.

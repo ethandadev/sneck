@@ -19,7 +19,7 @@
 
 1. The launcher collects the input and calls `OperationSpec::accept`, which fills in defaults and refuses what does not fit. Input from a model goes the same way.
 2. The handler's `prepare` looks up the exact targets and returns a `ResolvedCall`. It changes nothing.
-3. `Operation::check` turns it into a `CheckedCall`, which only this function can make and which everything below takes. It refuses a call that belongs to another operation, or to the same one in another action, and a call that goes beyond its registry entry: another host, an undeclared input, something private that is not listed, a link without a word about where it leads, a change without a target, or anything online while the person is still typing. For a model it also refuses an operation that is not offered to the AI. `Operation` joins the entry with its whole name, so the launcher looks it up once and uses it for every step here.
+3. `Operation::check` turns it into a `CheckedCall`, which only this function can make and which everything below takes. It refuses a call that belongs to another operation, or to the same one in another action, and a call that goes beyond its registry entry: another host, an undeclared input, an input that leaves without a word about it, something private that is not listed, a link without a word about where it leads, a change without a target, a destroyed target without a fact, or anything online while the person is still typing. The call of an extension's tool has to name that extension with its commit. For a model it also refuses an operation that is not offered to the AI. `Operation` joins the entry with its whole name, so the launcher looks it up once and uses it for every step here.
 4. The call becomes an `UncheckedCall`, which `execute` asks for. There are three ways to get one:
    - `UncheckedCall::by_person`, for what a person started. `ResolvedCall::needs` says how. One press is enough for Read and Change. A call with a `confirm` question needs a second press after it was shown. Destroy needs a hold of 1.2 seconds after it was shown, and the launcher measures it. A press that began before `operation.shown` arrived is refused.
    - `PendingApproval::answer` and `Approval::redeem`, for what a model asked for. The approval window shows the card and says so with `approval.shown`. The launcher then refuses every answer that began earlier than 0.7 seconds after that. The answer is `Answered::Run` with an `Approval`, `Skipped` or `Stopped`, and an error means that the card is still waiting or was used already. `redeem` opens only the call with the same hash, for the same step, within 5 minutes, once. It also says whether the model may see the result. If the step destroys something, a yes needs the hold too.
@@ -45,7 +45,7 @@ A handler gets everything through `Context`: the platform, the clock, chance, sa
 | Shows or plays something | After `recheck` |
 | Changes something | After `recheck`, with risk `change` or `destroy`, and the call has exactly this thing as a target, with the same facts |
 | Destroys something | The same with risk `destroy` |
-| Sends something | After `recheck`, to a host in `sends` |
+| Sends something | After `recheck`, to a host in `sends`, if `OutboundRequest::stays_with_its_host` agrees. The client asks that too. |
 | Belongs to the launcher | Never |
 
 - **Targets.** The types in `capability` make their own targets, for example `RunningApp::target`, `FileInfo::target` and `Themes::target`. Use those, because the guard compares with them. `AppInfo::target` is for opening an app or opening something with it. A new file is named by its full path, or by the folder it goes into. A method that does not say what it acts on, such as `Lock::lock`, needs any target of the kind `computer`, and `Clipboard::write` needs one of the kind `clipboard`.
@@ -65,12 +65,16 @@ The guard limits mistakes in our own actions and what a model or an extension ca
 | Kind | Links | Reach | Who may open it |
 |---|---|---|---|
 | `web` | `http`, `https` | outside, and its host is in `sends` | everybody |
-| `mail` | `mailto` | outside, because all it carries leaves, although no host is named | everybody |
+| `mail` | `mailto` with plain addresses and only the fields `to`, `cc`, `bcc`, `subject` and `body` | outside, because all it carries leaves, although no host is in `sends` | everybody |
 | `settings` | `ms-settings` and `x-apple.systempreferences`, with nothing but the name of a page | computer | a person |
 | `app` | every other scheme | unseen, and the row says so | a person |
 | none | links that run or install something, such as `javascript`, `data`, `file`, `ms-msdt` or `search-ms`, and links that are not written plainly | | nobody |
 
 An operation that opens links has the kinds other than `web` in `opens`, and the call has the whole link as a target of kind `link`. An entry that is offered to the AI cannot have `settings` or `app` there. A quick link of the person's own can be of any kind in the table, so opening one is an operation that is not offered to the AI. The tool that opens a link for a model is another one.
+
+Web and mail links are ASCII only, so that no letter hides or only looks like another one. Whoever makes a link out of something typed percent-encodes everything else before, and writes a host with other letters in its `xn--` form. A link of another app may still have hidden letters in it, so the interface shows those as codes.
+
+A file can stand for something else too, such as a `.url`, `.webloc` or `.lnk` file. Nobody sees where it leads before it opens. `is_link_file` knows them by their endings. The guard opens none for a model, and a row that opens one for a person says `unseen`. The list is not complete, and a program or a script does what it wants anyway once it is open.
 
 ## Views
 
@@ -84,7 +88,7 @@ A `View` is a flat map of nodes that name their children, and a list of pages, e
 - `value` of a field is what its owner wants in it. Without one the field keeps what the person typed, starting from `default`. An empty text means no date and no selected item.
 - What the person typed stays when an older answer arrives. `ViewUpdate` has the exact rule.
 - `Kept` is what the person leaves in a view: the search text, the selected row and the fields. The window hands it over with `view.leave` and `window.clear`, forgets it, and gets it back with `view.opened`.
-- A view of a built-in action cannot load a picture from the internet. For every other picture that is not in the window already, it asks the launcher at an address with `PICTURE_SCHEME`.
+- A view of a built-in action cannot load a picture from the internet. A view that names a picture outside of this computer, or one of an extension outside of its folder, is refused as a whole, so the runner for extensions leaves such a picture out before. For every other picture that is not in the window already, it asks the launcher at an address with `PICTURE_SCHEME`.
 - A link in a view opens nothing. The window sends `view.open-link`, and the launcher decides.
 
 ## Messages
@@ -107,6 +111,8 @@ Search results and the reply to Enter follow two numbers. `generation` counts wh
 - Positions in text count UTF-16 units, as JavaScript does. Make them with `TextRange::from_bytes`.
 - A name that ends in `_at` is a `Timestamp`, in milliseconds since 1970. It is for showing and storing. To measure how much time has passed, use `Moment`, which nobody can set and which goes on while the computer sleeps.
 - A place on the internet is a `Destination`: a host, and the port if it is not the usual one.
+- A path from anywhere else goes through `is_local_path`, and an app through `AppId`, before anybody asks the system about it. Asking is enough to make Windows sign in to a server.
+- What Sneck keeps for an extension is in `ExtensionId::folder`, not in a folder with the bare id, because two ids can differ in capitals only.
 - Whatever has to stay the same between `prepare` and `execute` is a `fact` of its target. `show` is only for reading. `FileInfo::target` and `TrashSummary::target` do this for files and for the trash.
 - An error that may have changed something says so with `may_have_happened`. Look before trying again.
 
@@ -142,9 +148,9 @@ SNECK_WRITE=1 scripts/with-compile-lock.sh cargo test -p sneck-contracts --test 
 
 - **Messages.** A new message or a new optional field is safe. Anything that an older build would misread needs a higher `PROTOCOL`. The launcher and its child processes ship together, so this only catches a mixed installation.
 - **The hash.** A test holds the known hash of one call. If a change to `ResolvedCall` moves it, raise the number in the purpose text in `approval.rs`.
-- **Saved entries.** The stamp of an alias, a quick link or a snippet has a hash of the entry as it stands in the file, without fields at their default. So a new field needs a default, and a default never changes. A test holds the known hash of one entry.
+- **Saved entries.** The stamp of an alias, a quick link or a snippet has a hash of the entry as it stands in the file, without fields at their default. So a new field needs a default, and a default never changes. If a person adds a field by hand that an older version does not know yet, with just its later default, the entry gets a new stamp once after the update. A test holds the known hash of one entry.
 - **The database.** Add an `Upgrade` with the next number. Never edit an old one. Make a backup first, and run all upgrades in one transaction. A database from a newer version is refused and left alone.
-- **Settings files.** Unknown keys, unknown values and values of the wrong type stay in the file, dates included. A file from a newer version is read and never written. Comments are lost when Sneck changes a file.
+- **Settings files.** Unknown keys, unknown values and values of the wrong type stay in the file, dates included. A date without quotation marks where an entry has a text becomes that text. Unknown keys in a `stamp` are dropped, so a stamp gets no new ones in version 1. A file from a newer version is read and never written. Comments are lost when Sneck changes a file.
 
 ## Not here yet
 

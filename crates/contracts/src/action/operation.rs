@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::{
-    ActionSpec, Caller, CheckedCall, Input, InputField, LinkKind, Outgoing, ResolvedCall,
+    ActionSpec, Caller, CheckedCall, Input, InputField, LinkKind, Outgoing, ResolvedCall, Target,
     TargetKind, Trigger,
 };
 use crate::names::{ActionId, Destination, ExtensionId, FieldName, HostName, OperationId};
@@ -415,6 +415,23 @@ impl Operation {
         if spec.risk != Risk::Read && call.targets.is_empty() {
             return Err("it changes something without naming it".into());
         }
+        // Without a fact the second look would have nothing to compare.
+        let bare = call.targets.iter().find(|target| target.facts.is_empty());
+        if let Some(bare) = bare.filter(|_| spec.risk == Risk::Destroy) {
+            return Err(format!("it destroys {} without a fact about it", bare.name));
+        }
+        if let Some(extension) = &self.name.extension {
+            let is_own = |target: &Target| {
+                let commit = target.facts.get("commit");
+                target.id == extension.as_str()
+                    && matches!(commit, Some(Value::Text(commit)) if !commit.is_empty())
+            };
+            let named = call.targets.iter();
+            let mut named = named.filter(|target| target.kind == TargetKind::Extension);
+            if !named.next().is_some_and(is_own) || named.next().is_some() {
+                return Err("it does not name its own extension with its commit".into());
+            }
+        }
         if let Some(link) = call
             .targets
             .iter()
@@ -466,7 +483,12 @@ impl Operation {
                 return Err(format!("it sends {name}, which is empty"));
             }
         }
-        Ok(())
+        let has = |name: &&FieldName| call.input.has(name.as_str());
+        let mut filled = allowed.inputs.iter().filter(has);
+        match filled.find(|name| !outgoing.inputs.contains(name)) {
+            Some(name) => Err(format!("it does not say that it sends {name}")),
+            None => Ok(()),
+        }
     }
 }
 

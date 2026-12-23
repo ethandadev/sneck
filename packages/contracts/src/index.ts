@@ -540,7 +540,9 @@ problems: { [key in string]: string }, };
 export type AnswerApproval = { id: ApprovalId, choice: ApprovalChoice, };
 
 /**
- * How the system names an app: a bundle id, an app model id or a path.
+ * How the system names an app: a bundle id, an app model id or a path that
+ * `is_local_path` accepts. Windows also lists links to web pages among the
+ * apps, with the address as the id. Those are no apps and are refused.
  */
 export type AppId = string;
 
@@ -997,7 +999,8 @@ monospaced: boolean,
 marks: Array<Mark>, };
 
 /**
- * An extension's folder name in the public repository.
+ * An extension's folder name in the public repository. Some have capitals,
+ * so see `ExtensionId::folder` for the name on this computer.
  */
 export type ExtensionId = string;
 
@@ -1586,8 +1589,9 @@ unlisted: boolean, };
  */
 export type Outgoing = { to: Destination,
 /**
- * The inputs whose words go there, exactly as they stand in the call. Empty
- * if nothing typed goes there.
+ * The inputs whose words go there, exactly as they stand in the call: all
+ * that the entry lists for this place and that are filled in. Empty if
+ * nothing typed goes there.
  */
 inputs: Array<FieldName>, };
 

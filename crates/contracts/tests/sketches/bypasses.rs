@@ -31,7 +31,7 @@ use sneck_contracts::system::System;
 use sneck_contracts::task::BoxFuture;
 use sneck_contracts::value::{Json, Timestamp};
 use sneck_contracts::view::{
-    Detail, Element, List, ListItem, PictureSource, View, ViewError, ViewOwner,
+    Detail, Element, List, ListItem, Picture, PictureSource, View, ViewError, ViewOwner,
 };
 
 use crate::harness::{
@@ -409,7 +409,7 @@ fn b05_the_check_knows_which_operation_it_is_for() {
         assert!(text.contains(why), "{text}");
     };
 
-    let trash = || Target::new(TargetKind::Trash, "trash", "The Trash");
+    let trash = || Target::new(TargetKind::Trash, "trash", "The Trash").fact("items", 1_u32);
     let empties = Context::new(&empty, &fake)
         .call(Input::default())
         .target(trash());
@@ -775,7 +775,8 @@ state = "ready"
         let fake = desk().fake();
         let mut call = Context::new(&run, &fake).call(Input::default());
         call.tool_input = Some(Json(input));
-        call.target(Target::new(TargetKind::Extension, "http.cat", "HTTP Cat"))
+        let own = Target::new(TargetKind::Extension, "http.cat", "HTTP Cat");
+        call.target(own.fact("commit", "4ed4860"))
     };
     let check = |call: &ResolvedCall| run.check(&model(), Trigger::Enter, call.clone());
     for input in [
@@ -800,6 +801,21 @@ state = "ready"
         let refused = yes.redeem(check(&other).unwrap(), after(1));
         assert_eq!(refused.unwrap_err(), ApprovalError::OtherCall);
     }
+
+    // The card says which code runs: this extension, at this commit.
+    for (id, name, commit) in [
+        ("http.dog", "commit", "4ed4860"),
+        ("http.cat", "commit", ""),
+        ("http.cat", "version", "1.0"),
+    ] {
+        let mut call = tool(json!({}));
+        call.targets = vec![Target::new(TargetKind::Extension, id, "HTTP Cat").fact(name, commit)];
+        assert!(check(&call).is_err(), "{id} {name} {commit}");
+        let own = tool(json!({})).targets.remove(0);
+        call.targets.push(own);
+        assert!(check(&call).is_err(), "one more than its own");
+    }
+
     let mut unsaid = tool(json!({}));
     unsaid.tool_input = None;
     assert!(check(&unsaid).is_err());
@@ -892,6 +908,58 @@ fn b13_a_view_of_our_own_loads_nothing_from_the_internet() {
         let refused = View::default().apply(&changes, &own);
         assert_eq!(refused, Err(ViewError::PictureFromWeb));
         assert_eq!(View::default().apply(&changes, &extension), Ok(()));
+    }
+
+    // Nobody may make Windows sign in to a server by drawing a row, and nothing
+    // of an extension comes from outside its folder.
+    let file = |path: &str| PictureSource::File {
+        path: path.to_owned(),
+    };
+    let asset = |path: &str| PictureSource::Asset {
+        extension: ExtensionId::fixed("http.cat"),
+        path: path.to_owned(),
+    };
+    let apply = |source: PictureSource, owner| {
+        let dark = Picture {
+            dark_source: Some(source.clone()),
+            ..Picture::from(file("/tmp/a.png"))
+        };
+        let spare = Picture {
+            fallback: Some(source.clone()),
+            ..Picture::from(file("/tmp/a.png"))
+        };
+        let results = [source.into(), dark, spare].map(|picture| {
+            let row = ListItem {
+                picture: Some(picture),
+                ..ListItem::default()
+            };
+            let view = View::from(Element::from(List::default()).child(row));
+            View::default().apply(&View::default().changes_to(&view), owner)
+        });
+        assert!(results.iter().all(|result| *result == results[0]));
+        results[0].clone()
+    };
+    for owner in [&own, &extension] {
+        for good in [file("/tmp/a.png"), asset("icon.png"), asset("./a/b.png")] {
+            assert_eq!(apply(good, owner), Ok(()));
+        }
+        for bad in [
+            file(r"\\evil.example\hunter2\a.png"),
+            file("a.png"),
+            PictureSource::FileIcon {
+                path: "//evil.example@SSL/hunter2/a.png".to_owned(),
+            },
+            asset(r"\\evil.example\a.png"),
+            asset("//evil.example/a.png"),
+            asset("/etc/a.png"),
+            asset(r"C:\a.png"),
+            asset("../../other/a.png"),
+            asset(r"a\..\..\a.png"),
+            asset(""),
+        ] {
+            let refused = apply(bad.clone(), owner);
+            assert_eq!(refused, Err(ViewError::PictureElsewhere), "{bad:?}");
+        }
     }
 }
 

@@ -39,7 +39,8 @@ pub enum TargetKind {
     /// A speaker or a microphone.
     Device,
     Drive,
-    /// An extension's tool, with its pinned commit as a fact.
+    /// An extension, with its `ExtensionId` as the id and its pinned commit as
+    /// the fact `commit`. The call of its tool names exactly this one.
     Extension,
     File,
     Folder,

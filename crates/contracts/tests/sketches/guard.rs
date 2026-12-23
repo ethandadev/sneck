@@ -836,6 +836,27 @@ const NETWORK: [&str; 3] = [
     "/net/evil.example/x",
 ];
 
+/// Nobody saw what a link file leads to, and the card only has its name.
+#[test]
+fn a_model_opens_no_file_that_only_stands_for_something_else() {
+    const FILE: &str = "/tmp/invoice.webloc";
+    let target = Target::new(TargetKind::File, FILE, "invoice.webloc").fact("bytes", 9_u32);
+    let opens = |caller| {
+        let setup = Setup {
+            caller,
+            ..Setup::open(vec![target.clone()])
+        };
+        setup.look(&Fake::on(System::Macos), |context| {
+            let platform = context.platform();
+            assert!(platform.file_manager().reveal(FILE).passed());
+            let what = OpenTarget::Path(FILE.to_owned());
+            platform.apps().open(&what, None).passed()
+        })
+    };
+    assert!(opens(Caller::Person));
+    assert!(!opens(model()));
+}
+
 #[test]
 fn a_new_file_goes_only_where_the_call_says() {
     let file = things().file;
@@ -1008,6 +1029,8 @@ fn a_relaxed_read_only_reads() {
     );
     let mut asks = call(&tool);
     asks.tool_input = Some(Json(serde_json::json!({})));
+    let itself = Target::new(TargetKind::Extension, "http.cat", "HTTP Cat");
+    let asks = asks.target(itself.fact("commit", "4ed4860"));
     assert!(!allowed(asks, &tool, None));
 
     // The entry offers it, as something that reads.

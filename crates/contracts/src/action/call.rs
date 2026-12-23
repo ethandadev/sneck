@@ -54,8 +54,9 @@ pub struct ReadNote {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct Outgoing {
     pub to: Destination,
-    /// The inputs whose words go there, exactly as they stand in the call. Empty
-    /// if nothing typed goes there.
+    /// The inputs whose words go there, exactly as they stand in the call: all
+    /// that the entry lists for this place and that are filled in. Empty if
+    /// nothing typed goes there.
     pub inputs: Vec<FieldName>,
 }
 
@@ -244,7 +245,7 @@ impl UncheckedCall {
     /// What the guard goes by. Nothing for the call of another operation.
     pub(super) fn running(&self, operation: &OperationRef) -> Option<Running> {
         (self.call.operation == *operation).then(|| Running {
-            call: self.call.call.clone(),
+            call: self.call.clone(),
             opened: Arc::clone(&self.opened),
             made: Mutex::default(),
         })

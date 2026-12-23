@@ -80,6 +80,10 @@ impl<T: Serialize + DeserializeOwned> Entry<T> {
     /// One table without the id and the stamp. A field at its default is left
     /// out, because a version that does not know the field cannot add it. So all
     /// versions write and hash the same table.
+    ///
+    /// One case is left: a person adds a field by hand that this version does not
+    /// know, with just the value that a newer one has as its default. The newer
+    /// one leaves it out, so there the entry needs a new stamp once.
     fn as_in_the_file(&self) -> Result<Table, SettingsError> {
         let whole = table_of(&self.content)?;
         let mut table = whole.clone();

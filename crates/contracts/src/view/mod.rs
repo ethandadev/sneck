@@ -105,28 +105,26 @@ pub enum Part {
 }
 
 impl Part {
-    /// Whether the launcher would fetch something from the internet to draw it.
-    fn loads_from_web(&self) -> bool {
-        let pictures = match self {
-            Self::Detail(part) => return part.loads_pictures,
-            Self::DropdownItem(part) => vec![&part.picture],
-            Self::Empty(part) => vec![&part.picture],
+    fn pictures(&self) -> Vec<&Picture> {
+        match self {
+            Self::DropdownItem(part) => part.picture.iter().collect(),
+            Self::Empty(part) => part.picture.iter().collect(),
             Self::GridItem(part) => {
-                if part.picture.is_from_web() {
-                    return true;
-                }
-                vec![part.accessory.as_ref().map_or(&None, |one| &one.picture)]
+                let accessory = part.accessory.iter().flat_map(|one| &one.picture);
+                std::iter::once(&part.picture).chain(accessory).collect()
             }
-            Self::ListItem(part) => std::iter::once(&part.picture)
-                .chain(part.accessories.iter().map(|one| &one.picture))
-                .collect(),
-            Self::MetadataText(part) => vec![&part.picture],
-            Self::PanelAction(part) => vec![&part.picture],
-            Self::PanelMenu(part) => vec![&part.picture],
-            Self::Tag(part) => vec![&part.picture],
+            Self::ListItem(part) => {
+                let accessories = part.accessories.iter().flat_map(|one| &one.picture);
+                part.picture.iter().chain(accessories).collect()
+            }
+            Self::MetadataText(part) => part.picture.iter().collect(),
+            Self::PanelAction(part) => part.picture.iter().collect(),
+            Self::PanelMenu(part) => part.picture.iter().collect(),
+            Self::Tag(part) => part.picture.iter().collect(),
             Self::ActionPanel(_)
             | Self::Checkbox(_)
             | Self::DateField(_)
+            | Self::Detail(_)
             | Self::Divider {}
             | Self::Drawing(_)
             | Self::Dropdown(_)
@@ -143,9 +141,8 @@ impl Part {
             | Self::PanelSection(_)
             | Self::Section(_)
             | Self::TagPicker(_)
-            | Self::TextField(_) => return false,
-        };
-        pictures.into_iter().flatten().any(Picture::is_from_web)
+            | Self::TextField(_) => Vec::new(),
+        }
     }
 
     fn may_be_root(&self) -> bool {
@@ -310,6 +307,8 @@ pub enum ViewError {
     WrongRoot(NodeId),
     #[error("Only an extension may load pictures from the internet")]
     PictureFromWeb,
+    #[error("A picture is not at a plain path on this computer")]
+    PictureElsewhere,
     #[error("The view has more than {MOST_NODES} nodes or is deeper than {DEEPEST_NODE}")]
     TooLarge,
 }
@@ -349,9 +348,8 @@ impl View {
         let may_load = matches!(owner, ViewOwner::Extension { .. });
         let mut reached = BTreeSet::new();
         let node = |id: NodeId| self.nodes.get(&id).ok_or(ViewError::UnknownNode(id));
-        let alert = self.alert.as_ref().and_then(|one| one.picture.as_ref());
-        if !may_load && alert.is_some_and(Picture::is_from_web) {
-            return Err(ViewError::PictureFromWeb);
+        if let Some(picture) = self.alert.as_ref().and_then(|one| one.picture.as_ref()) {
+            picture.check(may_load)?;
         }
         let mut open = Vec::new();
         for &root in &self.roots {
@@ -365,8 +363,11 @@ impl View {
         }
         while let Some((id, depth)) = open.pop() {
             let parent = node(id)?;
-            if !may_load && parent.part.loads_from_web() {
+            if !may_load && matches!(&parent.part, Part::Detail(part) if part.loads_pictures) {
                 return Err(ViewError::PictureFromWeb);
+            }
+            for picture in parent.part.pictures() {
+                picture.check(may_load)?;
             }
             for &child in &parent.children {
                 if !parent.part.may_hold(&node(child)?.part) {

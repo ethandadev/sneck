@@ -3,6 +3,9 @@
 
 use std::net::{Ipv4Addr, Ipv6Addr};
 
+use sha2::{Digest, Sha256};
+
+use crate::capability::is_local_path;
 use crate::random::{RandomError, SecureRandom};
 
 /// Text that breaks the rule of the type it was meant for.
@@ -84,6 +87,37 @@ fn dotted(text: &str) -> bool {
     !text.starts_with('.') && plain(&text.replace('.', "-"), 100)
 }
 
+/// Windows drops a dot at the end of a name, and opens a device for names such
+/// as `nul` and `con.a`, whatever folder they are in.
+fn is_folder(text: &str) -> bool {
+    let start = text
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let is_device = match start.as_bytes() {
+        b"con" | b"prn" | b"aux" | b"nul" => true,
+        [b'c', b'o', b'm', digit] | [b'l', b'p', b't', digit] => digit.is_ascii_digit(),
+        _ => false,
+    };
+    dotted(text) && !text.ends_with('.') && !is_device
+}
+
+/// Two slashes together would be a server, also in the middle of a name.
+fn is_app(text: &str) -> bool {
+    let is_path = match text.as_bytes() {
+        [b'/' | b'\\', ..] => true,
+        [drive, b':', ..] => drive.is_ascii_alphabetic(),
+        _ => false,
+    };
+    let mut parts = text.split(['/', '\\']);
+    printable(text, 1024)
+        && match is_path {
+            true => is_local_path(text),
+            false => !parts.any(|part| ["", ".", ".."].contains(&part)),
+        }
+}
+
 fn hexadecimal(text: &str, length: usize) -> bool {
     text.len() == length
         && text
@@ -147,8 +181,9 @@ names! {
     OperationId: |text| plain(text, 64);
     /// The name of an input, an output value or a form field.
     FieldName: |text| plain(text, 64);
-    /// An extension's folder name in the public repository.
-    ExtensionId: dotted;
+    /// An extension's folder name in the public repository. Some have capitals,
+    /// so see `ExtensionId::folder` for the name on this computer.
+    ExtensionId: is_folder;
     /// The author or the name in an extension's manifest. The name is not
     /// always that of the folder.
     ManifestName: dotted;
@@ -165,8 +200,10 @@ names! {
         printable(text, 8192)
             && text.split_once(':').is_some_and(|(kind, rest)| plain(kind, 20) && !rest.is_empty())
     };
-    /// How the system names an app: a bundle id, an app model id or a path.
-    AppId: |text| printable(text, 1024);
+    /// How the system names an app: a bundle id, an app model id or a path that
+    /// `is_local_path` accepts. Windows also lists links to web pages among the
+    /// apps, with the address as the id. Those are no apps and are refused.
+    AppId: is_app;
     /// How the system names a sound device, a microphone or a drive.
     DeviceName: |text| printable(text, 1024);
     /// One open view: a built-in action or a running extension command.
@@ -246,6 +283,20 @@ impl Destination {
 impl From<HostName> for Destination {
     fn from(host: HostName) -> Self {
         Self(host.0)
+    }
+}
+
+impl ExtensionId {
+    /// The folder for everything that Sneck keeps for this extension. Neither
+    /// system tells capitals from small letters in the name of a folder, so one
+    /// with capitals gets an ending of its own.
+    pub fn folder(&self) -> String {
+        let small = self.0.to_ascii_lowercase();
+        if small == self.0 {
+            return small;
+        }
+        let hash = Sha256::digest(self.0.as_bytes());
+        format!("{small}@{}", hex(&hash[..8]))
     }
 }
 
@@ -380,10 +431,57 @@ mod tests {
         }
         for bad in ["", ".", "..", ".hidden", "../a", "a/b", "a b"] {
             assert!(ExtensionId::new(bad).is_err(), "{bad}");
+            assert!(CommandName::new(bad).is_err(), "{bad}");
         }
         assert!(CommandName::new("a".repeat(100)).is_ok());
         assert!(ActionId::new("a".repeat(100)).is_ok());
         assert!(ActionId::new("a".repeat(101)).is_err());
+    }
+
+    #[test]
+    fn no_two_extensions_share_a_folder() {
+        for bad in [
+            "github.", "nul", "NUL.txt", "con.a", "aux", "com1", "lpt9.x",
+        ] {
+            assert!(ExtensionId::new(bad).is_err(), "{bad}");
+        }
+        let folder = |id| ExtensionId::fixed(id).folder();
+        for plain in ["github", "http.cat", "common", "nullable"] {
+            assert_eq!(folder(plain), plain);
+        }
+        // The four with capitals in the public repository.
+        for id in ["Bilibili", "CodeBlocks", "Splitwise", "dbtCloud"] {
+            let small = id.to_ascii_lowercase();
+            assert!(folder(id).starts_with(&format!("{small}@")), "{id}");
+            assert_ne!(folder(id), folder("SPLITwise"));
+        }
+    }
+
+    #[test]
+    fn an_app_is_never_on_a_server() {
+        for good in [
+            "com.apple.finder",
+            "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App",
+            r"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\cmd.exe",
+            r"C:\Program Files\App\app.exe",
+            "/Applications/Notes.app",
+        ] {
+            assert!(AppId::new(good).is_ok(), "{good}");
+        }
+        for bad in [
+            "",
+            r"\\evil.example\share\a.exe",
+            "//evil.example@SSL/a.exe",
+            "/net/evil.example/a.app",
+            r"\a.exe",
+            "C:a.exe",
+            r"C:\\evil.example\a.exe",
+            "https://evil.example/",
+            r"shell:\\evil.example\a",
+            r"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\..\..\a.exe",
+        ] {
+            assert!(AppId::new(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

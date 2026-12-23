@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use super::ViewError;
+use crate::capability::is_local_path;
 use crate::names::{AppId, ExtensionId};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -67,20 +69,39 @@ pub enum PictureSource {
 }
 
 impl Picture {
-    pub(super) fn is_from_web(&self) -> bool {
-        [
-            Some(&self.source),
-            self.dark_source.as_ref(),
-            self.fallback.as_ref(),
-        ]
-        .into_iter()
-        .flatten()
-        .any(|source| matches!(source, PictureSource::Web { .. }))
+    pub(super) fn check(&self, may_load: bool) -> Result<(), ViewError> {
+        let others = [&self.dark_source, &self.fallback];
+        for source in others.into_iter().flatten().chain([&self.source]) {
+            if !may_load && matches!(source, PictureSource::Web { .. }) {
+                return Err(ViewError::PictureFromWeb);
+            }
+            if !source.is_well_placed() {
+                return Err(ViewError::PictureElsewhere);
+            }
+        }
+        Ok(())
     }
 }
 
 impl PictureSource {
-    /// Reads the path of an address with `PICTURE_SCHEME`.
+    /// Windows connects to a server as soon as it is asked for a file there, so
+    /// drawing a row would be enough. `AppId` refuses such a path itself.
+    fn is_well_placed(&self) -> bool {
+        match self {
+            Self::File { path } | Self::FileIcon { path } => is_local_path(path),
+            // Joined to the folder of the extension, it stays in there.
+            Self::Asset { path, .. } => {
+                !path.is_empty()
+                    && !path.starts_with(['/', '\\'])
+                    && !path.contains([':', '\0'])
+                    && path.split(['/', '\\']).all(|part| part != "..")
+            }
+            _ => true,
+        }
+    }
+
+    /// Reads the path of an address with `PICTURE_SCHEME`. Nothing for a file
+    /// that `View::apply` would refuse too.
     pub fn from_path(path: &str) -> Option<Self> {
         let mut encoded = path.strip_prefix('/')?.bytes();
         let mut json = Vec::with_capacity(path.len());
@@ -93,7 +114,9 @@ impl PictureSource {
                 other => other,
             });
         }
-        serde_json::from_slice(&json).ok()
+        serde_json::from_slice(&json)
+            .ok()
+            .filter(Self::is_well_placed)
     }
 }
 
@@ -159,7 +182,8 @@ mod tests {
             path: "/tmp/\"\u{e4} \u{1F600}%.png".to_owned(),
         };
         assert_eq!(PictureSource::from_path(path), Some(source));
-        for bad in ["", "/", "/%", "/%2", "/%7Z", "/etc/passwd"] {
+        let server = "/%7B%22from%22%3A%22file%22%2C%22path%22%3A%22%2F%2Fevil.example%2Fa%22%7D";
+        for bad in ["", "/", "/%", "/%2", "/%7Z", "/etc/passwd", server] {
             assert_eq!(PictureSource::from_path(bad), None, "{bad}");
         }
     }

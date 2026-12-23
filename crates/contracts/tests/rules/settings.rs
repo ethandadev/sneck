@@ -4,7 +4,7 @@ use std::fmt::Debug;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sneck_contracts::names::{DeviceId, RecordId};
+use sneck_contracts::names::{DeviceId, ItemKey, RecordId};
 use sneck_contracts::settings::{
     ALL, Alias, CLIPBOARD_KEEP, CLIPBOARD_SKIPPED_APPS, Document, Entry, HOTKEY_OPEN, LOOK_THEME,
     NOTES_FILE, QuickLink, Saved, SavedFile, SettingsError, ThemeChoice,
@@ -184,6 +184,27 @@ word = 5
     let newer = text.replace("version = 1", "version = 2");
     let newer = SavedFile::<Alias>::parse(&newer).unwrap();
     assert_eq!(newer.to_text(), Err(SettingsError::Newer { found: 2 }));
+}
+
+/// Code could put a field of the entry there too. What the entry says counts.
+#[test]
+fn what_is_unknown_never_replaces_a_field() {
+    let entry = Entry {
+        id: None,
+        stamp: None,
+        content: Alias {
+            word: "mail".to_owned(),
+            item: ItemKey::fixed("action:open-mail"),
+        },
+        other: toml::Table::from_iter([
+            ("word".to_owned(), "other".into()),
+            ("color".to_owned(), "red".into()),
+        ]),
+    };
+    let mut file = SavedFile::new();
+    file.items.push(Saved::Entry(entry));
+    let text = file.to_text().unwrap();
+    assert!(text.contains("word = \"mail\"") && text.contains("color = \"red\""));
 }
 
 /// Somebody who edits the file by hand does not know about stamps, and the edit

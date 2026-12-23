@@ -61,28 +61,69 @@ impl FileInfo {
 }
 
 /// Whether this is a full path that no part of the system turns into a
-/// connection: `/a/b` or `C:\a\b`, without `.` and `..`.
+/// connection: `/a/b` or `C:\a\b`, without empty parts, `.` and `..`.
 ///
 /// Windows connects to a server, and sends the person's sign-in to it, as soon
 /// as somebody asks about a path that starts with two slashes. A Mac does so
-/// for anything below `/net`.
+/// for anything below `/net`. Nothing here knows which drive a Mac started from,
+/// so a folder `net` right on any other drive is refused too.
 pub fn is_local_path(path: &str) -> bool {
-    let bytes = path.as_bytes();
-    let slash = |at: usize| matches!(bytes.get(at), Some(b'/' | b'\\'));
-    let drive = bytes.first().is_some_and(u8::is_ascii_alphabetic)
-        && bytes.get(1) == Some(&b':')
-        && slash(2)
-        && !slash(3)
-        && !path[2..].contains(':');
-    let lower = path.to_ascii_lowercase();
-    let lower = lower.strip_prefix("/system/volumes/data").unwrap_or(&lower);
-    let unix =
-        bytes.first() == Some(&b'/') && !slash(1) && lower != "/net" && !lower.starts_with("/net/");
-    (drive || unix)
-        && !path.contains('\0')
-        && !path
-            .split(['/', '\\'])
-            .any(|part| part == "." || part == "..")
+    let (on_a_mac, rest) = match path.as_bytes() {
+        [b'/', ..] => (true, &path[1..]),
+        [drive, b':', b'/' | b'\\', ..] if drive.is_ascii_alphabetic() => (false, &path[3..]),
+        _ => return false,
+    };
+    let mut parts: Vec<_> = rest.split(['/', '\\']).collect();
+    if parts.last() == Some(&"") {
+        parts.pop();
+    }
+    let is_plain = !path.contains('\0') && !parts.iter().any(|part| ["", ".", ".."].contains(part));
+    let is_here = match on_a_mac {
+        // `/.vol` and the like are other names for any place at all.
+        true => !rest.starts_with('.') && !is_below_net(&parts),
+        false => !rest.contains(':'),
+    };
+    is_plain && is_here
+}
+
+/// Finds `/net` on a Mac also behind the other names of the drive it started
+/// from. Capitals settle more than one spelling, such as the long s.
+fn is_below_net(parts: &[&str]) -> bool {
+    let is = |part: &str, name| part.to_uppercase() == name;
+    match parts {
+        [system, volumes, data, rest @ ..]
+            if is(system, "SYSTEM") && is(volumes, "VOLUMES") && is(data, "DATA") =>
+        {
+            is_below_net(rest)
+        }
+        [volumes, _, rest @ ..] if is(volumes, "VOLUMES") => is_below_net(rest),
+        [first, ..] => is(first, "NET"),
+        [] => false,
+    }
+}
+
+/// Whether this file only stands for something else, such as a web page, a
+/// script or a folder on a server. Nobody sees where it leads before it opens,
+/// so a row that opens one says `Reach::Unseen`, and a step of a model opens
+/// none.
+pub fn is_link_file(path: &str) -> bool {
+    const KNOWN: [&str; 9] = [
+        "appref-ms",
+        "desktop",
+        "library-ms",
+        "lnk",
+        "scf",
+        "search-ms",
+        "searchconnector-ms",
+        "url",
+        "website",
+    ];
+    // Windows drops dots and spaces at the end of a name.
+    let path = path.trim_end_matches(['.', ' ', '/', '\\']);
+    let ending = path.rsplit_once('.').map_or("", |(_, ending)| ending);
+    let ending = ending.to_ascii_lowercase();
+    // A Mac has one for each kind of address: webloc, inetloc, fileloc, afploc.
+    KNOWN.contains(&ending.as_str()) || ending.ends_with("loc")
 }
 
 /// Files by their full path.
@@ -148,6 +189,11 @@ mod tests {
             r"C:\Users\me\a.txt",
             "D:/x",
             "E:\\",
+            "/Users/me/folder/",
+            "/Users/me/net/a",
+            "/Volumes/Backup/a",
+            "/System/Volumes/Data/Users/me",
+            "/Volumes/Backup/.Trashes/501/a",
         ] {
             assert!(is_local_path(good), "{good}");
         }
@@ -160,7 +206,17 @@ mod tests {
             "/net/evil.example/x",
             "/NET/evil.example/x",
             "/net",
+            "//",
+            "/a//b",
             "/System/Volumes/Data/net/evil.example/x",
+            "/System/Volumes/Data//net/evil.example/x",
+            "/System//Volumes/Data/net/evil.example/x",
+            "/Volumes/Macintosh HD/net/evil.example/x",
+            "/Volumes/Macintosh HD/System/Volumes/Data/net/evil.example/x",
+            "/system/Volumes/data/Volumes/a/NET",
+            "/Sy\u{17f}tem/Volume\u{17f}/Data/net/evil.example/x",
+            "/.vol/1234/2/net/evil.example/x",
+            "/.nofollow/net/evil.example/x",
             "//evil.example@SSL/x",
             r"\\evil.example\share\x",
             r"\/evil.example\x",
@@ -174,6 +230,33 @@ mod tests {
             "/a\0b",
         ] {
             assert!(!is_local_path(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_file_that_stands_for_something_else_is_known_by_its_ending() {
+        for link in [
+            "/a/invoice.url",
+            "/a/invoice.webloc",
+            "/a/invoice.INETLOC",
+            "/a/invoice.fileloc",
+            r"C:\a\invoice.lnk",
+            r"C:\a\invoice.pdf.lnk",
+            r"C:\a\invoice.url. .",
+            r"C:\a\invoice.search-ms",
+            r"C:\a\invoice.library-ms",
+            r"C:\a\invoice.scf",
+            "/a/tool.desktop",
+        ] {
+            assert!(is_link_file(link), "{link}");
+        }
+        for file in [
+            "/a/url",
+            "/a/invoice.pdf",
+            "/a.url/invoice.txt",
+            "/a/x.lnk.txt",
+        ] {
+            assert!(!is_link_file(file), "{file}");
         }
     }
 
