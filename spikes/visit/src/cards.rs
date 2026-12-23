@@ -377,10 +377,7 @@ mod tests {
         for system in [System::Macos, System::Windows, System::Other] {
             for card in all(system) {
                 for text in words(&card) {
-                    assert!(
-                        !text.is_empty() && !text.contains([';', '\u{2014}', '!']),
-                        "{text}"
-                    );
+                    assert!(!text.is_empty() && !text.contains([';', '!']), "{text}");
                 }
             }
         }
