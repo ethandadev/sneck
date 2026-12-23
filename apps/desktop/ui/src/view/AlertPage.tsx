@@ -40,7 +40,7 @@ export function AlertPage({ model, alert }: { model: ViewModel; alert: Alert }) 
             reach,
             ...(alert.yes_is_danger ? { tone: "danger" as const, holdMs: HOLD_MS } : {}),
           },
-          { id: "no", title: alert.no, reach: "none", key: "Esc" },
+          { id: "no", title: alert.no, reach: "here", key: "Esc" },
         ]}
         onChoose={(choice) => answer(choice === "yes")}
         onLeave={() => answer(false)}

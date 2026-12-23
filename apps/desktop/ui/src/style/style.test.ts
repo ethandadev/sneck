@@ -61,7 +61,8 @@ describe("style sheets", () => {
 test.each(files.filter((name) => /\.tsx?$/.test(name) && !name.includes(".test.")))(
   "%s has no colors of its own",
   (name) => {
-    if (name === "style/check.ts") return;
+    // The samples stand for pictures and links from somewhere else.
+    if (name === "style/check.ts" || name.startsWith("fake/")) return;
     expect(scriptProblemsOf(read(name), name === "kit/Leave.tsx")).toEqual([]);
   },
 );

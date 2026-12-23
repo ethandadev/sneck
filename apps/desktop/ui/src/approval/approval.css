@@ -1,0 +1,131 @@
+.card-head {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 0 var(--sneck-space-4);
+  align-items: baseline;
+  justify-content: space-between;
+  width: var(--inside);
+  padding: var(--sneck-space-4) var(--sneck-space-4) var(--sneck-space-3) var(--sneck-space-5);
+}
+
+.card-number {
+  color: var(--sneck-text-secondary);
+  font-size: var(--sneck-size-small);
+  line-height: var(--sneck-size-small-line);
+}
+
+/* It covers both sides, because the times stand on the other one. */
+.card-facts {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sneck-text-outside) transparent;
+}
+
+.card-facts:focus-visible {
+  outline-offset: calc(var(--sneck-stroke-ring) * -1);
+}
+
+.card-facts dl {
+  display: grid;
+  gap: var(--sneck-space-3);
+  width: var(--inside);
+  padding: 0 var(--sneck-space-4) var(--sneck-space-4) var(--sneck-space-5);
+}
+
+.card-end {
+  height: var(--sneck-stroke-thin);
+}
+
+.call-fact {
+  display: grid;
+  grid-template-columns: var(--sneck-space-9) minmax(0, 1fr);
+  gap: var(--sneck-space-3);
+}
+
+.call-fact dt {
+  color: var(--sneck-text-secondary);
+}
+
+.call-fact dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.exact-value {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.exact-empty,
+.call-source,
+.call-name {
+  color: var(--sneck-text-secondary);
+  font-size: var(--sneck-size-small);
+  line-height: var(--sneck-size-small-line);
+}
+
+.exact-code {
+  margin-inline: var(--sneck-stroke-thin);
+  padding-inline: var(--sneck-stroke-ring);
+  border: var(--sneck-stroke-thin) solid var(--sneck-warning);
+  border-radius: var(--sneck-radius-control);
+  background: var(--sneck-warning-soft);
+  color: var(--sneck-warning);
+}
+
+.call-targets,
+.call-inputs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sneck-space-2);
+}
+
+.call-target {
+  display: grid;
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto var(--sneck-space-8);
+}
+
+.call-inputs > li:not(.call-send) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--sneck-space-3);
+  align-items: baseline;
+}
+
+.call-send {
+  display: flex;
+  gap: var(--sneck-space-2);
+}
+
+.card-steps li {
+  position: relative;
+}
+
+/* On the other side of the line, beside the step it belongs to. */
+.card-time {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: calc(
+    (var(--sneck-window-outside) + var(--sneck-stroke-line) + var(--sneck-space-4)) * -1
+  );
+  display: block;
+  width: var(--sneck-window-outside);
+  color: var(--sneck-text-outside);
+  font-size: var(--sneck-size-small);
+  line-height: var(--sneck-size-body-line);
+  text-align: center;
+}
+
+.card-answer:empty {
+  display: none;
+}
+
+.card-answer {
+  flex: none;
+  width: var(--inside);
+  padding: 0 var(--sneck-space-4) var(--sneck-space-2) var(--sneck-space-5);
+}

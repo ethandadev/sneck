@@ -1,0 +1,14 @@
+/* The window of the strip is as large as this. */
+.strip-window {
+  width: 100%;
+  max-width: var(--sneck-width-strip);
+  height: 100%;
+  overflow: hidden auto;
+  border: var(--sneck-stroke-thin) solid var(--sneck-border-control);
+  border-radius: var(--sneck-radius-menu);
+  background: var(--sneck-ground-menu);
+}
+
+.strip-window:empty {
+  visibility: hidden;
+}

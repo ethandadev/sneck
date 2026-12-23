@@ -48,7 +48,7 @@ export function Field({
           {leaves && (
             <span id={`${id}-leaves`} className="field-leaves">
               <LeaveArrow />
-              <span>Leaves this computer</span>
+              <span data-leaves={label ?? undefined}>Leaves this computer</span>
             </span>
           )}
         </div>

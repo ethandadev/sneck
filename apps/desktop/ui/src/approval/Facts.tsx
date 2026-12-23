@@ -1,0 +1,149 @@
+import type { InputSource, ResolvedCall, Target, Value } from "@sneck/contracts";
+import { Fragment, type ReactNode } from "react";
+import { LeaveArrow } from "../kit/Leave";
+import { Notice } from "../kit/Message";
+import { exactPieces } from "./exact";
+
+/** A value as it is, with a code for everything hidden in it. */
+export function Exact({ text }: { text: string }) {
+  if (text === "") return <span className="exact-empty">empty</span>;
+  return (
+    <bdi className="exact exact-value">
+      {exactPieces(text).map((piece, index) =>
+        piece.kind === "text" ? (
+          <Fragment key={index}>{piece.text}</Fragment>
+        ) : (
+          <span key={index} className="exact-code">
+            {piece.code}
+          </span>
+        ),
+      )}
+    </bdi>
+  );
+}
+
+function ExactValues({ value }: { value: Value }) {
+  if (!Array.isArray(value)) return <Exact text={String(value)} />;
+  if (value.length === 0) return <Exact text="" />;
+  return (
+    <ul>
+      {value.map((one, index) => (
+        <li key={index}>
+          <Exact text={Array.isArray(one) ? JSON.stringify(one) : String(one)} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const sources: Record<InputSource, string> = {
+  typed: "typed",
+  selection: "selected text",
+  clipboard: "copied text",
+  files: "selected files",
+  assistant: "written by the assistant",
+  default: "the usual value",
+};
+
+export function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="call-fact">
+      <dt>{label}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
+/** Exactly what a call would do, to what, and what would leave. */
+export function CallFacts({ call }: { call: ResolvedCall }) {
+  const inputs = Object.entries(call.input.values);
+  const verb = { read: "Reads", change: "Changes", destroy: "Destroys" }[call.risk];
+  return (
+    <>
+      {call.reads.length > 0 && (
+        <Fact label="Looks at">
+          {call.reads.map((read) => (
+            <p key={read.what}>{read.what}</p>
+          ))}
+        </Fact>
+      )}
+      <Fact label="Does">
+        <p>{call.does}</p>
+      </Fact>
+      {call.targets.length > 0 && (
+        <Fact label={verb}>
+          <ul className="call-targets" aria-label={`${verb} ${countOf(call.targets)}`}>
+            {call.targets.map((target) => (
+              <TargetRow key={`${target.kind}:${target.id}`} target={target} />
+            ))}
+          </ul>
+        </Fact>
+      )}
+      {(inputs.length > 0 || call.tool_input != null) && (
+        <Fact label="With">
+          <ul className="call-inputs">
+            {inputs.map(([name, value]) => (
+              <li key={name}>
+                <span className="call-name">{name}</span>
+                <ExactValues value={value ?? ""} />
+                <span className="call-source">
+                  {sources[call.input.sources[name] ?? "assistant"]}
+                </span>
+              </li>
+            ))}
+            {call.tool_input != null && (
+              <li>
+                <Exact text={JSON.stringify(call.tool_input, null, 2)} />
+              </li>
+            )}
+          </ul>
+        </Fact>
+      )}
+      {call.sends.length > 0 && (
+        <Fact label="Sends">
+          <ul className="call-inputs">
+            {call.sends.map((send) => (
+              <li key={send.to} className="call-send">
+                <LeaveArrow />
+                <span>
+                  {send.inputs.length > 0 ? send.inputs.join(", ") : "Nothing you typed"} to{" "}
+                  <Exact text={send.to} />. It sees your internet address.
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Fact>
+      )}
+      {call.notes.map((note) => (
+        <Notice key={note} tone="warning">
+          {note}
+        </Notice>
+      ))}
+    </>
+  );
+}
+
+function TargetRow({ target }: { target: Target }) {
+  const more =
+    target.shown.length > 0
+      ? target.shown
+      : Object.entries(target.facts).map(([name, value]) => `${name} ${String(value)}`);
+  return (
+    <li className="call-target">
+      <Exact text={target.name} />
+      {target.id !== target.name && <Exact text={target.id} />}
+      {more.length > 0 && <span className="call-source">{more.join(", ")}</span>}
+    </li>
+  );
+}
+
+export function countOf(targets: readonly Target[]): string {
+  return targets.length === 1 ? "1 item" : `${targets.length.toLocaleString("en-US")} items`;
+}
+
+/** What gets destroyed, for the words on the bar that is held. */
+export function namedTargets(call: ResolvedCall): string {
+  const [first, ...others] = call.targets;
+  if (!first) return "this for good";
+  return others.length === 0 ? first.name : countOf(call.targets);
+}

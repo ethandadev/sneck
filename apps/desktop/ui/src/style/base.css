@@ -23,6 +23,11 @@ body {
   -webkit-text-size-adjust: 100%;
 }
 
+/* The strip and the drawings lie on the desktop, which shows around them. */
+:root[data-window="clear"] body {
+  background: transparent;
+}
+
 button,
 input,
 textarea {

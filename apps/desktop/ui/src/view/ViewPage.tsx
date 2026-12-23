@@ -32,6 +32,8 @@ export interface ViewPageProps {
   onAskPermission: Parameters<typeof FailedState>[0]["onAskPermission"];
   /** What happened, at the bottom. */
   note?: ReactNode;
+  /** A question that comes before anything else. */
+  cover?: ReactNode;
 }
 
 /** An open view: a built-in action or a command of an extension. */
@@ -47,7 +49,7 @@ export function ViewPage(props: ViewPageProps) {
   );
 }
 
-function Page({ onLeave, onUndo, onAskPermission, note }: ViewPageProps) {
+function Page({ onLeave, onUndo, onAskPermission, note, cover }: ViewPageProps) {
   const tools = useView();
   const { model } = tools;
   const { system } = useSurroundings();
@@ -118,9 +120,10 @@ function Page({ onLeave, onUndo, onAskPermission, note }: ViewPageProps) {
     <Frame
       dashed={model.isExtension}
       cover={
-        model.alert && (
+        cover ??
+        (model.alert && (
           <AlertPage key={model.alert.on_answer} model={model} alert={model.alert} />
-        )
+        ))
       }
     >
       <Head

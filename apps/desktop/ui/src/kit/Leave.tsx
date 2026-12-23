@@ -11,10 +11,17 @@ export function LeaveArrow() {
   );
 }
 
-/** Words that leave the computer. */
+/** Words that leave the computer. They cross the line when they really do. */
 export function LeaveMark({ children }: { children: ReactNode }) {
-  return <span className="leave-mark">{children}</span>;
+  return (
+    <span className="leave-mark" data-leaves>
+      {children}
+    </span>
+  );
 }
+
+/** For the words while they cross the line. */
+export const crossingClass = "leave-crossing";
 
 /** A link. Its whole address is shown, because a text can say anything about
  * where it leads. */
