@@ -253,6 +253,10 @@ pub struct Screen {
 pub struct ScreenCall {
     pub call: Invocation,
     pub takes: Takes,
+    /// One sentence for the person, which `Effect` passes on. It is no part of
+    /// the id, so a button stays the same one when its words change.
+    #[serde(skip)]
+    pub does: String,
 }
 
 /// What a call takes from the event that starts it.
@@ -271,9 +275,11 @@ pub enum Takes {
 
 impl Screen {
     /// Remembers a call and returns the handler that runs it. The same call
-    /// always gets the same id, also when the screen is drawn again.
-    pub fn on(&mut self, call: Invocation, takes: Takes) -> HandlerId {
-        let call = ScreenCall { call, takes };
+    /// always gets the same id, also when the screen is drawn again. `does` says
+    /// what this button or key does, such as "Flips the coin again".
+    pub fn on(&mut self, call: Invocation, takes: Takes, does: impl Into<String>) -> HandlerId {
+        let does = does.into();
+        let call = ScreenCall { call, takes, does };
         let id = call.id();
         self.calls.insert(id.clone(), call);
         id

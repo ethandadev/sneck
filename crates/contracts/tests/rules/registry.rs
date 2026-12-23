@@ -314,6 +314,31 @@ fn a_form_gives_text_and_an_empty_one_is_left_out() {
     assert!(lines("a\nb\nc").is_err());
 }
 
+/// Whoever takes the first one of a required list can count on it.
+#[test]
+fn a_list_without_entries_is_nothing_given() {
+    let kind = "{ kind = \"text\", longest = 10 }";
+    let missing = Problem::input("word", "This is missing");
+    for list in ["texts", "files"] {
+        let list = format!("{{ kind = \"{list}\", most = 2 }}");
+        let mut operation = entry(&ENTRY.replacen(kind, &list, 1)).operations.remove(0);
+        let nothing = [
+            Input::default(),
+            Input::default().with("word", "", InputSource::Typed),
+            Input::default().with("word", " \n ", InputSource::Typed),
+            Input::default().with("word", Vec::<String>::new(), InputSource::Assistant),
+        ];
+        for input in nothing.clone() {
+            assert_eq!(operation.accept(input).unwrap_err(), missing, "{list}");
+        }
+        operation.input[0].optional = true;
+        for input in nothing {
+            let accepted = operation.accept(input).unwrap();
+            assert!(!accepted.has("word") && !accepted.sources.contains_key("word"));
+        }
+    }
+}
+
 /// The host comes from the link in the input, so the entry names the input.
 #[test]
 fn a_host_can_be_the_one_a_link_leads_to() {

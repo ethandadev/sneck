@@ -76,6 +76,7 @@ impl Handler for Flip {
                     input: Input::default(),
                 },
                 Takes::Nothing,
+                "Flips the coin again",
             );
             let page = Element::from(Part::Detail(Detail::default()))
                 .child(Drawing {

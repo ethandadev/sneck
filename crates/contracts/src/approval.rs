@@ -43,7 +43,8 @@ impl CallHash {
 #[derive(Debug)]
 pub struct Press {
     began: Moment,
-    ended: Moment,
+    /// Nothing while it is down, and then the first moment it was up.
+    ended: Option<Moment>,
 }
 
 impl Press {
@@ -51,14 +52,19 @@ impl Press {
     pub fn new(now: Moment) -> Self {
         Self {
             began: now,
-            ended: now,
+            ended: None,
         }
     }
 
-    /// The same press when the key came up again, or when its bar was full.
+    /// The same press when the key came up again, or when the window said that
+    /// its bar was full. Only the first of these counts, so a tap cannot become
+    /// a hold later.
     #[must_use]
     pub fn released(self, now: Moment) -> Self {
-        Self { ended: now, ..self }
+        Self {
+            ended: self.ended.or(Some(now)),
+            ..self
+        }
     }
 
     /// Whether it began later than `wait` after the thing it answers appeared.
@@ -72,8 +78,7 @@ impl Press {
 
     pub(crate) fn is_full_hold(&self) -> bool {
         self.ended
-            .elapsed
-            .checked_sub(self.began.elapsed)
+            .and_then(|ended| ended.elapsed.checked_sub(self.began.elapsed))
             .is_some_and(|held| held >= HOLD)
     }
 }

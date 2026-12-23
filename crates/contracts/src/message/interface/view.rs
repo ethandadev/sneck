@@ -46,7 +46,7 @@ pub struct ViewChanged {
 pub struct Effect {
     /// The length of the bar on it.
     pub reach: Reach,
-    /// As a sentence.
+    /// As a sentence. `Screen::on` gets it from the action.
     pub does: String,
     /// The fields whose content it sends away.
     pub leaves: Vec<FieldName>,

@@ -965,7 +965,7 @@ export type Effect = {
  */
 reach: Reach,
 /**
- * As a sentence.
+ * As a sentence. `Screen::on` gets it from the action.
  */
 does: string,
 /**
@@ -1262,7 +1262,8 @@ about?: string | null,
  */
 default?: Value | null,
 /**
- * May stay empty. An operation without it and without a default cannot run.
+ * May stay empty, and a list without entries is empty. An operation without
+ * it and without a default cannot run.
  */
 optional: boolean,
 /**
@@ -1275,7 +1276,7 @@ fill_from: Array<FillFrom>, };
 /**
  * Where one value came from. The approval card names it.
  */
-export type InputSource = "typed" | "selection" | "clipboard" | "files" | "assistant" | "default";
+export type InputSource = "typed" | "selection" | "clipboard" | "files" | "assistant" | "earlier" | "default";
 
 /**
  * The space around a picture in its cell.

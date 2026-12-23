@@ -216,6 +216,9 @@ fn a_hold_needs_its_whole_time() {
     assert_eq!(start(tap(after(2))), too_short);
     let backwards = tap(after(4)).released(after(2));
     assert_eq!(start(backwards), too_short);
+    // The key came up, and the bar in the window went on filling.
+    let let_go = hold(after(2), HOLD - TICK);
+    assert_eq!(start(let_go.released(after(60))), too_short);
 }
 
 #[test]
