@@ -356,13 +356,13 @@ unpack_record() {
         }
       }
       if (size != total || at != count) exit 1
-      for (i = 0; i < size; i++) printf "%c", text[i]
+      for (i = 0; i < size; i++) printf "%c", text[i] + 0
     }'
 }
 
 # Decodes a value of the record in $work/record.json.
 record_value() {
-  sed -n -E "s/.*\"$1\": *\"([A-Za-z0-9+/=]+)\".*/\1/p" "$work/record.json" | base64 --decode
+  sed -n -E "s|.*\"$1\": *\"([A-Za-z0-9+/=]+)\".*|\1|p" "$work/record.json" | base64 --decode
 }
 
 # True if that record says that workflow $2 built a file with the SHA-256 $1. Its
