@@ -69,10 +69,11 @@ What it cannot show, so CI on real macOS and Windows machines still has to:
 | Workflow | Runs | Does |
 |---|---|---|
 | `checks.yml` | every push | `scripts/check.sh` on Linux. On main it also starts `native.yml` |
-| `native.yml` | main, and branches that change the app shell, any crate, the extension host or builder, the install and release scripts, or dependencies | clippy, tests, licenses of the npm packages for that system and an unsigned debug build on macOS arm64 and Windows x64 |
+| `native.yml` | main, and branches that change the app shell, any crate, the extension host or builder, the install and release scripts, `spikes`, or dependencies | clippy, tests, licenses of the npm packages for that system, an unsigned debug build and the test app's own check on macOS arm64 and Windows x64 |
 | `release.yml` | started by hand, or by a version tag | See below |
+| `visit.yml` | only from `release.yml`, with the option `visit` | Builds and checks the test app for the visit in milestone 0, see `docs/manual-checks/milestone-0.md` |
 
-The first two have read-only access to the repository, and none uses secrets. Pull requests from forks are not built.
+Only the jobs of `release.yml` that publish may write to the repository, and none uses secrets. Pull requests from forks are not built.
 
 Every job builds with the Node version in `.node-version`. The app ships another one, see below, so once the extension packages have code (task 0.5), CI also has to run their tests on that exact version. `node scripts/release/fetch-node.mjs linux-x64` prints a folder with it.
 
