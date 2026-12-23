@@ -3,3 +3,5 @@
 //! Each action has a full specification in `spec/`.
 
 #![forbid(unsafe_code)]
+
+pub mod logic;
