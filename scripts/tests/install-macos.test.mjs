@@ -12,7 +12,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
-import { fakeProgram, startServer, start, stateFolder, temporaryFolder, until } from "./install-lib.mjs";
+import {
+  buildRecord, fakeProgram, releaseWorkflow, snappy, startServer, start, stateFolder, temporaryFolder, until,
+} from "./install-lib.mjs";
 
 const script = fileURLToPath(new URL("../install/install-macos.sh", import.meta.url));
 const mac = process.platform === "darwin";
@@ -143,6 +145,7 @@ function install(place, address, options = [], { body = 'main "$@"', detached = 
     applications=$APPLICATIONS
     release_list=$ADDRESS/releases
     release_files=$ADDRESS/download
+    build_records=$ADDRESS/attestations
     protocols='=http'
     seconds_to_close=2
     seconds_to_appear=2
@@ -466,7 +469,7 @@ test("an installed copy is checked before it counts as installed", { skip }, asy
 test("a second run waits its turn, in any language and time zone", { skip }, async () => {
   const { place, releases, server } = await installed();
   releases["0.2.0"] = pack(place, "0.2.0");
-  const killed = install(place, server.address, [], { body: `check_origin() { : >"$FAKES/here"; sleep 60; }; main` });
+  const killed = install(place, server.address, [], { body: `find_build_record() { : >"$FAKES/here"; sleep 60; }; main` });
   await until(() => existsSync(join(place.fakes, "here")));
 
   for (const zone of ["", "export TZ=America/New_York LC_ALL=C.UTF-8;", "export TZ=Asia/Kolkata LANG=pt_PT.UTF-8;"]) {
@@ -663,50 +666,99 @@ test("a signature that fails changes nothing", { skip }, async () => {
   }
 });
 
-test("GitHub's tool must confirm who built the download", { skip }, async () => {
+test("GitHub's records must say who built the download", { skip }, async () => {
   const place = setUp();
   lay(place, { app: "0.1.0" });
+  rmSync(join(place.fakes, "gh"));
   const releases = { "0.2.0": pack(place, "0.2.0") };
   const { address, requests } = await startServer(releases);
-  const refuse = (command) => writeFileSync(join(place.state, "refused-by-gh"), command);
+  const main = `${releaseWorkflow}@refs/heads/main`;
 
   // Whoever replaces a release can replace its checksums too, so nothing may run.
-  refuse("verify");
-  await stopped(run(place, address), /was not built by the release workflow[^]*gh says no/, place, "0.1.0");
-  refuse("trusted-root");
-  await stopped(run(place, address), /could not be checked[^]*gh says no/, place, "0.1.0");
-  refuse("");
-  releases["0.2.0"].noRecord = true;
-  await stopped(run(place, address), /record of who built Sneck 0\.2\.0 could not be downloaded/, place, "0.1.0");
-  releases["0.2.0"].noRecord = false;
-
-  requests.length = 0;
-  const without = { body: 'PATH=/nowhere; github_folders=/nowhere; main "$@"' };
-  await stopped(run(place, address, [], without), /gh tool is missing[^]*--skip-origin-check/, place, "0.1.0");
-  assert.deepEqual(requests, ["/releases"], "it downloaded something it could not check");
+  const none = /no record that the release workflow of \S+ built this download/;
+  for (const [records, words] of [
+    [[], none],
+    [404, none],
+    [[{ signer: main.replace("release.yml", "checks.yml") }], none],
+    [[{ signer: main.replace("ethandadev/", "someone/") }], none],
+    [[{ signer: `${main}-2` }, { signer: `${releaseWorkflow}@refs/tags/v0.1.0` }], none],
+    [[{ digest: "0".repeat(64) }], none],
+    [[{ damaged: true }], /record of who built Sneck 0\.2\.0 cannot be read/],
+    [[{ missing: true }], /did not arrive[^]*answered with error 404\. Run this again later/],
+    [403, /could not be asked who built Sneck 0\.2\.0[^]*Wait an hour, then run this again/],
+    [429, /Wait an hour, then run this again/],
+    [503, /answered with error 503\. Run this again later/],
+  ]) {
+    releases["0.2.0"].records = records;
+    requests.length = 0;
+    await stopped(run(place, address), words, place, "0.1.0");
+    assert.ok(!requests.some((url) => url.includes("macos-arm64")), "it downloaded what it cannot trust");
+  }
   assert.doesNotMatch(note(place, "ran.log"), /0\.2\.0/, "an unproven program ran");
 
-  const result = await run(place, address);
+  // One good record among others is enough. A release can also start from its tag.
+  for (const [next, signer] of [["0.2.0", main], ["0.3.0", `${releaseWorkflow}@refs/tags/v0.3.0`]]) {
+    releases[next] ??= pack(place, next);
+    releases[next].records = [{ signer: main.replace("release.yml", "checks.yml") }, { signer }];
+    const result = await run(place, address);
+    assert.equal(result.status, 0, result.output);
+    assert.match(result.output, /GitHub's records say that the release workflow of \S+ built it/);
+    assert.doesNotMatch(result.output, /gh tool/);
+    assert.equal(version(place.app), next);
+  }
+});
+
+test("without an answer from GitHub's records, nothing is installed", { skip }, async () => {
+  const place = setUp();
+  const { address } = await startServer({ "0.2.0": pack(place, "0.2.0") });
+  await stopped(run(place, address, [], { body: "build_records=http://127.0.0.1:1; main" }),
+    /could not be asked who built Sneck 0\.2\.0[^]*Check that you are online, then run this again/, place, undefined);
+});
+
+test("if GitHub's tool is there, it has to confirm the record", { skip }, async () => {
+  const place = setUp();
+  lay(place, { app: "0.1.0" });
+  const { address } = await startServer({ "0.2.0": pack(place, "0.2.0") });
+  const refuse = (command) => writeFileSync(join(place.state, "refused-by-gh"), command);
+  refuse("verify");
+  await stopped(run(place, address), /gh does not confirm that record[^]*gh says no/, place, "0.1.0");
+  refuse("trusted-root");
+  await stopped(run(place, address), /signature of that record could not be checked[^]*gh says no/, place, "0.1.0");
+  assert.doesNotMatch(note(place, "ran.log"), /0\.2\.0/, "an unproven program ran");
+
+  refuse("");
+  // Homebrew's folder is not on the PATH of a script that an app starts.
+  const result = await run(place, address, [], { body: "PATH=/usr/bin:/bin; main" });
   assert.equal(result.status, 0, result.output);
-  assert.match(result.output, /release workflow of \S+ built this download/);
+  assert.match(result.output, /gh tool confirmed the signature/);
   const commands = note(place, "gh.log").trim().split("\n");
   assert.ok(commands.every((line) => /^attestation (trusted-root|verify) /.test(line)), commands.join("\n"));
   assert.match(commands.at(-1), new RegExp("verify .*/sneck-0\\.2\\.0-macos-arm64\\.tar\\.gz --hostname github\\.com " +
-    "--repo \\S+ --signer-workflow \\S+/\\.github/workflows/release\\.yml --bundle .*\\.json$"));
+    "--repo \\S+ --cert-identity \\S+/release\\.yml@refs/heads/main --bundle .*/record\\.json$"));
+});
 
-  // Going on without the check is a choice that the owner has to spell out.
-  releases["0.3.0"] = { ...pack(place, "0.3.0"), noRecord: true };
-  const skipped = await run(place, address, ["--skip-origin-check"], without);
-  assert.equal(skipped.status, 0, skipped.output);
-  assert.match(skipped.output, /Who built this download was not checked/);
-  assert.equal(version(place.app), "0.3.0");
+test("a record is unpacked exactly, or refused", { skip }, async () => {
+  const place = setUp();
+  const text = `${buildRecord({ digest: "0".repeat(64), signer: releaseWorkflow })}${"z".repeat(300)}`;
+  const packed = snappy(text);
+  const unpack = async (content) => {
+    writeFileSync(join(place.folder, "packed"), content);
+    const { status } = await run(place, "", [], { body: `unpack_record "$HOME/packed" >"$HOME/unpacked"` });
+    return status === 0 ? readFileSync(join(place.folder, "unpacked"), "utf8") : undefined;
+  };
+  assert.equal(await unpack(packed), text);
+  const [first, ...rest] = packed;
+  for (const damaged of [
+    packed.subarray(0, -1), Buffer.from([first ^ 1, ...rest]), Buffer.concat([packed, Buffer.from([0, 97])]),
+    Buffer.from([4, 1, 9]), Buffer.from([4, 1, 0]), Buffer.from([4, 63 << 2, 255, 255, 255, 255, 97]),
+  ]) assert.equal(await unpack(damaged), undefined);
 });
 
 test("curl ignores the settings of the user", { skip }, async () => {
   const place = setUp();
   writeFileSync(join(place.folder, ".curlrc"), `output = "${place.folder}/from the settings"\nurl = "file:///etc/hosts"\nproto = "=file,http"\n`);
   const { address } = await startServer({});
-  const { status, output } = await run(place, address, [], { body: `fetch "$ADDRESS/releases" "$HOME/list"` });
+  const { status, output } = await run(place, address, [], { body: `work=$HOME; fetch "$ADDRESS/releases" "$HOME/list"` });
   assert.equal(status, 0, output);
   assert.match(readFileSync(join(place.folder, "list"), "utf8"), /nightly/);
   assert.ok(!existsSync(join(place.folder, "from the settings")), "it read .curlrc");

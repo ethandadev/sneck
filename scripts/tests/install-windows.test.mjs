@@ -11,7 +11,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
-import { fakeProgram, startServer, start, stateFolder, temporaryFolder, until } from "./install-lib.mjs";
+import {
+  buildRecord, fakeProgram, releaseWorkflow, snappy, startServer, start, stateFolder, temporaryFolder, until,
+} from "./install-lib.mjs";
 
 const script = fileURLToPath(new URL("../install/install-windows.ps1", import.meta.url));
 const driver = fileURLToPath(new URL("install-windows.ps1", import.meta.url));
@@ -452,7 +454,7 @@ test("a script that was killed during the download does not block the next", { s
   releases["0.2.0"] = pack(place, "0.2.0");
   const here = join(place.folder, "here");
   const killed = install(place, server.address,
-    "function Assert-Origin { [IO.File]::WriteAllText((Join-Path $env:SNECK_TEST_FOLDER 'here'), ''); Start-Sleep 60 }; Install");
+    "function Find-BuildRecord { [IO.File]::WriteAllText((Join-Path $env:SNECK_TEST_FOLDER 'here'), ''); Start-Sleep 60 }; Install");
   await until(() => existsSync(here));
   const second = await run(place, server.address);
   assert.equal(second.status, 1, second.output);
@@ -478,43 +480,89 @@ test("other computers are refused", { skip }, async () => {
   await stopped(run(place, "", "Install -Back"), /no previous version/, place, undefined);
 });
 
-test("GitHub's tool must confirm who built the download", { skip }, async () => {
-  const place = setUp();
-  lay(place, { app: "0.1.0" });
-  const releases = { "0.2.0": pack(place, "0.2.0") };
-  const { address, requests } = await startServer(releases);
-  const refuse = (command) => writeFileSync(join(place.state, "refused-by-gh"), command);
+test("GitHub's records must say who built the download", { skip }, async () => {
+  const main = `${releaseWorkflow}@refs/heads/main`;
+  // Without gh, which the script looks up with this command.
+  const without = "function Get-Command {}; Install";
 
   // Whoever replaces a release can replace its checksums too, so nothing may run.
-  refuse("verify");
-  await stopped(run(place, address), /was not built by the release workflow[^]*gh says no/, place, "0.1.0");
-  refuse("trusted-root");
-  await stopped(run(place, address), /could not be checked[^]*gh says no/, place, "0.1.0");
-  refuse("");
-  releases["0.2.0"].noRecord = true;
-  await stopped(run(place, address), /record of who built Sneck 0\.2\.0 could not be downloaded/, place, "0.1.0");
-  releases["0.2.0"].noRecord = false;
+  const none = /no record that the release workflow of \S+ built this download/;
+  await Promise.all([
+    [[], none],
+    [404, none],
+    [[{ signer: main.replace("release.yml", "checks.yml") }], none],
+    [[{ signer: main.replace("ethandadev/", "someone/") }], none],
+    [[{ signer: `${main}-2` }, { signer: `${releaseWorkflow}@refs/tags/v0.1.0` }], none],
+    [[{ digest: "0".repeat(64) }], none],
+    [[{ damaged: true }], /record of who built Sneck 0\.2\.0 cannot be read/],
+    [[{ missing: true }], /did not arrive[^]*answered with error 404\. Run this again later/],
+    [403, /could not be asked who built Sneck 0\.2\.0[^]*Wait an hour, then run this again/],
+    [429, /Wait an hour, then run this again/],
+    [503, /answered with error 503\. Run this again later/],
+  ].map(async ([records, words]) => {
+    const place = setUp();
+    lay(place, { app: "0.1.0" });
+    const { address, requests } = await startServer({ "0.2.0": { ...pack(place, "0.2.0"), records } });
+    await stopped(run(place, address, without), words, place, "0.1.0");
+    assert.ok(!requests.some((url) => url.includes("windows-x64")), "it downloaded what it cannot trust");
+    assert.doesNotMatch(note(place, "ran.log"), /0\.2\.0/, "an unproven program ran");
+  }));
 
-  requests.length = 0;
-  const without = "function Get-Command {}; Install";
-  await stopped(run(place, address, without), /gh tool is missing[^]*-SkipOriginCheck/, place, "0.1.0");
-  assert.deepEqual(requests, ["/releases"], "it downloaded something it could not check");
+  // One good record among others is enough. A release can also start from its tag.
+  const place = setUp();
+  const releases = {};
+  const { address } = await startServer(releases);
+  for (const [next, signer] of [["0.2.0", main], ["0.3.0", `${releaseWorkflow}@refs/tags/v0.3.0`]]) {
+    releases[next] = { ...pack(place, next), records: [{ signer: main.replace("release.yml", "checks.yml") }, { signer }] };
+    await stopped(run(place, address, `$BuildRecords = '${nowhere}'; Install ${next}`),
+      /could not be asked who built[^]*Check that you are online, then run this again/, place, version(place.app));
+    const result = await run(place, address, without);
+    assert.equal(result.status, 0, result.output);
+    assert.match(result.output, /GitHub's records say that the release workflow of \S+ built it/);
+    assert.doesNotMatch(result.output, /gh tool/);
+    assert.equal(version(place.app), next);
+  }
+});
+
+test("if GitHub's tool is there, it has to confirm the record", { skip }, async () => {
+  const place = setUp();
+  lay(place, { app: "0.1.0" });
+  const { address } = await startServer({ "0.2.0": pack(place, "0.2.0") });
+  const refuse = (command) => writeFileSync(join(place.state, "refused-by-gh"), command);
+  refuse("verify");
+  await stopped(run(place, address), /gh does not confirm that record[^]*gh says no/, place, "0.1.0");
+  refuse("trusted-root");
+  await stopped(run(place, address), /signature of that record could not be checked[^]*gh says no/, place, "0.1.0");
   assert.doesNotMatch(note(place, "ran.log"), /0\.2\.0/, "an unproven program ran");
 
+  refuse("");
   const result = await run(place, address);
   assert.equal(result.status, 0, result.output);
-  assert.match(result.output, /release workflow of \S+ built this download/);
+  assert.match(result.output, /gh tool confirmed the signature/);
   const commands = note(place, "gh.log").split(/\r?\n/);
   assert.ok(commands.every((line) => /^attestation (trusted-root|verify) /.test(line)), commands.join("\n"));
   assert.match(commands.at(-1), new RegExp("verify .*sneck-0\\.2\\.0-windows-x64\\.zip --hostname github\\.com " +
-    "--repo \\S+ --signer-workflow \\S+/\\.github/workflows/release\\.yml --bundle .*\\.json$"));
+    "--repo \\S+ --cert-identity \\S+/release\\.yml@refs/heads/main --bundle .*record\\.json$"));
+});
 
-  // Going on without the check is a choice that the owner has to spell out.
-  releases["0.3.0"] = { ...pack(place, "0.3.0"), noRecord: true };
-  const skipped = await run(place, address, `${without} -SkipOriginCheck`);
-  assert.equal(skipped.status, 0, skipped.output);
-  assert.match(skipped.output, /Who built this download was not checked/);
-  assert.equal(version(place.app), "0.3.0");
+test("a record is unpacked exactly, or refused", { skip }, async () => {
+  const place = setUp();
+  const text = `${buildRecord({ digest: "0".repeat(64), signer: releaseWorkflow })}${"z".repeat(300)}`;
+  const packed = snappy(text);
+  const [first, ...rest] = packed;
+  const files = [
+    packed, packed.subarray(0, -1), Buffer.from([first ^ 1, ...rest]), Buffer.concat([packed, Buffer.from([0, 97])]),
+    Buffer.from([4, 1, 9]), Buffer.from([4, 1, 0]), Buffer.from([4, 63 << 2, 255, 255, 255, 255, 97]),
+  ];
+  files.forEach((content, index) => writeFileSync(join(place.folder, `packed-${index}`), content));
+  const { status, output } = await run(place, "", `
+    foreach ($index in 0..${files.length - 1}) {
+      $file = Join-Path $env:SNECK_TEST_FOLDER "packed-$index"
+      try { [IO.File]::WriteAllBytes("$file.txt", (Expand-Record ([IO.File]::ReadAllBytes($file)))) } catch { Write-Host "refused $index" }
+    }`);
+  assert.equal(status, 0, output);
+  assert.equal(readFileSync(join(place.folder, "packed-0.txt"), "utf8"), text);
+  assert.deepEqual(output.trim().split(/\r?\n/), files.slice(1).map((_, index) => `refused ${index + 1}`));
 });
 
 test("curl ignores the settings of the user", { skip }, async () => {
@@ -524,7 +572,7 @@ test("curl ignores the settings of the user", { skip }, async () => {
   const { address } = await startServer({});
   const { status, output } = await run(place, address, `
     $env:CURL_HOME = $env:SNECK_TEST_FOLDER
-    if (-not (Receive-File $folders "$env:SNECK_TEST_ADDRESS/releases" '${list}')) { throw 'curl failed' }`);
+    if (-not (Receive-File $folders "$env:SNECK_TEST_ADDRESS/releases" '${list}').Complete) { throw 'curl failed' }`);
   assert.equal(status, 0, output);
   assert.match(read(list), /nightly/);
 });
@@ -556,7 +604,7 @@ test("a script that arrived in part does nothing", { skip }, async () => {
   const place = setUp();
   const mark = join(place.folder, "started working");
   const text = readFileSync(script, "utf8")
-    .replace("\n        Install-Sneck $Version $Back.IsPresent $SkipOriginCheck.IsPresent\n", `\n        [IO.File]::WriteAllText('${mark}', '')\n`);
+    .replace("\n        Install-Sneck $Version $Back.IsPresent\n", `\n        [IO.File]::WriteAllText('${mark}', '')\n`);
   const cut = join(place.folder, "cut.ps1");
   const runs = (length) => {
     writeFileSync(cut, text.slice(0, length));

@@ -6,6 +6,7 @@ param([string]$Script, [string]$Body)
 
 $ReleaseList = "$env:SNECK_TEST_ADDRESS/releases"
 $ReleaseFiles = "$env:SNECK_TEST_ADDRESS/download"
+$BuildRecords = "$env:SNECK_TEST_ADDRESS/attestations"
 $Protocols = '=http'
 $SecondsToClose = 2
 $SecondsToSettle = 0.6
@@ -23,9 +24,7 @@ if (-not $realWindows) {
     # Shortcuts exist only on Windows.
     function Set-Shortcut($Place) { [IO.File]::WriteAllText($Place.Shortcut, $Place.App) }
 }
-function Install([string]$Version = '', [switch]$Back, [switch]$SkipOriginCheck) {
-    Install-Sneck $Version $Back.IsPresent $SkipOriginCheck.IsPresent
-}
+function Install([string]$Version = '', [switch]$Back) { Install-Sneck $Version $Back.IsPresent }
 
 # Runs a step after each rename that worked, and tells it how many there were.
 function After-Each-Move([scriptblock]$Step) {

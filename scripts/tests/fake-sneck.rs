@@ -46,6 +46,10 @@ fn main() {
             eprintln!("gh says no");
             exit(1);
         }
+        if arguments[1] == "verify" {
+            let record = fs::read_to_string(arguments.last().unwrap()).unwrap();
+            assert!(record.starts_with('{') && record.ends_with('}'));
+        }
         return;
     }
 

@@ -136,21 +136,18 @@ jobs:
           sha256sum "sneck-$VERSION-macos-arm64.tar.gz" "sneck-$VERSION-windows-x64.zip" >SHA256SUMS
           cat SHA256SUMS
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        id: attest
         with:
           subject-path: release/*
-      # The install scripts download this record and check it with the same
-      # command, so a release that they would refuse is never published.
-      - name: Check the record of who built it
+      # The install scripts ask GitHub for the same records, so a release that they
+      # would refuse is never published.
+      - name: Check GitHub's records of who built this
         env:
-          RECORD: ${{ steps.attest.outputs.bundle-path }}
+          GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          WORKFLOW: ${{ github.server_url }}/${{ github.repository }}/.github/workflows/release.yml@${{ github.ref }}
         run: |
-          cp "$RECORD" "release/sneck-$VERSION.sigstore.json"
           for file in release/*.tar.gz release/*.zip; do
-            gh attestation verify "$file" --hostname github.com --repo "$GH_REPO" \
-              --signer-workflow "$GH_REPO/.github/workflows/release.yml" \
-              --bundle "release/sneck-$VERSION.sigstore.json"
+            gh attestation verify "$file" --repo "$GH_REPO" --cert-identity "$WORKFLOW"
           done
       - name: Publish the release
         env:

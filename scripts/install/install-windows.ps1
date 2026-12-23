@@ -6,8 +6,6 @@
 #   powershell -ExecutionPolicy Bypass -File install-windows.ps1 -Version 0.2.0
 #   powershell -ExecutionPolicy Bypass -File install-windows.ps1 -Back
 #
-# Add -SkipOriginCheck to install without checking who built the download.
-#
 # It downloads and checks a release and proves that it starts. Only then does it
 # close Sneck and put the new copy in place. It never touches your data, never
 # changes a security setting and installs no certificate.
@@ -20,8 +18,7 @@
 # does nothing.
 param(
     [string]$Version = '',
-    [switch]$Back,
-    [switch]$SkipOriginCheck
+    [switch]$Back
 )
 
 Set-StrictMode -Version 2.0
@@ -30,6 +27,8 @@ $ErrorActionPreference = 'Stop'
 $Repository = 'ethandadev/sneck'
 $ReleaseList = "https://api.github.com/repos/$Repository/releases?per_page=100"
 $ReleaseFiles = "https://github.com/$Repository/releases/download"
+$BuildRecords = "https://api.github.com/repos/$Repository/attestations"
+$ReleaseWorkflow = "https://github.com/$Repository/.github/workflows/release.yml"
 $Protocols = '=https'
 $SecondsToClose = 20
 $SecondsToSettle = 4
@@ -321,21 +320,38 @@ function Assert-Starts([string]$Folder, [string]$Expected, [string]$Work) {
     if ($problem) { Stop-Here ($problem + 'Nothing was changed.') }
 }
 
+# Downloads a file. Returns the status of the answer, 000 if there was none, and
+# whether the file is complete.
+#
 # --disable must come first. It ignores a .curlrc, which may turn off the check of
-# the certificate.
+# the certificate. A server may ask for a pause before a retry, and an hour of
+# silence is too long.
 function Receive-File($Place, [string]$Address, [string]$File) {
     $result = Invoke-Program $Place.Curl @(
         '--disable', '--proto', $Protocols, '--tlsv1.2', '--fail', '--silent', '--show-error', '--location',
         '--connect-timeout', '20', '--speed-limit', '1000', '--speed-time', '60', '--retry', '2',
-        '--output', $File, $Address) 1800
+        '--retry-max-time', '60', '--write-out', '%{http_code}', '--output', $File, $Address) 1800
     if ($result.Code -ne 0) { Write-Line $result.Errors }
-    $result.Code -eq 0
+    @{ Complete = $result.Code -eq 0; Status = $result.Output }
+}
+
+# What to do when GitHub's public interface did not answer.
+function Get-Advice([string]$Status) {
+    if ($Status -in '403', '429') {
+        'GitHub answers 60 such questions an hour for each internet address, and yours has used them up.'
+        'Wait an hour, then run this again.'
+    } elseif ($Status -in '', '000') {
+        'Check that you are online, then run this again.'
+    } else {
+        "GitHub answered with error $Status. Run this again later."
+    }
 }
 
 function Get-NewestRelease($Place) {
     $file = Join-Path $Place.Work 'releases.json'
-    if (-not (Receive-File $Place $ReleaseList $file)) {
-        Stop-Here 'The list of releases could not be downloaded. Nothing was changed. Try again later.'
+    $answer = Receive-File $Place $ReleaseList $file
+    if (-not $answer.Complete) {
+        Stop-Here (@('The list of releases could not be downloaded. Nothing was changed.') + (Get-Advice $answer.Status))
     }
     $newest = ''
     foreach ($match in [regex]::Matches([IO.File]::ReadAllText($file), '"tag_name": *"v([0-9.]+)"')) {
@@ -346,46 +362,118 @@ function Get-NewestRelease($Place) {
     $newest
 }
 
-# The checksum comes from the same place as the download, so it proves only that
-# the download is complete. Who built it is proved by a record that GitHub's
-# release workflow signed, and GitHub's own tool can check that.
-function Get-GitHubTool {
-    $tool = Get-Command gh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($tool) { return $tool.Source }
-    Stop-Here "GitHub's gh tool is missing, so this script cannot check who built Sneck. Nothing was changed.",
-        'Install it with: winget install --id GitHub.cli --source winget',
-        'Then open a new window and run this again. It works without signing in.',
-        'To go on without this check, add -SkipOriginCheck. A checksum alone does not notice if',
-        'someone replaced the files of a release.'
+# Unpacks a record from GitHub, which is stored in the Snappy format. That is a
+# length, then pieces. Each piece is new text, or repeats a part of the text so far:
+# https://github.com/google/snappy/blob/main/format_description.txt
+function Expand-Record([byte[]]$Bytes) {
+    $at = 0
+    $total = 0
+    $scale = 1
+    do {
+        $total += ($Bytes[$at] % 128) * $scale
+        $scale *= 128
+    } while ($Bytes[$at++] -ge 128)
+    $text = New-Object Collections.Generic.List[byte]
+    while ($at -lt $Bytes.Length) {
+        $kind = $Bytes[$at] % 4
+        $rest = [int64]($Bytes[$at++] -shr 2)
+        # Up to four more bytes hold a longer length, or how far back the copy starts.
+        $more = if ($kind) { @(1, 2, 4)[$kind - 1] } else { [Math]::Max(0, $rest - 59) }
+        $number = [int64]0
+        for ($i = 0; $i -lt $more; $i++) { $number += [int64]$Bytes[$at++] -shl (8 * $i) }
+        if ($kind -eq 0) {
+            $length = 1 + $(if ($more) { $number } else { $rest })
+            if ($length -gt $Bytes.Length - $at) { throw 'a piece is too long' }
+            for ($i = 0; $i -lt $length; $i++) { $text.Add($Bytes[$at++]) }
+        } else {
+            $length = $rest + 1
+            if ($kind -eq 1) {
+                $length = $rest % 8 + 4
+                $number += ($rest -shr 3) * 256
+            }
+            if ($number -lt 1 -or $number -gt $text.Count) { throw 'a copy starts outside the text' }
+            for ($i = 0; $i -lt $length; $i++) { $text.Add($text[$text.Count - $number]) }
+        }
+    }
+    if ($text.Count -ne $total -or $at -ne $Bytes.Length) { throw 'the length is wrong' }
+    , $text.ToArray()
 }
 
-function Assert-Origin($Place, [string]$Wanted, [string]$File) {
-    if ($Place.SkipOriginCheck) {
-        Write-Line 'The checksum is right. Who built this download was not checked.'
-        return
+# Decodes a value of a record, one character for each byte.
+function Get-RecordValue([string]$Record, [string]$Name) {
+    $text = [regex]::Match($Record, '"' + $Name + '": *"([A-Za-z0-9+/=]+)"').Groups[1].Value
+    [Text.Encoding]::GetEncoding(28591).GetString([Convert]::FromBase64String($text))
+}
+
+# True if a record says that this workflow built a file with this SHA-256. Its
+# certificate holds a byte 86, the length of the workflow's address, the address.
+function Test-Record([string]$Record, [string]$Digest, [string]$Signer) {
+    (Get-RecordValue $Record 'payload').Contains('"sha256":"' + $Digest + '"') -and
+        (Get-RecordValue $Record 'rawBytes').Contains([string][char]0x86 + [char]$Signer.Length + $Signer)
+}
+
+# The checksum comes from the same place as the download. Whoever can replace one
+# can replace the other, so it proves only that the download is complete.
+#
+# GitHub also keeps records, called attestations, of which workflow built which
+# file. This looks for one that says that the release workflow, started on main or
+# by the tag of this version, built a file with this SHA-256. It trusts what GitHub
+# answers. Only gh checks the signature of the record. Returns the workflow's
+# address and leaves the record in record.json.
+function Find-BuildRecord($Place, [string]$Wanted, [string]$Digest) {
+    $list = Join-Path $Place.Work 'records.json'
+    $answer = Receive-File $Place "$BuildRecords/sha256:${Digest}?predicate_type=provenance" $list
+    $addresses = @()
+    if ($answer.Complete) {
+        $text = [IO.File]::ReadAllText($list).Replace('\u0026', '&')
+        $addresses = [regex]::Matches($text, '"bundle_url": *"(http[^"\\]+)"') | ForEach-Object { $_.Groups[1].Value }
+    } elseif ($answer.Status -ne '404') {
+        # GitHub answers 404 for a repository without any record.
+        Stop-Here (@("GitHub could not be asked who built Sneck $Wanted. Nothing was changed.") +
+            (Get-Advice $answer.Status))
     }
-    $record = Join-Path $Place.Work 'origin.sigstore.json'
-    if (-not (Receive-File $Place "$ReleaseFiles/v$Wanted/sneck-$Wanted.sigstore.json" $record)) {
-        Stop-Here "The record of who built Sneck $Wanted could not be downloaded. Nothing was changed.",
-            'Check that you are online, then run this again.'
+    foreach ($address in $addresses) {
+        $packed = Join-Path $Place.Work 'record.sn'
+        $answer = Receive-File $Place $address $packed
+        if (-not $answer.Complete) {
+            Stop-Here (@("GitHub's record of who built Sneck $Wanted did not arrive. Nothing was changed.") +
+                (Get-Advice $answer.Status))
+        }
+        try {
+            $bytes = Expand-Record ([IO.File]::ReadAllBytes($packed))
+        } catch {
+            Stop-Here "GitHub's record of who built Sneck $Wanted cannot be read. Nothing was changed.",
+                'Download this script again, in case GitHub changed the format. Then run it again.'
+        }
+        [IO.File]::WriteAllBytes((Join-Path $Place.Work 'record.json'), $bytes)
+        $record = [Text.Encoding]::UTF8.GetString($bytes)
+        foreach ($signer in "$ReleaseWorkflow@refs/heads/main", "$ReleaseWorkflow@refs/tags/v$Wanted") {
+            if (Test-Record $record $Digest $signer) { return $signer }
+        }
     }
-    $tool = Get-GitHubTool
-    $keys = Invoke-Program $tool @(
+    Stop-Here "GitHub has no record that the release workflow of $Repository built this download.",
+        'Do not use it. Nothing was changed.'
+}
+
+# GitHub's own tool also checks the signature of the record, without signing in.
+function Confirm-WithGitHubTool($Place, [string]$File, [string]$Signer) {
+    $tool = Get-Command gh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $tool) { return }
+    $keys = Invoke-Program $tool.Source @(
         'attestation', 'trusted-root', '--hostname', 'github.com', '--verify-only') 300
     if ($keys.Code -ne 0) {
-        Stop-Here 'Who built this download could not be checked, because gh did not get the keys for that.',
+        Stop-Here 'The signature of that record could not be checked, because gh did not get the keys for that.',
             'Nothing was changed. Check that you are online and that gh is up to date, then run this again.',
             $keys.Output, $keys.Errors
     }
-    $result = Invoke-Program $tool @(
+    $result = Invoke-Program $tool.Source @(
         'attestation', 'verify', $File, '--hostname', 'github.com', '--repo', $Repository,
-        '--signer-workflow', "$Repository/.github/workflows/release.yml", '--bundle', $record) 300
+        '--cert-identity', $Signer, '--bundle', (Join-Path $Place.Work 'record.json')) 300
     if ($result.Code -ne 0) {
-        Stop-Here "This download was not built by the release workflow of $Repository, or it was changed",
-            'afterward. Do not use it. Nothing was changed.',
+        Stop-Here 'gh does not confirm that record. Do not use this download. Nothing was changed.',
             $result.Output, $result.Errors
     }
-    Write-Line "The checksum is right, and the release workflow of $Repository built this download."
+    Write-Line "GitHub's gh tool confirmed the signature of that record."
 }
 
 # Downloads, checks and unpacks a release. Returns the folder with the new copy.
@@ -393,22 +481,24 @@ function Get-Release($Place, [string]$Wanted) {
     $name = "sneck-$Wanted-windows-x64.zip"
     Write-Line "Downloading Sneck $Wanted."
     $sums = Join-Path $Place.Work 'SHA256SUMS'
-    if (-not (Receive-File $Place "$ReleaseFiles/v$Wanted/SHA256SUMS" $sums)) {
+    if (-not (Receive-File $Place "$ReleaseFiles/v$Wanted/SHA256SUMS" $sums).Complete) {
         Stop-Here "Sneck $Wanted could not be downloaded. Nothing was changed.",
             'Check that this release exists and that you are online, then run this again.'
     }
     $line = '(?m)^([0-9a-f]{64}) [ *]' + [regex]::Escape($name) + '\r?$'
     $expected = [regex]::Match([IO.File]::ReadAllText($sums), $line).Groups[1].Value
     if (-not $expected) { Stop-Here "Release $Wanted has no checksum for $name. Nothing was changed." }
+    $signer = Find-BuildRecord $Place $Wanted $expected
 
     $file = Join-Path $Place.Work $name
-    if (-not (Receive-File $Place "$ReleaseFiles/v$Wanted/$name" $file)) {
+    if (-not (Receive-File $Place "$ReleaseFiles/v$Wanted/$name" $file).Complete) {
         Stop-Here 'The download stopped before it was complete. Nothing was changed. Run this again.'
     }
     if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $expected) {
         Stop-Here 'The download does not match its checksum, so it was thrown away. Nothing was changed.'
     }
-    Assert-Origin $Place $Wanted $file
+    Write-Line "The download is complete. GitHub's records say that the release workflow of $Repository built it."
+    Confirm-WithGitHubTool $Place $file $signer
 
     $new = Join-Path $Place.Work 'new'
     try {
@@ -637,7 +727,6 @@ function Update-Sneck($Place, [string]$Wanted) {
         Write-Line "The installed copy of Sneck $Wanted is damaged, so it is installed again."
     }
 
-    if (-not $Place.SkipOriginCheck) { $null = Get-GitHubTool }
     $new = Get-Release $Place $Wanted
     Assert-Starts $new $Wanted $Place.Work
 
@@ -674,7 +763,7 @@ function Restore-Previous($Place) {
     Write-Line "If $installed changed how your data is stored, $older says so and leaves it alone."
 }
 
-function Install-Sneck([string]$Wanted, [bool]$GoBack, [bool]$SkipOrigin) {
+function Install-Sneck([string]$Wanted, [bool]$GoBack) {
     $Wanted = $Wanted -creplace '\Av', ''
     if ($Wanted -and -not (Test-Version $Wanted)) { Stop-Here 'A version looks like 0.2.0.' }
     Assert-Computer
@@ -692,7 +781,6 @@ function Install-Sneck([string]$Wanted, [bool]$GoBack, [bool]$SkipOrigin) {
         Work = Join-Path $base ('work-' + [IO.Path]::GetRandomFileName())
         Shortcut = Join-Path $folders.StartMenu 'Sneck.lnk'
         Curl = $folders.Curl
-        SkipOriginCheck = $SkipOrigin
     }
     $null = New-Item -ItemType Directory -Force -Path $base
     try {
@@ -719,7 +807,7 @@ function Install-Sneck([string]$Wanted, [bool]$GoBack, [bool]$SkipOrigin) {
 # Dot-sourcing this file defines the functions without running them, for the tests.
 if ($MyInvocation.InvocationName -ne '.') {
     try {
-        Install-Sneck $Version $Back.IsPresent $SkipOriginCheck.IsPresent
+        Install-Sneck $Version $Back.IsPresent
     } catch {
         Write-Host ''
         Write-Host $_.Exception.Message

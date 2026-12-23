@@ -6,7 +6,6 @@
 #   bash install-macos.sh --version 0.2.0    one release
 #   bash install-macos.sh --back             the previous version
 #   bash install-macos.sh --identity NAME    sign with this certificate
-#   --skip-origin-check                      do not check who built the download
 #
 # It downloads and checks a release, signs it with a certificate that is already
 # on this Mac, and proves that it starts. Only then does it close Sneck and put
@@ -24,6 +23,8 @@ set -euo pipefail
 repository=ethandadev/sneck
 release_list="https://api.github.com/repos/$repository/releases?per_page=100"
 release_files="https://github.com/$repository/releases/download"
+build_records="https://api.github.com/repos/$repository/attestations"
+release_workflow="https://github.com/$repository/.github/workflows/release.yml"
 protocols='=https'
 tools=/usr/bin:/bin:/usr/sbin:/sbin
 github_folders=/opt/homebrew/bin:/usr/local/bin
@@ -45,7 +46,7 @@ stop() {
 }
 
 usage() {
-  sed -n '2,9s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+  sed -n '2,8s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
 }
 
 # Runs a command, but ends it after a number of seconds.
@@ -264,17 +265,30 @@ is_whole() {
 }
 
 # --disable must come first. It ignores a .curlrc, which may turn off the check of
-# the certificate.
+# the certificate. The status of the answer goes to a file, 000 if there was none.
+# A server may ask for a pause before a retry, and an hour of silence is too long.
 fetch() {
   curl --disable --proto "$protocols" --tlsv1.2 --fail --silent --show-error --location \
-    --connect-timeout 20 --speed-limit 1000 --speed-time 60 --retry 2 \
-    --output "$2" "$1"
+    --connect-timeout 20 --speed-limit 1000 --speed-time 60 --retry 2 --retry-max-time 60 \
+    --write-out '%{http_code}' --output "$2" "$1" >"$work/status"
+}
+
+# What to do when GitHub's public interface did not answer the last question.
+try_again() {
+  local status
+  status=$(cat "$work/status")
+  case $status in
+    403 | 429) echo "GitHub answers 60 such questions an hour for each internet address, and" \
+      "yours has used them up. Wait an hour, then run this again." ;;
+    000) echo "Check that you are online, then run this again." ;;
+    *) echo "GitHub answered with error $status. Run this again later." ;;
+  esac
 }
 
 newest_release() {
   local version newest=''
   fetch "$release_list" "$work/releases.json" ||
-    stop "The list of releases could not be downloaded. Nothing was changed. Try again later."
+    stop "The list of releases could not be downloaded. Nothing was changed." "$(try_again)"
   while IFS= read -r version; do
     if is_version "$version" && { [ -z "$newest" ] || is_newer "$version" "$newest"; }; then
       newest=$version
@@ -293,12 +307,14 @@ download() {
   expected=$(awk -v name="$name" '$2 == name || $2 == "*" name { print $1 }' "$work/SHA256SUMS")
   [[ $expected =~ ^[0-9a-f]{64}$ ]] ||
     stop "Release $version has no checksum for $name. Nothing was changed."
+  find_build_record "$version" "$expected"
   fetch "$release_files/v$version/$name" "$work/$name" ||
     stop "The download stopped before it was complete. Nothing was changed. Run this again."
   actual=$(shasum -a 256 <"$work/$name")
   [ "${actual%% *}" = "$expected" ] ||
     stop "The download does not match its checksum, so it was thrown away. Nothing was changed."
-  check_origin "$version" "$work/$name"
+  say "The download is complete. GitHub's records say that the release workflow of $repository built it."
+  confirm_with_gh "$work/$name"
   mkdir "$work/new"
   tar -xzf "$work/$name" -C "$work/new" || stop "The download could not be unpacked. Nothing was changed."
   if [ ! -x "$work/new/Sneck.app/Contents/MacOS/sneck" ] ||
@@ -308,37 +324,102 @@ download() {
   fi
 }
 
-# The checksum comes from the same place as the download, so it proves only that
-# the download is complete. Who built it is proved by a record that GitHub's
-# release workflow signed, and GitHub's own tool can check that.
-need_github_tool() {
-  if [ -z "$github_tool" ] && [ "$skip_origin_check" = no ]; then
-    stop "GitHub's gh tool is missing, so this script cannot check who built Sneck. Nothing was changed." \
-      "Install it from https://cli.github.com, then run this again. It works without signing in." \
-      "To go on without this check, add --skip-origin-check. A checksum alone does not" \
-      "notice if someone replaced the files of a release."
-  fi
+# Unpacks a record from GitHub, which is stored in the Snappy format. That is a
+# length, then pieces. Each piece is new text, or repeats a part of the text so far:
+# https://github.com/google/snappy/blob/main/format_description.txt
+unpack_record() {
+  od -An -v -tu1 "$1" | LC_ALL=C awk '
+    { for (i = 1; i <= NF; i++) byte[count++] = $i }
+    function number(bytes,    value, i) {
+      for (i = 0; i < bytes; i++) value += byte[at++] * 256 ^ i
+      return value
+    }
+    END {
+      at = size = 0
+      scale = 1
+      do { total += byte[at] % 128 * scale; scale *= 128 } while (byte[at++] >= 128)
+      while (at < count) {
+        kind = byte[at] % 4
+        rest = int(byte[at++] / 4)
+        if (kind == 0) {
+          if (rest >= 60) rest = number(rest - 59)
+          if (rest >= count - at) exit 1
+          for (; rest >= 0; rest--) text[size++] = byte[at++]
+        } else {
+          if (kind == 1) back = int(rest / 8) * 256 + byte[at++]
+          else back = number(kind == 2 ? 2 : 4)
+          if (back < 1 || back > size) exit 1
+          for (left = (kind == 1 ? rest % 8 + 4 : rest + 1); left > 0; left--) {
+            text[size] = text[size - back]
+            size++
+          }
+        }
+      }
+      if (size != total || at != count) exit 1
+      for (i = 0; i < size; i++) printf "%c", text[i]
+    }'
 }
 
-check_origin() {
-  local version=$1 file=$2 record=$work/origin.sigstore.json
-  if [ "$skip_origin_check" = yes ]; then
-    say "The checksum is right. Who built this download was not checked."
+# Decodes a value of the record in $work/record.json.
+record_value() {
+  sed -n -E "s/.*\"$1\": *\"([A-Za-z0-9+/=]+)\".*/\1/p" "$work/record.json" | base64 --decode
+}
+
+# True if that record says that workflow $2 built a file with the SHA-256 $1. Its
+# certificate holds a byte 86, the length of the workflow's address, the address.
+record_names() {
+  record_value payload >"$work/statement" || return 1
+  record_value rawBytes >"$work/certificate" || return 1
+  grep -qF "\"sha256\":\"$1\"" "$work/statement" &&
+    LC_ALL=C grep -qaF "$(printf '\x86%b%s' "\\x$(printf %x "${#2}")" "$2")" "$work/certificate"
+}
+
+# The checksum comes from the same place as the download. Whoever can replace one
+# can replace the other, so it proves only that the download is complete.
+#
+# GitHub also keeps records, called attestations, of which workflow built which
+# file. This looks for one that says that the release workflow, started on main or
+# by the tag of version $1, built a file with the SHA-256 $2. It trusts what GitHub
+# answers. Only gh checks the signature of the record.
+find_build_record() {
+  local version=$1 digest=$2 address signer
+  if ! fetch "$build_records/sha256:$digest?predicate_type=provenance" "$work/records.json"; then
+    # GitHub answers 404 for a repository without any record.
+    [ "$(cat "$work/status")" = 404 ] ||
+      stop "GitHub could not be asked who built Sneck $version. Nothing was changed." "$(try_again)"
+    : >"$work/records.json"
+  fi
+  while IFS= read -r address; do
+    fetch "$address" "$work/record.sn" ||
+      stop "GitHub's record of who built Sneck $version did not arrive. Nothing was changed." "$(try_again)"
+    unpack_record "$work/record.sn" >"$work/record.json" ||
+      stop "GitHub's record of who built Sneck $version cannot be read. Nothing was changed." \
+        "Download this script again, in case GitHub changed the format. Then run it again."
+    for signer in "$release_workflow@refs/heads/main" "$release_workflow@refs/tags/v$version"; do
+      if record_names "$digest" "$signer"; then
+        release_signer=$signer
+        return
+      fi
+    done
+  done < <(sed 's/\\u0026/\&/g' "$work/records.json" | grep -oE '"bundle_url": *"http[^"\]+"' | cut -d '"' -f 4)
+  stop "GitHub has no record that the release workflow of $repository built this download." \
+    "Do not use it. Nothing was changed."
+}
+
+# GitHub's own tool also checks the signature of the record, without signing in.
+confirm_with_gh() {
+  if [ -z "$github_tool" ]; then
     return
   fi
-  fetch "$release_files/v$version/sneck-$version.sigstore.json" "$record" ||
-    stop "The record of who built Sneck $version could not be downloaded. Nothing was changed." \
-      "Check that you are online, then run this again."
   within 300 "$github_tool" attestation trusted-root --hostname github.com --verify-only >"$work/gh.txt" 2>&1 ||
-    stop "Who built this download could not be checked, because gh did not get the keys for that." \
+    stop "The signature of that record could not be checked, because gh did not get the keys for that." \
       "Nothing was changed. Check that you are online and that gh is up to date, then run this again." \
       "$(cat "$work/gh.txt")"
-  within 300 "$github_tool" attestation verify "$file" --hostname github.com --repo "$repository" \
-    --signer-workflow "$repository/.github/workflows/release.yml" --bundle "$record" >"$work/gh.txt" 2>&1 ||
-    stop "This download was not built by the release workflow of $repository, or it was changed" \
-      "afterward. Do not use it. Nothing was changed." \
+  within 300 "$github_tool" attestation verify "$1" --hostname github.com --repo "$repository" \
+    --cert-identity "$release_signer" --bundle "$work/record.json" >"$work/gh.txt" 2>&1 ||
+    stop "gh does not confirm that record. Do not use this download. Nothing was changed." \
       "$(cat "$work/gh.txt")"
-  say "The checksum is right, and the release workflow of $repository built this download."
+  say "GitHub's gh tool confirmed the signature of that record."
 }
 
 # Prints "fingerprint name" for each valid signing certificate whose name, or
@@ -579,7 +660,6 @@ update() {
     say "The installed copy of Sneck $version is damaged, so it is installed again."
   fi
 
-  need_github_tool
   choose_certificate
   check_notary
   download "$version"
@@ -629,11 +709,9 @@ main() {
   local back=no
   wanted_version=
   wanted_identity=
-  skip_origin_check=no
   while [ "$#" -gt 0 ]; do
     case $1 in
       --back) back=yes ;;
-      --skip-origin-check) skip_origin_check=yes ;;
       --version | --identity)
         [ -n "${2:-}" ] || stop "$1 needs a value."
         if [ "$1" = --version ]; then
@@ -654,7 +732,7 @@ main() {
   done
 
   # Homebrew's folder is on the PATH of a terminal, but not of an app.
-  github_tool=$(PATH=$PATH:$github_folders && command -v gh || true)
+  github_tool=$(PATH=$PATH:$github_folders; command -v gh) || true
   PATH=$tools
   export PATH
   check_mac
