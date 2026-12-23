@@ -1,0 +1,51 @@
+/* The values are the tokens of docs/design/look-and-feel.md. */
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#f7fafb, #1a282b);
+  --text: light-dark(#081113, #ecf2f4);
+  --secondary: light-dark(#54676c, #9faeb2);
+  --border: #76888d;
+  --focus: light-dark(#1a282b, #dce5e7);
+}
+
+body {
+  background: var(--ground);
+  color: var(--text);
+  font: 1rem/1.5 system-ui, sans-serif;
+  margin: 0;
+}
+
+main {
+  box-sizing: border-box;
+  margin: 0 auto;
+  max-width: 50rem;
+  padding: 2rem 1rem;
+}
+
+h1 {
+  font-size: 1.25rem;
+  line-height: 1.4;
+  margin: 0 0 1rem;
+}
+
+textarea {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  box-sizing: border-box;
+  color: inherit;
+  font: 0.875rem/1.43 ui-monospace, Consolas, monospace;
+  padding: 0.75rem;
+  resize: vertical;
+  width: 100%;
+}
+
+textarea:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+p {
+  color: var(--secondary);
+  font-size: 0.875rem;
+}

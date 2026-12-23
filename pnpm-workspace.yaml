@@ -1,6 +1,7 @@
 packages:
   - apps/desktop/ui
   - packages/*
+  - spikes/visit
 
 # Every version is exact, and only the main session changes this list.
 catalogMode: strict

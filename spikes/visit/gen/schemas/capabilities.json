@@ -1,0 +1,1 @@
+{"screens":{"identifier":"screens","description":"What the screens of the test app may use besides its own commands","local":true,"windows":["*"],"permissions":["core:event:default"]}}

@@ -1,0 +1,288 @@
+//! The clipboard: keep what the owner copied, write test text, read it back.
+
+use std::thread::sleep;
+use std::time::Duration;
+
+use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL, HWND};
+use windows::Win32::Graphics::Gdi::{
+    DeleteEnhMetaFile, GetEnhMetaFileBits, HENHMETAFILE, SetEnhMetaFileBits,
+};
+use windows::Win32::System::DataExchange::{
+    CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData,
+    GetClipboardFormatNameW, GetClipboardSequenceNumber, IsClipboardFormatAvailable, OpenClipboard,
+    RegisterClipboardFormatW, SetClipboardData,
+};
+use windows::Win32::System::Memory::{
+    GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CreateWindowExW, DestroyWindow, HWND_MESSAGE, WINDOW_EX_STYLE, WINDOW_STYLE,
+};
+use windows::core::{PCWSTR, w};
+
+const TEXT: u32 = 13;
+const BITMAP: u32 = 2;
+const METAFILE: u32 = 3;
+const PALETTE: u32 = 9;
+const ENHANCED_METAFILE: u32 = 14;
+const OWNER_DISPLAY: u32 = 0x80;
+const DISPLAY_FORMATS: std::ops::RangeInclusive<u32> = 0x81..=0x8e;
+const PRIVATE_FORMATS: std::ops::RangeInclusive<u32> = 0x200..=0x3ff;
+/// Tells our own entries from everything else.
+const OURS: PCWSTR = w!("sneck.launcher.visit");
+/// More than this is not kept, and the test does not start.
+const MOST_BYTES: usize = 256 * 1024 * 1024;
+
+/// Counts up whenever anybody changes the clipboard.
+pub fn changes() -> i64 {
+    // SAFETY: it takes nothing.
+    unsafe { GetClipboardSequenceNumber() }.into()
+}
+
+fn format(name: PCWSTR) -> u32 {
+    // SAFETY: the name ends with a zero. The same name always gives the same number.
+    unsafe { RegisterClipboardFormatW(name) }
+}
+
+/// The clipboard, opened. Only one program can have it open at a time.
+struct Open(HWND);
+
+impl Open {
+    fn new() -> Option<Self> {
+        // Windows refuses new content from a program without a window.
+        // SAFETY: "Static" is a class of the system, and a message window is
+        // never visible.
+        let window = unsafe {
+            CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                w!("Static"),
+                None,
+                WINDOW_STYLE(0),
+                0,
+                0,
+                0,
+                0,
+                Some(HWND_MESSAGE),
+                None,
+                None,
+                None,
+            )
+        }
+        .ok()?;
+        for _ in 0..50 {
+            // SAFETY: the window is ours.
+            if unsafe { OpenClipboard(Some(window)) }.is_ok() {
+                return Some(Self(window));
+            }
+            // Another program is reading it.
+            sleep(Duration::from_millis(10));
+        }
+        // SAFETY: the window is ours.
+        let _ = unsafe { DestroyWindow(window) };
+        None
+    }
+}
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        // SAFETY: we opened the clipboard, and the window is ours.
+        unsafe {
+            let _ = CloseClipboard();
+            let _ = DestroyWindow(self.0);
+        }
+    }
+}
+
+/// Puts one format on the open clipboard.
+fn put(format: u32, bytes: &[u8]) -> bool {
+    // SAFETY: the memory has room for the bytes. Windows owns it once
+    // SetClipboardData succeeded, and otherwise we free it.
+    unsafe {
+        // Windows takes a size of zero for discarded memory.
+        let Ok(memory) = GlobalAlloc(GMEM_MOVEABLE, bytes.len().max(1)) else {
+            return false;
+        };
+        let place = GlobalLock(memory).cast::<u8>();
+        if place.is_null() {
+            let _ = GlobalFree(Some(memory));
+            return false;
+        }
+        place.copy_from_nonoverlapping(bytes.as_ptr(), bytes.len());
+        // It reports an error although it worked, if nobody else has a lock.
+        let _ = GlobalUnlock(memory);
+        let put = SetClipboardData(format, Some(HANDLE(memory.0))).is_ok();
+        if !put {
+            let _ = GlobalFree(Some(memory));
+        }
+        put
+    }
+}
+
+fn wide(text: &str) -> Vec<u8> {
+    text.encode_utf16()
+        .chain([0])
+        .flat_map(u16::to_le_bytes)
+        .collect()
+}
+
+fn write_with(text: &str, marks: &[(PCWSTR, &[u8])]) -> bool {
+    let Some(_open) = Open::new() else {
+        return false;
+    };
+    // SAFETY: the clipboard is open.
+    unsafe { EmptyClipboard() }.is_ok()
+        && marks.iter().all(|(name, bytes)| put(format(*name), bytes))
+        && put(TEXT, &wide(text))
+}
+
+/// Writes test text that stays out of clipboard histories and off other devices.
+/// Returns the new number of changes.
+pub fn write_test(text: &str) -> Option<i64> {
+    let no = 0_u32.to_le_bytes();
+    let marks: [(PCWSTR, &[u8]); 4] = [
+        (w!("ExcludeClipboardContentFromMonitorProcessing"), &[1]),
+        (w!("CanIncludeInClipboardHistory"), &no),
+        (w!("CanUploadToCloudClipboard"), &no),
+        (OURS, &[1]),
+    ];
+    write_with(text, &marks).then(changes)
+}
+
+/// Writes text the owner asked for, such as the result.
+pub fn write(text: &str) -> bool {
+    write_with(text, &[])
+}
+
+/// Reads one format that is kept in plain memory.
+fn bytes(format: u32) -> Option<Vec<u8>> {
+    // SAFETY: the clipboard is open. The memory is valid until it is closed, and
+    // GlobalSize says how large it is.
+    unsafe {
+        let memory = HGLOBAL(GetClipboardData(format).ok()?.0);
+        let place = GlobalLock(memory).cast::<u8>();
+        if place.is_null() {
+            return None;
+        }
+        let bytes = std::slice::from_raw_parts(place, GlobalSize(memory)).to_vec();
+        let _ = GlobalUnlock(memory);
+        Some(bytes)
+    }
+}
+
+pub fn read() -> Option<String> {
+    let _open = Open::new()?;
+    let units: Vec<u16> = bytes(TEXT)?
+        .chunks_exact(2)
+        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+        .take_while(|unit| *unit != 0)
+        .collect();
+    Some(String::from_utf16_lossy(&units))
+}
+
+/// The two OLE formats point into the program that wrote them. OLE makes new
+/// ones when it needs them.
+fn belongs_to_ole(format: u32) -> bool {
+    let mut name = [0_u16; 64];
+    // SAFETY: `name` has the size that the function sees.
+    let length = unsafe { GetClipboardFormatNameW(format, &mut name) };
+    let name = String::from_utf16_lossy(&name[..usize::try_from(length).unwrap_or_default()]);
+    ["DataObject", "Ole Private Data"].contains(&name.as_str())
+}
+
+enum Data {
+    Bytes(Vec<u8>),
+    Metafile(Vec<u8>),
+}
+
+/// What the owner had copied, in every form that can be put back.
+#[derive(Default)]
+pub struct Kept(Vec<(u32, Data)>);
+
+fn metafile() -> Option<Vec<u8>> {
+    // SAFETY: the clipboard is open. The first call asks for the size.
+    unsafe {
+        let picture = HENHMETAFILE(GetClipboardData(ENHANCED_METAFILE).ok()?.0);
+        let mut bytes = vec![0; GetEnhMetaFileBits(picture, None) as usize];
+        let read = GetEnhMetaFileBits(picture, Some(&mut bytes)) as usize;
+        (read == bytes.len() && read > 0).then_some(bytes)
+    }
+}
+
+impl crate::keeper::Clipboard for Kept {
+    fn remember(&mut self) -> bool {
+        let Some(_open) = Open::new() else {
+            return false;
+        };
+        let mut total = 0;
+        let mut format = 0;
+        let mut only_unusable = false;
+        loop {
+            // SAFETY: the clipboard is open.
+            format = unsafe { EnumClipboardFormats(format) };
+            match format {
+                0 => break,
+                // Windows makes these again from the picture formats that are kept.
+                BITMAP | METAFILE | PALETTE => {}
+                OWNER_DISPLAY => only_unusable = true,
+                _ if PRIVATE_FORMATS.contains(&format)
+                    || DISPLAY_FORMATS.contains(&format)
+                    || belongs_to_ole(format) => {}
+                ENHANCED_METAFILE => {
+                    self.0
+                        .extend(metafile().map(|bytes| (format, Data::Metafile(bytes))));
+                }
+                _ => {
+                    // A format can be promised and turn out to be empty.
+                    let Some(bytes) = bytes(format) else {
+                        continue;
+                    };
+                    total += bytes.len();
+                    if total > MOST_BYTES {
+                        return false;
+                    }
+                    self.0.push((format, Data::Bytes(bytes)));
+                }
+            }
+        }
+        !(only_unusable && self.0.is_empty())
+    }
+
+    fn is_ours(&mut self) -> bool {
+        // SAFETY: any format number is allowed.
+        unsafe { IsClipboardFormatAvailable(format(OURS)) }.is_ok()
+    }
+
+    fn put_back(&mut self) -> bool {
+        let Some(_open) = Open::new() else {
+            return false;
+        };
+        // SAFETY: the clipboard is open.
+        if unsafe { EmptyClipboard() }.is_err() {
+            return false;
+        }
+        let mut all = true;
+        for (format, data) in &self.0 {
+            all &= match data {
+                Data::Bytes(bytes) => put(*format, bytes),
+                Data::Metafile(bytes) => put_metafile(bytes),
+            };
+        }
+        all
+    }
+}
+
+fn put_metafile(bytes: &[u8]) -> bool {
+    // SAFETY: the bytes came from a picture of this kind. Windows owns the new one
+    // once SetClipboardData succeeded, and otherwise we delete it.
+    unsafe {
+        let picture = SetEnhMetaFileBits(bytes);
+        if picture.is_invalid() {
+            return false;
+        }
+        let put = SetClipboardData(ENHANCED_METAFILE, Some(HANDLE(picture.0))).is_ok();
+        if !put {
+            let _ = DeleteEnhMetaFile(Some(picture));
+        }
+        put
+    }
+}

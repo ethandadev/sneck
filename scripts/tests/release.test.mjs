@@ -156,3 +156,28 @@ test("the Windows package holds the app, Node and its license", { skip }, () => 
   assert.throws(() => packageApp("linux", built, output), /Name macos or windows/);
   assert.throws(() => packageApp("windows", join(folder, "nothing"), output), /no built app/);
 });
+
+test("a package can hold further programs and files", { skip }, () => {
+  const folder = temporaryFolder();
+  const node = fakeNode(folder);
+  const more = join(folder, "more");
+  writeFileSync(more, "more");
+  const options = {
+    version: "1.2.3", node, programs: { esbuild: more }, files: { "data.gz": more, "licenses/esbuild.txt": more },
+  };
+
+  const app = join(folder, "Sneck.app");
+  mkdirSync(join(app, "Contents/MacOS"), { recursive: true });
+  writeFileSync(join(app, "Contents/Info.plist"), "<key>CFBundleShortVersionString</key><string>1.2.3</string>");
+  const mac = run("tar", ["-tzf", packageApp("macos", app, join(folder, "out"), options)]).output;
+  for (const name of ["Helpers/esbuild", "Resources/data.gz", "Resources/licenses/esbuild.txt"]) {
+    assert.ok(mac.includes(`Sneck.app/Contents/${name}\n`), name);
+  }
+
+  const built = join(folder, "sneck.exe");
+  writeFileSync(built, "program");
+  const windows = run("unzip", ["-Z1", packageApp("windows", built, join(folder, "out"), options)]).output;
+  assert.deepEqual(windows.trim().split("\n").sort(), [
+    "data.gz", "esbuild.exe", "licenses/", "licenses/esbuild.txt", "licenses/node.txt", "node.exe", "sneck.exe",
+  ]);
+});

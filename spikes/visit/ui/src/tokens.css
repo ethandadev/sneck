@@ -1,0 +1,49 @@
+/* The tokens of docs/design/look-and-feel.md that these screens use, under the
+   names from crates/contracts/src/tokens.rs. */
+:root {
+  color-scheme: light dark;
+
+  --sneck-ground-inside: light-dark(#f7fafb, #1a282b);
+  --sneck-ground-outside: light-dark(#c8d3d6, #081113);
+  --sneck-ground-hover: light-dark(#ecf2f4, #27373b);
+  --sneck-text: light-dark(#081113, #ecf2f4);
+  --sneck-text-secondary: light-dark(#54676c, #9faeb2);
+  --sneck-text-on-ink: light-dark(#f7fafb, #081113);
+  --sneck-border-control: #76888d;
+  --sneck-line: light-dark(#1a282b, #dce5e7);
+  --sneck-focus: light-dark(#1a282b, #dce5e7);
+  --sneck-ink: light-dark(#1a282b, #9faeb2);
+  --sneck-ink-hover: light-dark(#27373b, #c8d3d6);
+  --sneck-ink-pressed: light-dark(#081113, #76888d);
+  --sneck-danger: light-dark(#a3231e, #fcada2);
+  --sneck-danger-soft: light-dark(#fde7e4, #532b26);
+  --sneck-warning: light-dark(#744e07, #f2c36a);
+  --sneck-warning-soft: light-dark(#fbedd1, #47381e);
+  --sneck-success: light-dark(#206133, #92dca1);
+  --sneck-success-soft: light-dark(#dff6e2, #263f2b);
+
+  --sneck-space-1: 0.25rem;
+  --sneck-space-2: 0.5rem;
+  --sneck-space-3: 0.75rem;
+  --sneck-space-4: 1rem;
+  --sneck-space-5: 1.5rem;
+  --sneck-space-6: 2rem;
+  --sneck-control-medium: 2.5rem;
+  --sneck-radius-control: 0.25rem;
+
+  --sneck-font-reading: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --sneck-font-exact: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
+  --sneck-size-small: 0.875rem;
+  --sneck-size-small-line: 1.25rem;
+  --sneck-size-body: 1rem;
+  --sneck-size-body-line: 1.5rem;
+  --sneck-size-title: 1.25rem;
+  --sneck-size-title-line: 1.75rem;
+  --sneck-size-search: 1.5rem;
+  --sneck-size-search-line: 2rem;
+  --sneck-weight-regular: 400;
+  --sneck-weight-strong: 600;
+  --sneck-icon-size: 1.25rem;
+  --sneck-icon-stroke: 1.5;
+  --sneck-motion-reduced: 100ms;
+}
