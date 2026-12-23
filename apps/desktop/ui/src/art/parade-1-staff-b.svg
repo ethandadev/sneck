@@ -5,7 +5,7 @@
     <g transform="translate(0-2)">
       <path d="M10 60V47l42-21v34z"/>
       <path d="M43 54l15-30 5 2.5-15 30z"/>
-      <circle cx="64" cy="14" r="6"/>
+      <circle cx="63" cy="14" r="6"/>
     </g>
   </g>
 </svg>
