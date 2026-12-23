@@ -193,6 +193,12 @@ pub fn tell<T: Serialize + Clone>(app: &AppHandle, window: &str, event: &str, wh
 }
 
 pub fn main() -> ExitCode {
+    // What this app opens starts in the same folder. Windows locks that folder as
+    // long, so it must not be the one that an update replaces.
+    if let Some(home) = std::env::home_dir() {
+        // If it fails, the app works, and only an update may have to wait.
+        let _ = std::env::set_current_dir(home);
+    }
     let options: Vec<_> = std::env::args_os().skip(1).collect();
     let asked = |option: &str| options.iter().any(|given| given == option);
     let context = tauri::generate_context!();
@@ -237,10 +243,11 @@ pub fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
-    #[cfg(any(target_os = "macos", windows))]
-    crate::native::reminder::show_always();
-
     let check = asked(CHECK);
+    #[cfg(any(target_os = "macos", windows))]
+    if !check {
+        crate::native::reminder::show_always();
+    }
     let mut waiting = Some((given, received));
     let code = app.run_return(move |handle, event| {
         if !matches!(event, tauri::RunEvent::Ready) {

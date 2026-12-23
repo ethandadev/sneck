@@ -329,11 +329,11 @@ progress {
   box-shadow:
     0 0 0 0.25rem var(--sneck-ground-inside),
     inset 0 0 0 0.25rem var(--sneck-ground-inside);
-  height: 40rem;
+  height: min(40rem, 80vh);
   inset: 0;
   margin: auto;
   position: fixed;
-  width: 40rem;
+  width: min(40rem, 80vh);
 }
 
 @keyframes circle-moves {

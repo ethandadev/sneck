@@ -28,7 +28,8 @@ process.stdin.setEncoding("utf8");
 process.stdin.on("data", (text) => {
   if (text.includes("\u0003")) end("Stopped.");
   held += text;
-  process.stdout.write(text.replace(/[^\x20-\x7e]/g, ""));
+  // Without control characters and arrow keys, which would move the cursor.
+  process.stdout.write(text.replace(/\x1b[[O][A-D]|[^\x20-\x7e]/g, ""));
   send();
 });
 send();

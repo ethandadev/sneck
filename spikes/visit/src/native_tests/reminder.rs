@@ -42,6 +42,7 @@ pub fn run(desk: &Desk) -> Outcome {
         sleep(Duration::from_millis(500));
     }
     let slept = asleep();
+    desk.show(cards::look_for_notification());
     // Right after waking, the time is up at once, so it gets a little longer.
     sleep(LATE);
     let listed = reminder::shown();

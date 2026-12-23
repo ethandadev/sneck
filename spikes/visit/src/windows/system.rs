@@ -1,12 +1,18 @@
-//! Facts about this PC, all read only.
+//! Facts about this PC, all read only, and how to open something.
 
+use std::os::windows::process::CommandExt;
+use std::process::Command;
 use std::time::Duration;
 
-use windows::Win32::Foundation::{APPMODEL_ERROR_NO_PACKAGE, ERROR_SUCCESS};
+use windows::Win32::Foundation::{APPMODEL_ERROR_NO_PACKAGE, ERROR_SUCCESS, HANDLE};
 use windows::Win32::Storage::Packaging::Appx::GetCurrentPackageFullName;
+use windows::Win32::System::Console::{
+    GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, SetStdHandle,
+};
 use windows::Win32::System::Registry::{
     HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegGetValueW,
 };
+use windows::Win32::System::Threading::CREATE_NEW_CONSOLE;
 use windows::Win32::System::WindowsProgramming::QueryUnbiasedInterruptTime;
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -117,4 +123,24 @@ pub fn open(address: &str) -> bool {
     // SAFETY: all texts end with a zero. A result above 32 means success.
     let result = unsafe { ShellExecuteW(None, w!("open"), &address, None, None, SW_SHOWNORMAL) };
     result.0 as usize > 32
+}
+
+/// Starts a console program in a new window of the terminal the owner uses.
+pub fn start_in_terminal(command: &mut Command) -> std::io::Result<()> {
+    // If this app writes into a terminal or a file, the program would inherit that
+    // and use it instead of its own window.
+    let ours = [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE].map(|which| {
+        // SAFETY: reading the table is always allowed.
+        (which, unsafe { GetStdHandle(which) }.unwrap_or_default())
+    });
+    for (which, _) in ours {
+        // SAFETY: the table may hold nothing, as it does in any app without a console.
+        let _ = unsafe { SetStdHandle(which, HANDLE::default()) };
+    }
+    let started = command.creation_flags(CREATE_NEW_CONSOLE.0).spawn();
+    for (which, handle) in ours {
+        // SAFETY: the handle comes from the same table and is still open.
+        let _ = unsafe { SetStdHandle(which, handle) };
+    }
+    started.map(drop)
 }

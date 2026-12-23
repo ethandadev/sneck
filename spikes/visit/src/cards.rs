@@ -41,14 +41,15 @@ fn start(card: Card) -> Card {
 /// `updated` says that the app has been replaced since the permissions test.
 pub fn intro(system: System, test: Test, updated: bool) -> Card {
     const CLIPBOARD: &str = "The clipboard, for a minute. What you had copied is put back, and clipboard managers are told to skip the test text.";
+    const CLIPBOARD_IN_ELECTRON: &str = "The clipboard, for a minute. What you had copied is put back. To read the text back, the test copies it inside that app, so a clipboard manager may keep the test text. You can delete it there.";
     let hotkey = hotkey(system, false);
-    let paste = |title: &str, first: &str| {
+    let paste = |title: &str, first: &str, changes: &str| {
         Card::new(title)
             .text(first)
             .text(format!(
                 "You press {hotkey} once. Then the app opens the launcher, types, hides it and pastes {ROUNDS} times by itself. That takes about a minute, and you keep your hands off meanwhile."
             ))
-            .changes(CLIPBOARD)
+            .changes(changes)
     };
     let card = match test {
         Test::Permissions => Card::new("Give two permissions")
@@ -67,18 +68,22 @@ pub fn intro(system: System, test: Test, updated: bool) -> Card {
         Test::Browser => paste(
             "Paste into the browser",
             "Opens a test page from this computer in your usual browser.",
+            CLIPBOARD,
         ),
         Test::FullScreen => paste(
             "Paste into a full-screen window",
             "Uses the same test page, with the browser window in full screen.",
+            CLIPBOARD,
         ),
         Test::Terminal => paste(
             "Paste into the terminal",
             "Opens a new terminal window with a small program that only waits for text.",
+            CLIPBOARD,
         ),
         Test::Electron => paste(
             "Paste into an Electron app",
-            "Needs an app that is built with Electron, such as Visual Studio Code, Obsidian, Slack or Discord. If you have none, skip this.",
+            "Needs an app that is built with Electron, such as Visual Studio Code or Obsidian. If you have none, skip this.",
+            CLIPBOARD_IN_ELECTRON,
         ),
         Test::Overlay => Card::new("Click through a window")
             .text("Covers each screen with a see-through window and clicks five times below it.")
@@ -182,6 +187,8 @@ pub const NOT_IN_THE_FIELD: &str =
 pub const NOT_FULL_SCREEN: &str = "The browser window was not in full screen yet.";
 pub const NOT_CONNECTED: &str =
     "The program in the terminal has not started yet. Wait until its text appears.";
+pub const NOT_IN_THE_TERMINAL: &str =
+    "Another window had the keyboard. Click into the terminal window that the test has opened.";
 pub const NOT_ELECTRON: &str =
     "That app is not built with Electron. Try another one, or stop this test.";
 pub const NOT_EMPTY: &str =
@@ -210,11 +217,11 @@ pub fn clicking() -> Card {
 
 pub fn seen_circles(screens: u32) -> Card {
     let title = match screens {
-        1 => "Do you see a circle around the small window?".to_owned(),
-        _ => format!("Do you see a circle on each of your {screens} screens?"),
+        1 => "Do you see a large circle on the screen?".to_owned(),
+        _ => format!("Do you see a large circle on each of your {screens} screens?"),
     };
     Card::new(title)
-        .text("The circles go away when you answer.")
+        .text("It goes away when you answer.")
         .button(Press::Yes, "Yes")
         .button(Press::No, "No")
 }
@@ -233,6 +240,10 @@ pub fn go_to_sleep(system: System) -> Card {
         .step(format!("Wake the {computer} after 2 minutes and sign in."))
         .step("Look for a notification with the title Sneck test.")
         .button(Press::Stop, "Stop this test")
+}
+
+pub fn look_for_notification() -> Card {
+    Card::new("Looking for the notification").text("Leave it where it is for a few seconds.")
 }
 
 pub fn seen_notification() -> Card {
@@ -289,7 +300,7 @@ pub fn finish(system: System, result: &str, open: usize, cleaned: Option<bool>) 
             .button(Press::CleanUp, "Clean up"),
         Some(true) => card.note(
             Tone::Success,
-            "Cleaned up. You can close the app. The install script without a version brings the current Sneck.",
+            "Cleaned up. You can close the app. When you install Sneck later, it replaces this test app.",
         ),
         Some(false) => card
             .note(Tone::Warning, "Something could not be removed. Try once more.")
@@ -328,7 +339,7 @@ pub fn all(system: System) -> Vec<Card> {
     let result = "Sneck visit, build 0.0.2\nsystem 26.5.1, build 25F80, screens 2\nPaste, browser: pass. pasted 50 of 50, left to you 0, missing 0, repeated 0";
     cards.extend([
         bring_up(system, Test::Electron, true, Some(NOT_ELECTRON)),
-        bring_up(system, Test::Electron, true, Some(LET_GO)),
+        bring_up(system, Test::Terminal, true, Some(NOT_IN_THE_TERMINAL)),
         keeping(system),
         working(Test::Programs),
         pasting(system, false, 18, ROUNDS),
@@ -337,6 +348,7 @@ pub fn all(system: System) -> Vec<Card> {
         seen_circles(1),
         seen_circles(2),
         go_to_sleep(system),
+        look_for_notification(),
         seen_notification(),
         problem(Test::Terminal, &failed),
         finish(system, result, 2, None),

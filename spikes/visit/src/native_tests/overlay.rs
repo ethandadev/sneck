@@ -1,7 +1,7 @@
 //! Whether clicks go through a see-through window that covers a screen, on every
 //! screen and at every scale.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tauri::{Monitor, WebviewWindow};
 
@@ -9,7 +9,7 @@ use crate::app::{self, OverlayReport, Signal, window};
 use crate::cards;
 use crate::desk::Desk;
 use crate::guide::Press;
-use crate::native::{keys, panel, system};
+use crate::native::{front, keys, panel, system};
 use crate::outcome::{Outcome, Value};
 
 /// Where to click in the window below, as parts of its width and height.
@@ -32,6 +32,8 @@ pub struct Measured {
     clicks: u32,
     arrived: u32,
     caught: u32,
+    /// Not sent, because another program was at that place.
+    left_out: u32,
     covered: u32,
     reduced: bool,
     motion_follows: bool,
@@ -47,6 +49,10 @@ pub fn run(desk: &Desk) -> Outcome {
         return Outcome::stopped("the windows did not open");
     };
     let measured = measure(desk, &pairs);
+    for pair in &pairs {
+        // It would cover the question. If it stays, the question is still there.
+        let _ = pair.below.hide();
+    }
     let seen = desk.ask_button(cards::seen_circles(measured.screens)) == Press::Yes;
     close(desk, pairs);
     let passed = measured.passed() && seen;
@@ -78,6 +84,7 @@ impl Measured {
         outcome
             .with("clicks through", Value::Of(self.arrived, self.clicks))
             .with("clicks caught", self.caught)
+            .with("clicks left out", self.left_out)
             .with("screens covered", Value::Of(self.covered, self.screens))
             .with("reduced motion", self.reduced)
             .with("motion follows it", self.motion_follows)
@@ -183,9 +190,15 @@ impl Pair {
                 y: y as i32,
             })
         })?;
+        self.below.show()?;
+        // The window takes over the scale of its screen a little later, and its size
+        // in points depends on that.
+        let start = Instant::now();
+        while self.below.scale_factor()? != self.monitor.scale_factor() && start.elapsed() < CLICK {
+            std::thread::sleep(Duration::from_millis(10));
+        }
         self.below
             .set_size(tauri::LogicalSize::new(WIDTH, HEIGHT))?;
-        self.below.show()?;
         self.cover(desk);
         Ok(())
     }
@@ -222,6 +235,7 @@ fn measure(desk: &Desk, pairs: &[Pair]) -> Measured {
         clicks: 0,
         arrived: 0,
         caught: 0,
+        left_out: 0,
         covered: 0,
         reduced: desk.on_main(system::reduced_motion),
         motion_follows: true,
@@ -250,6 +264,12 @@ fn measure(desk: &Desk, pairs: &[Pair]) -> Measured {
             let Ok(target) = pair.target(spot) else {
                 continue;
             };
+            // If our window is not where it should be, the click would do something
+            // in another program.
+            if !desk.on_main(move || front::is_ours_at(target)) {
+                measured.left_out += 1;
+                continue;
+            }
             desk.forget_signals();
             keys::click(target);
             let landed = desk.wait(CLICK, |signal| match signal {

@@ -1,13 +1,15 @@
-//! Which window is in front. It reads numbers only, never a title, so it needs
-//! no permission to record the screen.
+//! Which window is in front or at a place of the screen. It reads numbers only,
+//! never a title, so it needs no permission to record the screen.
 
-use objc2_app_kit::{NSRunningApplication, NSWorkspace};
+use objc2::MainThreadMarker;
+use objc2_app_kit::{NSApplication, NSRunningApplication, NSWindow, NSWorkspace};
 use objc2_application_services::AXUIElement;
 use objc2_core_foundation::{CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType};
 use objc2_core_graphics::{
     CGWindowListCopyWindowInfo, CGWindowListOption, kCGNullWindowID, kCGWindowLayer,
     kCGWindowNumber, kCGWindowOwnerPID,
 };
+use objc2_foundation::NSPoint;
 use std::ptr::NonNull;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,6 +48,21 @@ pub fn front() -> Option<Front> {
         process: u32::try_from(process).ok()?,
         window,
     })
+}
+
+/// Whether a click at a place of the screen would reach a window of our own. The
+/// numbers are points from the top left of the main screen. Call it on the main
+/// thread.
+pub fn is_ours_at((x, y): (f64, f64)) -> bool {
+    let (Some(main), Some(height)) = (MainThreadMarker::new(), super::system::main_screen_height())
+    else {
+        return false;
+    };
+    let point = NSPoint { x, y: height - y };
+    let window = NSWindow::windowNumberAtPoint_belowWindowWithWindowNumber(point, 0, main);
+    NSApplication::sharedApplication(main)
+        .windowWithWindowNumber(window)
+        .is_some()
 }
 
 fn attribute(element: &AXUIElement, name: &'static str) -> Option<CFRetained<CFType>> {

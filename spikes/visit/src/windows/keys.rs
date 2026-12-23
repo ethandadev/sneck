@@ -6,9 +6,10 @@ use std::time::Duration;
 use windows::Win32::Foundation::POINT;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT,
-    KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC, MOUSE_EVENT_FLAGS, MOUSEEVENTF_LEFTDOWN,
-    MOUSEEVENTF_LEFTUP, MOUSEINPUT, MapVirtualKeyW, SendInput, VIRTUAL_KEY, VK_A, VK_BACK, VK_C,
-    VK_CONTROL, VK_LWIN, VK_MENU, VK_RETURN, VK_RWIN, VK_SHIFT, VK_SPACE, VK_V,
+    KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC, MOUSE_EVENT_FLAGS,
+    MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEINPUT, MapVirtualKeyW, SendInput, VIRTUAL_KEY,
+    VK_A, VK_BACK, VK_C, VK_CONTROL, VK_LWIN, VK_MENU, VK_RETURN, VK_RIGHT, VK_RWIN, VK_SHIFT,
+    VK_SPACE, VK_V,
 };
 use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, SetCursorPos};
 
@@ -50,11 +51,14 @@ fn press(code: VIRTUAL_KEY, down: bool) {
     // Some programs look at the position of the key instead of its meaning.
     // SAFETY: any key code is allowed.
     let scan = unsafe { MapVirtualKeyW(code.0.into(), MAPVK_VK_TO_VSC) };
-    let flags = if down {
-        KEYBD_EVENT_FLAGS(0)
-    } else {
-        KEYEVENTF_KEYUP
-    };
+    let mut flags = KEYBD_EVENT_FLAGS(0);
+    if !down {
+        flags |= KEYEVENTF_KEYUP;
+    }
+    if code == VK_RIGHT {
+        // Tells the arrow key from the 6 of the number pad.
+        flags |= KEYEVENTF_EXTENDEDKEY;
+    }
     key(code, scan as u16, flags);
 }
 
@@ -100,6 +104,11 @@ pub fn enter() {
 
 pub fn delete() {
     chord(&[], VK_BACK);
+}
+
+/// Ends a selection without changing anything.
+pub fn right() {
+    chord(&[], VK_RIGHT);
 }
 
 pub fn paste(_: Layout) {

@@ -2,7 +2,6 @@
 //! terminal and an Electron app. The loop itself is in `rounds.rs`.
 
 use std::path::PathBuf;
-use std::process::Child;
 use std::sync::Arc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -34,8 +33,39 @@ const RETURN: Duration = Duration::from_secs(1);
 const SETTLE: Duration = Duration::from_millis(30);
 /// A target that cannot be read during the run gets this long for each paste.
 const UNSEEN: Duration = Duration::from_millis(250);
+/// How long the page or the terminal may take to answer.
+const ANSWER: Duration = Duration::from_secs(1);
+
+/// How often to paste, and who brings the target up.
+#[derive(Clone, Copy)]
+struct Run {
+    test: Test,
+    rounds: u32,
+    /// Without a person, the target has this long to come up by itself.
+    alone: Option<Duration>,
+}
 
 pub fn run(desk: &mut Desk, test: Test) -> Outcome {
+    let run = Run {
+        test,
+        rounds: ROUNDS,
+        alone: None,
+    };
+    run_with(desk, run)
+}
+
+/// The same for a machine that nobody looks at. It works only where the page or
+/// the terminal comes to the front by itself.
+pub fn unattended(desk: &Desk, test: Test) -> Outcome {
+    let run = Run {
+        test,
+        rounds: 10,
+        alone: Some(Duration::from_secs(40)),
+    };
+    run_with(desk, run)
+}
+
+fn run_with(desk: &Desk, run: Run) -> Outcome {
     #[cfg(target_os = "macos")]
     if !crate::native::permissions::accessibility() {
         return Outcome::stopped("accessibility is off");
@@ -47,10 +77,10 @@ pub fn run(desk: &mut Desk, test: Test) -> Outcome {
     let Some(spare) = desk.on_main(move || super::hotkey::register(&app)) else {
         return Outcome::stopped("both hotkeys are taken");
     };
-    let heading = cards::heading(System::HERE, test, spare);
+    let heading = cards::heading(System::HERE, run.test, spare);
     let outcome = match Reader::start(desk.random(), &heading) {
         Ok(reader) => {
-            let outcome = with_reader(desk, test, spare, Arc::clone(&reader), &heading);
+            let outcome = with_reader(desk, run, spare, Arc::clone(&reader), &heading);
             reader.stop();
             outcome
         }
@@ -103,18 +133,14 @@ fn set_background(desk: &Desk, background: bool) {
     let _ = (desk, background);
 }
 
-fn with_reader(
-    desk: &Desk,
-    test: Test,
-    spare: bool,
-    reader: Arc<Reader>,
-    heading: &str,
-) -> Outcome {
+fn with_reader(desk: &Desk, run: Run, spare: bool, reader: Arc<Reader>, heading: &str) -> Outcome {
+    let test = run.test;
     let keeper = loop {
         desk.show(cards::keeping(System::HERE));
         match Keeper::start() {
             Some(keeper) => break keeper,
-            None if desk.ask_button(cards::clipboard_not_kept()) == Press::Again => {}
+            None if run.alone.is_none()
+                && desk.ask_button(cards::clipboard_not_kept()) == Press::Again => {}
             None => return Outcome::stopped("clipboard could not be kept"),
         }
     };
@@ -145,17 +171,18 @@ fn with_reader(
             front: None,
             written: None,
         };
-        match real.wait_for_owner() {
+        match real.wait_for_first_press(run.alone) {
             Some(first) => {
                 let marks = Marks::new(desk.random());
                 let electron = real.front.and_then(Front::is_electron);
-                let tally = rounds::run(&mut real, &marks, ROUNDS);
+                let tally = rounds::run(&mut real, &marks, run.rounds);
                 real.empty(&marks, tally.text.as_deref());
                 tally
                     .outcome(&marks)
-                    .with("first by hand", Value::Times(vec![first]))
+                    .with("first", Value::Times(vec![first]))
                     .with("Electron", electron.unwrap_or(false))
             }
+            None if run.alone.is_some() => Outcome::stopped("the target did not come to the front"),
             None => Outcome::new(Verdict::Skipped),
         }
     } else {
@@ -196,6 +223,18 @@ impl Real<'_> {
         self.desk.on_main(front::front)
     }
 
+    /// Waits until nobody holds a key.
+    fn released(&self) -> bool {
+        let start = Instant::now();
+        while !keys::all_up() {
+            if start.elapsed() > RETURN {
+                return false;
+            }
+            sleep(Duration::from_millis(5));
+        }
+        true
+    }
+
     /// Waits until the target is in front and nobody holds a key.
     fn returned(&self) -> bool {
         let start = Instant::now();
@@ -209,9 +248,11 @@ impl Real<'_> {
         false
     }
 
-    /// Waits for the first press, by hand, in the right window. Returns how long
-    /// the launcher took to appear, or None if the owner stopped the test.
-    fn wait_for_owner(&mut self) -> Option<Duration> {
+    /// Waits for the first press in the right window. Returns how long the
+    /// launcher took to appear, or None if the owner stopped the test or, without
+    /// an owner, if the time is over.
+    fn wait_for_first_press(&mut self, alone: Option<Duration>) -> Option<Duration> {
+        let start = Instant::now();
         let (test, spare) = (self.test, self.spare);
         let card = |problem| cards::bring_up(System::HERE, test, spare, problem);
         self.desk.forget_answers();
@@ -221,6 +262,14 @@ impl Real<'_> {
         loop {
             if self.desk.pressed() == Some(Press::Stop) {
                 return None;
+            }
+            if let Some(limit) = alone {
+                if start.elapsed() > limit {
+                    return None;
+                }
+                if self.has_come_up() {
+                    keys::hotkey(spare, || {});
+                }
             }
             let pressed = self
                 .desk
@@ -238,6 +287,9 @@ impl Real<'_> {
                 })
             });
             self.front = front;
+            // The launcher takes the end of the key press, as it does when a person
+            // types something next.
+            self.released();
             self.hide();
             let problem = self.problem(front);
             if problem.is_none() && first.is_some() {
@@ -251,29 +303,44 @@ impl Real<'_> {
         }
     }
 
-    /// Why a window is not the one the test needs.
+    /// Whether the page or the terminal is there and waits for keys.
+    fn has_come_up(&self) -> bool {
+        match self.test {
+            Test::Terminal => self.reader.connected(),
+            _ => self.reader.wait_for_keyboard(Duration::ZERO),
+        }
+    }
+
+    /// Why a window is not the one the test needs. The launcher is hidden again,
+    /// so the page and the terminal can say themselves whether they get the keys.
     fn problem(&mut self, front: Option<Front>) -> Option<&'static str> {
         let Some(front) = front else {
             return Some(cards::NOT_IN_OUR_WINDOW);
         };
-        // Looking changes the clipboard, so it comes last and only there.
-        if self.test == Test::Electron {
-            return if front.is_electron() == Some(false) {
-                Some(cards::NOT_ELECTRON)
-            } else if !self.returned() {
-                Some(cards::LET_GO)
-            } else {
-                (!self.is_empty()).then_some(cards::NOT_EMPTY)
-            };
+        if self.test == Test::Electron && front.is_electron() == Some(false) {
+            return Some(cards::NOT_ELECTRON);
+        }
+        if !self.returned() {
+            return Some(cards::LET_GO);
         }
         match self.test {
-            Test::Browser | Test::FullScreen if !self.reader.has_keyboard() => {
-                Some(cards::NOT_IN_THE_FIELD)
-            }
-            Test::FullScreen if !front.is_full_screen() => Some(cards::NOT_FULL_SCREEN),
+            Test::Electron => (!self.is_empty()).then_some(cards::NOT_EMPTY),
             Test::Terminal if !self.reader.connected() => Some(cards::NOT_CONNECTED),
+            Test::Terminal => (!self.is_the_terminal()).then_some(cards::NOT_IN_THE_TERMINAL),
+            _ if !self.reader.wait_for_keyboard(ANSWER) => Some(cards::NOT_IN_THE_FIELD),
+            Test::FullScreen if !front.is_full_screen() => Some(cards::NOT_FULL_SCREEN),
             _ => None,
         }
+    }
+
+    /// Presses an arrow key and looks whether it reaches our program, because another
+    /// terminal could be in front. There the key moves the cursor at most.
+    fn is_the_terminal(&self) -> bool {
+        self.reader.begin();
+        keys::right();
+        self.reader.wait(ANSWER, |text| {
+            text.ends_with("\x1b[C") || text.ends_with("\x1bOC")
+        })
     }
 
     /// Selects everything in the target and copies it. None if nothing was copied.
@@ -285,6 +352,8 @@ impl Real<'_> {
         keys::select_all(self.layout);
         sleep(Duration::from_millis(100));
         keys::copy(self.layout);
+        // Else the next paste would replace what is selected.
+        keys::right();
         let start = Instant::now();
         while start.elapsed() < Duration::from_millis(800) {
             if clipboard::changes() != before {
@@ -314,7 +383,9 @@ impl Real<'_> {
         {
             keys::select_all(self.layout);
             sleep(Duration::from_millis(100));
-            keys::delete();
+            if self.front_now() == self.front {
+                keys::delete();
+            }
         }
     }
 
@@ -372,6 +443,9 @@ impl Stage for Real<'_> {
                 _ => None,
             });
             arrived.unwrap_or(Err(Stop::NotTyped))?;
+        }
+        if !self.desk.on_main(|| panel::has_keyboard(LAUNCHER)) {
+            return Err(Stop::OtherWindow);
         }
         keys::enter();
         let entered = self.desk.wait(TYPE, |signal| match signal {
@@ -434,12 +508,10 @@ impl Stage for Real<'_> {
     }
 }
 
-/// A terminal window that runs a small program in the bundled Node.
+/// A terminal window that runs a small program in the bundled Node. The program
+/// ends by itself when nobody answers anymore.
 struct Terminal {
     files: Vec<PathBuf>,
-    /// On Windows the terminal belongs to this process. On macOS, Terminal runs
-    /// it, and it ends by itself when nobody answers anymore.
-    process: Option<Child>,
 }
 
 impl Terminal {
@@ -449,15 +521,15 @@ impl Terminal {
         let node = crate::programs::Programs::beside(&here)?.node;
         let script = folder.join("terminal.mjs");
         std::fs::write(&script, reader::TERMINAL).ok()?;
-        let mut terminal = Self {
-            files: vec![script.clone()],
-            process: None,
+        // Only macOS gets the second file, which tells Terminal what to run.
+        let start = folder.join("Sneck test.command");
+        let terminal = Self {
+            files: vec![script.clone(), start.clone()],
         };
         #[cfg(target_os = "macos")]
         {
             use std::os::unix::fs::PermissionsExt;
             let quoted = |text: &str| format!("'{}'", text.replace('\'', r"'\''"));
-            let start = folder.join("Sneck test.command");
             let line = format!(
                 "#!/bin/sh\nexec {} {} {} {}\n",
                 quoted(node.to_str()?),
@@ -466,7 +538,6 @@ impl Terminal {
                 quoted(heading)
             );
             std::fs::write(&start, line).ok()?;
-            terminal.files.push(start.clone());
             std::fs::set_permissions(&start, std::fs::Permissions::from_mode(0o700)).ok()?;
             let opened = std::process::Command::new("/usr/bin/open")
                 .args(["-a", "Terminal"])
@@ -478,14 +549,9 @@ impl Terminal {
         }
         #[cfg(windows)]
         {
-            use std::os::windows::process::CommandExt;
-            use windows::Win32::System::Threading::CREATE_NEW_CONSOLE;
-            let started = std::process::Command::new(node)
-                .arg(&script)
-                .args([address, heading])
-                .creation_flags(CREATE_NEW_CONSOLE.0)
-                .spawn();
-            terminal.process = Some(started.ok()?);
+            let mut command = std::process::Command::new(node);
+            command.arg(&script).args([address, heading]);
+            system::start_in_terminal(&mut command).ok()?;
         }
         Some(terminal)
     }
@@ -493,11 +559,6 @@ impl Terminal {
 
 impl Drop for Terminal {
     fn drop(&mut self) {
-        if let Some(process) = &mut self.process {
-            // It has ended by itself if this fails.
-            let _ = process.kill();
-            let _ = process.wait();
-        }
         for file in &self.files {
             let _ = std::fs::remove_file(file);
         }

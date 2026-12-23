@@ -1,6 +1,6 @@
 //! What a machine without a person can test: GitHub's macOS and Windows machines
-//! run this. It needs no permission and touches only the clipboard, the pointer
-//! and windows of its own.
+//! run this. It asks for no permission. It uses the clipboard and the pointer, and
+//! where it may press keys, it also opens the browser and a terminal.
 
 use std::time::{Duration, Instant};
 
@@ -9,6 +9,7 @@ use crate::desk::Desk;
 use crate::keeper::{Keeper, Restored};
 use crate::native::{clipboard, front, panel};
 use crate::outcome::{Outcome, Value, Verdict};
+use crate::plan::Test;
 use crate::visit;
 
 /// Prints a line for each check and returns the exit code.
@@ -27,13 +28,17 @@ pub fn run(desk: Desk) -> i32 {
     report("lock", lock(), true);
     // Nobody has seen these on the machines of GitHub yet, so they only report.
     #[cfg(target_os = "macos")]
-    let may_click = crate::native::permissions::accessibility();
+    let may_press = crate::native::permissions::accessibility();
     #[cfg(windows)]
-    let may_click = true;
-    if may_click {
+    let may_press = true;
+    if may_press {
         report("overlay", super::overlay::unattended(&desk), false);
+        for test in [Test::Browser, Test::Terminal] {
+            let outcome = super::paste::unattended(&desk, test);
+            report(test.name(), outcome, false);
+        }
     } else {
-        println!("overlay: not run. accessibility no");
+        println!("overlay, browser and terminal: not run. accessibility no");
     }
     if desk.store.remove().is_err() {
         println!("the folder of the check could not be removed");

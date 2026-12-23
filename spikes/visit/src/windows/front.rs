@@ -1,8 +1,9 @@
-//! Which window is in front. It reads numbers only, never a title.
+//! Which window is in front or at a place of the screen. It reads numbers only,
+//! never a title.
 
 use std::path::Path;
 
-use windows::Win32::Foundation::{CloseHandle, HWND, RECT};
+use windows::Win32::Foundation::{CloseHandle, HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
 };
@@ -10,7 +11,8 @@ use windows::Win32::System::Threading::{
     OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId,
+    GA_ROOT, GetAncestor, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId,
+    WindowFromPoint,
 };
 use windows::core::PWSTR;
 
@@ -20,19 +22,48 @@ pub struct Front {
     window: isize,
 }
 
+/// The process of a window, or 0 if there is no such window.
+fn process_of(window: HWND) -> u32 {
+    let mut process = 0;
+    // SAFETY: `process` is a valid place for the answer, and any handle is allowed.
+    unsafe { GetWindowThreadProcessId(window, Some(&mut process)) };
+    process
+}
+
 pub fn front() -> Option<Front> {
     // SAFETY: it takes nothing.
     let window = unsafe { GetForegroundWindow() };
-    if window.is_invalid() {
-        return None;
-    }
-    let mut process = 0;
-    // SAFETY: `process` is a valid place for the answer. An old handle gives 0.
-    unsafe { GetWindowThreadProcessId(window, Some(&mut process)) };
+    let process = process_of(window);
     (process != 0).then_some(Front {
         process,
         window: window.0 as isize,
     })
+}
+
+/// Whether a click at a place of the screen would reach a window of our own. The
+/// numbers are pixels.
+pub fn is_ours_at((x, y): (f64, f64)) -> bool {
+    let point = POINT {
+        x: x.round() as i32,
+        y: y.round() as i32,
+    };
+    // The page inside our window belongs to a process of WebView2, so the window
+    // around it counts.
+    // SAFETY: any place and any handle is allowed.
+    let window = unsafe { GetAncestor(WindowFromPoint(point), GA_ROOT) };
+    process_of(window) == std::process::id()
+}
+
+/// Whether a program in this folder is built with Electron. Visual Studio Code
+/// keeps its files in a folder with the name of the version since 2026.
+fn holds_electron_app(folder: &Path) -> bool {
+    let here = |folder: &Path| {
+        let resources = folder.join("resources");
+        resources.join("app.asar").is_file() || resources.join("app").is_dir()
+    };
+    here(folder)
+        || std::fs::read_dir(folder)
+            .is_ok_and(|inside| inside.flatten().any(|entry| here(&entry.path())))
 }
 
 impl Front {
@@ -73,7 +104,29 @@ impl Front {
             read.ok()?;
         }
         let path = String::from_utf16_lossy(&path[..length as usize]);
-        let resources = Path::new(&path).parent()?.join("resources");
-        Some(resources.join("app.asar").exists() || resources.join("app").is_dir())
+        Some(holds_electron_app(Path::new(&path).parent()?))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn electron_apps_are_found_with_and_without_a_folder_for_the_version() {
+        for (app, expected) in [
+            ("resources/app", true),
+            ("0123456789/resources/app", true),
+            ("resources/other", false),
+            ("a/b/resources/app", false),
+        ] {
+            let folder = tempfile::tempdir().unwrap();
+            std::fs::create_dir_all(folder.path().join(app)).unwrap();
+            assert_eq!(holds_electron_app(folder.path()), expected, "{app}");
+        }
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::create_dir(folder.path().join("resources")).unwrap();
+        std::fs::write(folder.path().join("resources/app.asar"), "").unwrap();
+        assert!(holds_electron_app(folder.path()));
     }
 }

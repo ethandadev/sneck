@@ -23,7 +23,7 @@ pub fn run(mut desk: Desk) {
     }
 
     let mut cleaned = None;
-    let mut test = next(&desk.saved, None);
+    let mut test = first(&desk);
     desk.show_guide();
 
     loop {
@@ -68,6 +68,15 @@ fn try_out(desk: &mut Desk, test: Test) -> Option<Test> {
             return next(&desk.saved, Some(test));
         }
     }
+}
+
+/// Where to go on when the app starts. The update replaces the app in the middle
+/// of its own test.
+fn first(desk: &Desk) -> Option<Test> {
+    let waiting = updated(desk) && !desk.saved.outcomes.contains_key(&Test::Update);
+    waiting
+        .then_some(Test::Update)
+        .or_else(|| next(&desk.saved, None))
 }
 
 /// The first test after `last` that has not run, or else the first of all.

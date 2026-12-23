@@ -146,14 +146,13 @@ pub fn has_keyboard(label: &str) -> bool {
 
 /// Covers a screen. The numbers are points from the top left of the main screen.
 pub fn cover(label: &str, (x, y): (f64, f64), (width, height): (f64, f64)) {
-    let first = MainThreadMarker::new().and_then(|main| NSScreen::screens(main).firstObject());
-    let Some(first) = first else {
+    let Some(whole) = super::system::main_screen_height() else {
         return;
     };
     with(label, |placed| {
         let origin = NSPoint {
             x,
-            y: first.frame().size.height - y - height,
+            y: whole - y - height,
         };
         let frame = NSRect::new(origin, NSSize { width, height });
         placed.panel.setFrame_display(frame, true);

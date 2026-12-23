@@ -3,7 +3,8 @@
 use std::ffi::CStr;
 use std::time::Duration;
 
-use objc2_app_kit::NSWorkspace;
+use objc2::MainThreadMarker;
+use objc2_app_kit::{NSScreen, NSWorkspace};
 use objc2_foundation::{NSProcessInfo, NSString, NSURL};
 
 use crate::outcome::Version;
@@ -46,6 +47,15 @@ pub fn awake() -> Duration {
 
 pub fn reduced_motion() -> bool {
     NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
+}
+
+/// macOS counts from the bottom of the main screen in some places and from its top
+/// in others. This is what lies between. Call it on the main thread.
+pub fn main_screen_height() -> Option<f64> {
+    let main = MainThreadMarker::new()?;
+    // The first one is the main screen. `mainScreen` is the one with the keyboard.
+    let first = NSScreen::screens(main).firstObject()?;
+    Some(first.frame().size.height)
 }
 
 /// Opens an address or a file with the program the owner uses for it.

@@ -9,7 +9,7 @@ use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 const PAGE: &str = include_str!("page.html");
 const SCRIPT: &str = include_str!("page.js");
@@ -21,9 +21,6 @@ const MOST_TEXT: u64 = 64 * 1024;
 const MOST_LINE: u64 = 4 * 1024;
 const MOST_CONNECTIONS: usize = 16;
 const PATIENCE: Duration = Duration::from_secs(5);
-/// The text field loses the keyboard when the launcher opens, and the page may
-/// say so before the hotkey is looked at.
-const JUST_NOW: Duration = Duration::from_secs(1);
 
 #[derive(Default)]
 struct Held {
@@ -31,8 +28,8 @@ struct Held {
     /// What was there before the run and does not count.
     before: String,
     connected: bool,
+    /// Whether the text field of the page has the keyboard.
     focused: bool,
-    blurred: Option<Instant>,
 }
 
 pub struct Reader {
@@ -111,20 +108,22 @@ impl Reader {
         self.held().connected
     }
 
-    /// Whether the text field of the page has the keyboard, or had it a moment ago.
-    pub fn has_keyboard(&self) -> bool {
-        let held = self.held();
-        held.focused || held.blurred.is_some_and(|at| at.elapsed() < JUST_NOW)
+    /// Waits until the text field of the page has the keyboard.
+    pub fn wait_for_keyboard(&self, limit: Duration) -> bool {
+        self.wait_until(limit, |held| held.focused)
     }
 
     /// Waits until the text fulfills a condition.
     pub fn wait(&self, limit: Duration, arrived: impl Fn(&str) -> bool) -> bool {
-        let held = self.held();
+        self.wait_until(limit, |held| arrived(&held.text))
+    }
+
+    fn wait_until(&self, limit: Duration, done: impl Fn(&Held) -> bool) -> bool {
         let (held, _) = self
             .changed
-            .wait_timeout_while(held, limit, |held| !arrived(&held.text))
+            .wait_timeout_while(self.held(), limit, |held| !done(held))
             .unwrap_or_else(|broken| broken.into_inner());
-        arrived(&held.text)
+        done(&held)
     }
 
     fn answer(&self, stream: TcpStream) -> std::io::Result<()> {
@@ -152,13 +151,8 @@ impl Reader {
                 respond(&stream, "200 OK", "text/plain", "")
             }
             ("POST", "focus") => {
-                let mut held = self.held();
-                let focused = request.body == "yes";
-                if held.focused && !focused {
-                    held.blurred = Some(Instant::now());
-                }
-                held.focused = focused;
-                drop(held);
+                self.held().focused = request.body == "yes";
+                self.changed.notify_all();
                 respond(&stream, "200 OK", "text/plain", "")
             }
             _ => respond(&stream, "404 Not Found", "text/plain", ""),
@@ -245,7 +239,11 @@ fn respond(mut stream: &TcpStream, status: &str, kind: &str, body: &str) -> std:
 
 #[cfg(test)]
 mod tests {
+    use std::time::Instant;
+
     use super::*;
+
+    const SHORT: Duration = Duration::from_millis(20);
 
     fn send(reader: &Reader, method: &str, path: &str, host: &str, body: &str) -> String {
         let mut stream = TcpStream::connect(reader.address).unwrap();
@@ -302,19 +300,17 @@ mod tests {
         let sender = thread::spawn(move || post(&other, "text", "mark"));
         assert!(reader.wait(PATIENCE, |text| text.contains("mark")));
         sender.join().unwrap();
-        assert!(!reader.wait(Duration::from_millis(20), |text| text.contains("other")));
+        assert!(!reader.wait(SHORT, |text| text.contains("other")));
     }
 
     #[test]
-    fn the_field_counts_as_focused_for_a_moment_after_it_lost_the_keyboard() {
+    fn the_page_says_whether_its_field_has_the_keyboard() {
         let reader = Reader::start([9; 16], "Click here").unwrap();
-        assert!(!reader.has_keyboard());
+        assert!(!reader.wait_for_keyboard(SHORT));
         post(&reader, "focus", "yes");
-        assert!(reader.has_keyboard());
+        assert!(reader.wait_for_keyboard(SHORT));
         post(&reader, "focus", "no");
-        assert!(reader.has_keyboard());
-        reader.held().blurred = Instant::now().checked_sub(JUST_NOW);
-        assert!(!reader.has_keyboard());
+        assert!(!reader.wait_for_keyboard(SHORT));
     }
 
     #[test]

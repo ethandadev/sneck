@@ -17,6 +17,7 @@ const CONTROL: CGKeyCode = 59;
 const SPACE: CGKeyCode = 49;
 const RETURN: CGKeyCode = 36;
 const DELETE: CGKeyCode = 51;
+const RIGHT: CGKeyCode = 124;
 /// Between two key events, so that each arrives on its own.
 const STEP: Duration = Duration::from_millis(4);
 
@@ -130,6 +131,11 @@ pub fn enter() {
 
 pub fn delete() {
     chord(&[], DELETE, STEP);
+}
+
+/// Ends a selection without changing anything.
+pub fn right() {
+    chord(&[], RIGHT, STEP);
 }
 
 pub fn paste(layout: Layout) {
