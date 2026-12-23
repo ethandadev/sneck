@@ -1,0 +1,236 @@
+import { ChevronRight, Search } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { useKeys } from "../keys/desk";
+import { matches } from "../keys/press";
+import { ReachSign } from "../kit/Bar";
+import { Icon } from "../kit/Icon";
+import { Keys } from "../kit/Keys";
+import { Rows, type RowsHandle } from "../kit/Rows";
+import { PictureView } from "./Pictures";
+import { effectOf, useView } from "./tools";
+import { type NodeOf, type PanelLine, panelLines } from "./tree";
+
+type Entry = NodeOf<"panel-action"> | NodeOf<"panel-menu">;
+
+/** Everything that can be done with an item or a page. */
+export function Panel({
+  panel,
+  startIn,
+  onRun,
+  onClose,
+}: {
+  panel: NodeOf<"action-panel">;
+  /** A menu whose keys were pressed. */
+  startIn?: NodeOf<"panel-menu"> | undefined;
+  onRun: (action: NodeOf<"panel-action">) => void;
+  onClose: () => void;
+}) {
+  const { model } = useView();
+  const [path, setPath] = useState<number[]>(startIn ? [startIn.id] : []);
+  const [text, setText] = useState("");
+  const [chosen, setChosen] = useState<number>();
+  const [moved, setMoved] = useState(0);
+  const list = useRef<RowsHandle>(null);
+  const open = path.at(-1);
+  const menu = open === undefined ? undefined : model.nodes.get(open);
+  const parent = menu?.kind === "panel-menu" ? menu : panel;
+  const ownerFilters = parent.kind === "panel-menu" && parent.on_search != null;
+  const lines = useMemo(
+    () => panelLines(model.nodes, parent, ownerFilters ? "" : text),
+    [model.nodes, parent, ownerFilters, text],
+  );
+  const entries = lines.flatMap((line) => (line.kind === "entry" ? [line.node] : []));
+  const active =
+    entries.find((entry) => entry.id === chosen) ??
+    entries.find((entry) => entry.kind === "panel-action" && entry.selected) ??
+    entries[0];
+  const at = lines.findIndex((line) => line.kind === "entry" && line.node === active);
+
+  const enter = (next: NodeOf<"panel-menu">) => {
+    setPath([...path, next.id]);
+    setText("");
+    setChosen(undefined);
+    if (next.on_open) model.use(next.on_open, { kind: "none" });
+  };
+  const back = () => {
+    if (path.length === 0) onClose();
+    else {
+      setPath(path.slice(0, -1));
+      setChosen(path.at(-1));
+      setText("");
+    }
+  };
+  const run = (entry: Entry | undefined) => {
+    if (entry?.kind === "panel-menu") enter(entry);
+    else if (entry) onRun(entry);
+  };
+  const go = (step: number) => {
+    const now = active ? entries.indexOf(active) : -1;
+    const next = entries[Math.min(entries.length - 1, Math.max(0, now + step))];
+    setChosen(next?.id);
+    setMoved((count) => count + 1);
+  };
+
+  useKeys({
+    place: "panel",
+    act(intent, press) {
+      const page = list.current?.page() ?? 1;
+      switch (intent) {
+        case "next":
+          go(1);
+          return true;
+        case "previous":
+          go(-1);
+          return true;
+        case "next-page":
+          go(page);
+          return true;
+        case "previous-page":
+          go(-page);
+          return true;
+        case "right":
+          if (text !== "" || active?.kind !== "panel-menu") return false;
+          enter(active);
+          return true;
+        case "left":
+          if (text !== "" || path.length === 0) return false;
+          back();
+          return true;
+        case "leave":
+          if (press.key === "escape") back();
+          else onClose();
+          return true;
+        case "run":
+          if (!press.repeat) run(active);
+          return true;
+        default:
+          return false;
+      }
+    },
+    combo(press) {
+      return press.held.size > 0 && runKeys(model, panel, press, run);
+    },
+  });
+
+  const id = `panel-${panel.id}`;
+  const effect =
+    active?.kind === "panel-action" ? effectOf(model, active.on_run).does : "Shows more actions.";
+  return (
+    <div className="panel" role="dialog" aria-label={parent.title ?? "Actions"}>
+      <label className="menu-search">
+        <Icon of={Search} />
+        <span className="unseen">Find an action</span>
+        <input
+          key={path.length}
+          className="menu-field"
+          autoFocus
+          role="combobox"
+          aria-expanded
+          aria-controls={id}
+          aria-activedescendant={at === -1 ? undefined : `${id}-${at}`}
+          placeholder={parent.title ?? "Find an action"}
+          value={text}
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(event) => {
+            const next = event.currentTarget.value;
+            setText(next);
+            setChosen(undefined);
+            if (ownerFilters && parent.on_search) {
+              model.use(parent.on_search, { kind: "value", value: next });
+            }
+          }}
+        />
+      </label>
+      {lines.length === 0 ? (
+        <p className="menu-empty" role="status">
+          {parent.kind === "panel-menu" && parent.loading
+            ? "Loading the actions"
+            : `No action is called ${text}`}
+        </p>
+      ) : (
+        <Rows
+          ref={list}
+          id={id}
+          label={parent.title ?? "Actions"}
+          count={lines.length}
+          total={entries.length}
+          position={(index) => {
+            const line = lines[index];
+            return line?.kind === "entry" ? entries.indexOf(line.node) + 1 : 0;
+          }}
+          selected={at === -1 ? undefined : at}
+          moved={moved}
+          restart={`${path.join()}:${text}`}
+          onPoint={(index) => {
+            const line = lines[index];
+            if (line?.kind === "entry") setChosen(line.node.id);
+          }}
+          onPress={(index) => {
+            const line = lines[index];
+            if (line?.kind === "entry") run(line.node);
+          }}
+          row={(index) => {
+            const line = lines[index] as PanelLine;
+            const rowId = `${id}-${index}`;
+            if (line.kind === "heading") {
+              const content = <span className="row-heading-title">{line.title}</span>;
+              return { key: rowId, id: rowId, heading: true, content };
+            }
+            return {
+              key: `entry-${line.node.id}`,
+              id: rowId,
+              heading: false,
+              content: <EntryRow entry={line.node} selected={line.node === active} />,
+            };
+          }}
+        />
+      )}
+      <p className="panel-does">{effect}</p>
+    </div>
+  );
+}
+
+function EntryRow({ entry, selected }: { entry: Entry; selected: boolean }) {
+  const { model } = useView();
+  const isAction = entry.kind === "panel-action";
+  return (
+    <span
+      className="menu-row"
+      data-selected={selected || undefined}
+      data-tone={isAction && entry.style === "danger" ? "danger" : undefined}
+    >
+      <span className="menu-check">
+        {entry.picture && <PictureView picture={entry.picture} />}
+      </span>
+      <span className="row-title">{entry.title}</span>
+      <span className="row-space" />
+      {entry.keys && <Keys combo={entry.keys} />}
+      {isAction ? (
+        <span className="menu-sign">
+          <ReachSign reach={effectOf(model, entry.on_run).reach} />
+        </span>
+      ) : (
+        <Icon of={ChevronRight} />
+      )}
+    </span>
+  );
+}
+
+/** Runs the entry of a panel that has these keys. */
+export function runKeys(
+  model: ReturnType<typeof useView>["model"],
+  parent: NodeOf<"action-panel"> | NodeOf<"panel-menu">,
+  press: Parameters<typeof matches>[0],
+  run: (entry: Entry) => void,
+): boolean {
+  for (const line of panelLines(model.nodes, parent)) {
+    if (line.kind !== "entry") continue;
+    if (line.node.keys && matches(press, line.node.keys)) {
+      if (!press.repeat) run(line.node);
+      return true;
+    }
+    if (line.node.kind === "panel-menu" && runKeys(model, line.node, press, run)) return true;
+  }
+  return false;
+}

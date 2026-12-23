@@ -1,0 +1,132 @@
+import type { Picture, PictureSource, Tint } from "@sneck/contracts";
+import { File, Image, type LucideIcon, Square } from "lucide-react";
+import { createContext, type CSSProperties, use, useEffect, useState } from "react";
+import { isDark } from "../core/system";
+import { Icon } from "../kit/Icon";
+import { Drawing } from "./Drawings";
+import { tintColor } from "./tint";
+
+/** Where the pictures come from that only the launcher can read. */
+export const PictureContext = createContext<(source: PictureSource) => string>(() => "");
+
+export function tintStyle(tint: Tint | null | undefined): CSSProperties | undefined {
+  return tint ? { color: tintColor(tint, isDark() ? "dark" : "light") } : undefined;
+}
+
+/** A picture of any source. It is never the only sign of anything, so it has no
+ * words unless its owner sent some. */
+export function PictureView({
+  picture,
+  words,
+  large = false,
+}: {
+  picture: Picture;
+  words?: string | null | undefined;
+  /** Fills its cell or page and is no icon. */
+  large?: boolean;
+}) {
+  const [failed, setFailed] = useState<PictureSource[]>([]);
+  const wanted = [
+    isDark() ? (picture.dark_source ?? picture.source) : picture.source,
+    picture.fallback,
+  ];
+  const source = wanted.find((one) => one && !failed.includes(one));
+  return (
+    <span
+      className={large ? "picture picture-large" : "picture"}
+      data-shape={picture.shape}
+      data-tinted={picture.tint ? true : undefined}
+      style={tintStyle(picture.tint)}
+      role={words ? "img" : undefined}
+      aria-label={words ?? undefined}
+    >
+      {source ? (
+        <Source
+          source={source}
+          large={large}
+          onFail={() => setFailed((before) => [...before, source])}
+        />
+      ) : (
+        <Icon of={Image} />
+      )}
+    </span>
+  );
+}
+
+function Source({
+  source,
+  large,
+  onFail,
+}: {
+  source: PictureSource;
+  large: boolean;
+  onFail: () => void;
+}) {
+  const address = use(PictureContext);
+  switch (source.from) {
+    case "icon":
+      return <NamedIcon name={source.name} />;
+    case "text":
+      return (
+        <span className={large ? "picture-text picture-text-large" : "picture-text"} aria-hidden>
+          {source.text}
+        </span>
+      );
+    case "drawing":
+      return <Drawing name={source.name} />;
+    case "swatch":
+      return <span className="picture-swatch" style={swatchStyle(source.color)} />;
+    case "asset":
+    case "file":
+    case "file-icon":
+    case "app-icon":
+    case "web":
+      return (
+        <img
+          className="picture-image"
+          src={address(source)}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          onError={onFail}
+        />
+      );
+  }
+}
+
+/** The exact color, because it is what the picture is about. */
+function swatchStyle(color: Tint): CSSProperties | undefined {
+  if (color.kind === "named") return { background: tintColor(color, "light") };
+  return { background: isDark() ? (color.dark ?? color.light) : color.light };
+}
+
+type IconSet = Record<string, LucideIcon>;
+let icons: IconSet | undefined;
+let loading: Promise<IconSet> | undefined;
+
+/** An icon that an action or an extension names. The names are those of Lucide,
+ * such as `clock-3`. */
+function NamedIcon({ name }: { name: string }) {
+  const [set, setSet] = useState(icons);
+  useEffect(() => {
+    if (set) return;
+    loading ??= import("./allIcons").then((all) => (icons = all.icons as unknown as IconSet));
+    let isGone = false;
+    void loading.then((all) => {
+      if (!isGone) setSet(all);
+    });
+    return () => {
+      isGone = true;
+    };
+  }, [set]);
+  if (!set) return <span className="icon" />;
+  return <Icon of={set[pascal(name)] ?? (name === "file" ? File : Square)} />;
+}
+
+function pascal(name: string): string {
+  return name
+    .split("-")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join("");
+}

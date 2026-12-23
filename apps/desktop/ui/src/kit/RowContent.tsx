@@ -5,6 +5,8 @@ import { ReachSign } from "./Bar";
 interface Props {
   picture?: ReactNode;
   title: string;
+  /** Shown when the pointer rests on the title. */
+  hint?: string | null | undefined;
   /** The letters of the title that matched. */
   matches?: readonly TextRange[];
   subtitle?: string | null | undefined;
@@ -27,6 +29,7 @@ interface Props {
 export function RowContent({
   picture,
   title,
+  hint,
   matches = [],
   subtitle,
   end,
@@ -47,7 +50,9 @@ export function RowContent({
     >
       <span className="row-main">
         <span className="row-picture">{picture}</span>
-        <span className="row-title">{marked(title, matches)}</span>
+        <span className="row-title" title={hint ?? undefined}>
+          {marked(title, matches)}
+        </span>
         {subtitle && <span className="row-subtitle">{subtitle}</span>}
         <span className="row-space" />
         {end}

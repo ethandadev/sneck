@@ -1,0 +1,246 @@
+.window-body,
+.window-cover {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.window-body {
+  position: relative;
+}
+
+/* It covers both sides and leaves the line free. */
+.window-cover {
+  position: absolute;
+  z-index: var(--sneck-layer-alert);
+  inset: 0;
+}
+
+.window-cover::before,
+.window-cover::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+}
+
+.window-cover::before {
+  inset-inline-start: 0;
+  width: var(--inside);
+  background: var(--sneck-ground-inside);
+}
+
+.window-cover::after {
+  inset-inline-end: 0;
+  width: var(--sneck-window-outside);
+  background: var(--sneck-ground-outside);
+}
+
+.window-cover > * {
+  position: relative;
+  z-index: var(--sneck-layer-row);
+}
+
+.head {
+  flex: none;
+  width: var(--inside);
+  padding: var(--sneck-space-4) var(--sneck-space-4) var(--sneck-space-2) var(--sneck-space-5);
+}
+
+.head-line {
+  display: flex;
+  align-items: center;
+  gap: var(--sneck-space-2);
+  min-height: var(--sneck-control-large);
+}
+
+.head-line > .button {
+  margin-inline-start: calc(var(--sneck-space-2) * -1);
+}
+
+.head-title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--sneck-size-title);
+  line-height: var(--sneck-size-title-line);
+  font-weight: var(--sneck-weight-strong);
+  overflow-wrap: anywhere;
+}
+
+.head-end {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: var(--sneck-width-side);
+}
+
+.head-sentence {
+  display: flex;
+  align-items: start;
+  gap: var(--sneck-space-3);
+  min-height: var(--sneck-space-7);
+  margin-block-start: var(--sneck-space-2);
+}
+
+.sentence {
+  flex: 1;
+  min-width: 0;
+  color: var(--sneck-text-secondary);
+  font-size: var(--sneck-size-small);
+  line-height: var(--sneck-size-small-line);
+  overflow-wrap: anywhere;
+}
+
+/* The words that Enter sends away are marked in a layer behind the field. Both
+   have to lay out the same text in the same place. */
+.search {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.search-field,
+.search-marks {
+  width: 100%;
+  min-height: var(--sneck-control-large);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: var(--sneck-size-search);
+  line-height: var(--sneck-control-large);
+  font-kerning: none;
+  font-variant-ligatures: none;
+}
+
+.search-field {
+  position: relative;
+  display: block;
+  outline: none;
+}
+
+.search-field::placeholder {
+  color: var(--sneck-text-secondary);
+  opacity: 1;
+}
+
+.search-marks {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: transparent;
+  white-space: pre;
+  pointer-events: none;
+}
+
+/* The caret shows the focus, and this line does so for everyone who misses it. */
+.search:focus-within::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  border-block-end: var(--sneck-stroke-ring) solid var(--sneck-focus);
+}
+
+.content {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.content-page {
+  flex: 1;
+  width: var(--inside);
+  min-height: 0;
+  overflow: hidden auto;
+  overflow-wrap: anywhere;
+  padding: var(--sneck-space-1) var(--sneck-space-4) var(--sneck-space-4) var(--sneck-space-5);
+  scrollbar-width: thin;
+  scrollbar-color: var(--sneck-text-secondary) transparent;
+}
+
+.content-page:focus-visible {
+  outline-offset: calc(var(--sneck-stroke-ring) * -1);
+}
+
+.foot {
+  flex: none;
+  padding-block-end: var(--sneck-space-5);
+}
+
+.action-bar {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: var(--sneck-window-row);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: start;
+  cursor: default;
+}
+
+.action-bar:focus-visible {
+  outline-offset: calc(var(--sneck-stroke-ring) * -1);
+}
+
+.action-words {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sneck-space-3);
+  width: var(--inside);
+  min-height: var(--sneck-window-row);
+  padding: var(--sneck-space-2) var(--sneck-space-4) var(--sneck-space-2) var(--sneck-space-5);
+  color: var(--sneck-text-on-ink);
+}
+
+.action-words[data-reach="here"] {
+  width: calc(var(--inside) * var(--sneck-reach-here));
+}
+
+.action-words[data-reach="none"] {
+  color: var(--sneck-text);
+}
+
+.action-words[data-danger] {
+  color: var(--sneck-danger);
+}
+
+.action-title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.note {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sneck-space-2);
+  width: var(--inside);
+  min-height: var(--sneck-control-large);
+  padding: var(--sneck-space-1) var(--sneck-space-4) var(--sneck-space-1) var(--sneck-space-5);
+  border-block-start: var(--sneck-stroke-thin) solid var(--sneck-border-control);
+}
+
+.note-words {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--sneck-size-small);
+  line-height: var(--sneck-size-small-line);
+  overflow-wrap: anywhere;
+}
+
+.note-detail {
+  color: var(--sneck-text-secondary);
+}
+
+.quiet {
+  color: var(--sneck-text-secondary);
+}
+
+.divider {
+  margin: 0;
+  border: 0;
+  border-block-start: var(--sneck-stroke-thin) solid var(--sneck-border-control);
+}

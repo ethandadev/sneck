@@ -78,6 +78,7 @@ export class ViewModel {
   readonly #host: Host;
   readonly #kept: Kept | undefined;
   readonly #fields = new Map<string, Held<Value>>();
+  readonly #problems = new Map<string, string>();
   readonly #texts = new Map<NodeId, Held<string>>();
   readonly #selections = new Map<NodeId, Selection>();
   readonly #groups = new Map<NodeId, { nodes: Nodes; text: string; groups: Group[] }>();
@@ -177,6 +178,31 @@ export class ViewModel {
     return values;
   }
 
+  /** What the window itself finds wrong in a field, such as half a date. */
+  fieldProblem(root: NodeId, node: FieldNode): string | undefined {
+    return this.#problems.get(`${root}:${node.name}`);
+  }
+
+  setFieldProblem(root: NodeId, node: FieldNode, problem: string | undefined): void {
+    const key = `${root}:${node.name}`;
+    if (this.#problems.get(key) === problem) return;
+    if (problem === undefined) this.#problems.delete(key);
+    else this.#problems.set(key, problem);
+    this.#changed();
+  }
+
+  /** False if something in the form cannot be sent. The first such field gets
+   * the keyboard. */
+  checkForm(root: NodeId): boolean {
+    for (const node of walk(this.nodes, root)) {
+      if (!isField(node) || this.fieldProblem(root, node) === undefined) continue;
+      this.focus = { id: node.id, count: (this.focus?.count ?? 0) + 1 };
+      this.#changed();
+      return false;
+    }
+    return true;
+  }
+
   // The search field of a list or a grid.
 
   text(list: Collection): string {
@@ -234,11 +260,16 @@ export class ViewModel {
     this.#changed();
   }
 
+  /** Whether the owner has seen the last typing. */
+  isAnswered(list: Collection): boolean {
+    return (this.#selections.get(list.id)?.settlesAt ?? 0) <= this.#answered;
+  }
+
   /** False until the owner has answered the last typing, and for a moment after
    * the selection moved by itself. */
   isSettled(list: Collection): boolean {
-    const { settlesAt = 0, movedAt = -Infinity } = this.#selections.get(list.id) ?? {};
-    return settlesAt <= this.#answered && this.#host.now() - movedAt >= SETTLE_MS;
+    const movedAt = this.#selections.get(list.id)?.movedAt ?? -Infinity;
+    return this.isAnswered(list) && this.#host.now() - movedAt >= SETTLE_MS;
   }
 
   // Events.
@@ -372,6 +403,15 @@ export class ViewModel {
       const first = list.id === root ? this.#first(list) : undefined;
       if (isThere(kept)) this.#select(list, kept, "update");
       else if (first !== undefined) this.#select(list, first, "update");
+      else {
+        this.#selections.set(list.id, {
+          value: undefined,
+          changedAt: 0,
+          isAutomatic: true,
+          settlesAt: undefined,
+          movedAt: -Infinity,
+        });
+      }
       return;
     }
     if (held.settlesAt !== undefined && update.generation >= held.settlesAt) {

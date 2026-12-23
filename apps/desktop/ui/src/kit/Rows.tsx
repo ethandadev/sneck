@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { Bar } from "./Bar";
+import { useSize } from "./measure";
 
 /** `--sneck-window-row` as a number, which a test compares. */
 export const ROW_HEIGHT = 40;
@@ -54,6 +55,8 @@ interface Props {
    * view. A selection that only follows its item does not scroll. */
   moved?: unknown;
   busy?: boolean;
+  /** Takes the keyboard itself, where no field above the list has it. */
+  focusable?: boolean;
   /** The pointer really moved onto a row. */
   onPoint?(index: number): void;
   onPress(index: number): void;
@@ -78,26 +81,17 @@ export function Rows({
   restart,
   moved,
   busy = false,
+  focusable = false,
   onPoint,
   onPress,
   onEnd,
 }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [top, setTop] = useState(0);
-  const [height, setHeight] = useState(0);
+  const { height } = useSize(box);
   const [pressing, setPressing] = useState<string>();
   const pointer = useRef<{ x: number; y: number }>(undefined);
   const before = useRef<{ key: string; index: number }>(undefined);
-
-  useLayoutEffect(() => {
-    const element = box.current;
-    if (!element) return;
-    const measure = () => setHeight(element.clientHeight);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
 
   const scrollTo = useCallback((place: number) => {
     if (!box.current) return;
@@ -107,7 +101,8 @@ export function Rows({
 
   useLayoutEffect(() => scrollTo(0), [restart, scrollTo]);
 
-  const selectedKey = selected === undefined ? undefined : row(selected).key;
+  const selectedRow = selected === undefined ? undefined : row(selected);
+  const selectedKey = selectedRow?.key;
   // Rows that arrive above the selected one must not push it away under the
   // eyes of someone who has scrolled.
   useLayoutEffect(() => {
@@ -157,11 +152,14 @@ export function Rows({
       role="listbox"
       aria-label={label}
       aria-busy={busy || undefined}
+      aria-activedescendant={focusable ? selectedRow?.id : undefined}
       // Scrolling with the keyboard is done by moving the selection.
-      tabIndex={-1}
+      tabIndex={focusable ? 0 : -1}
       onScroll={(event) => setTop(event.currentTarget.scrollTop)}
       // Keeps the keyboard where the person types.
-      onMouseDown={(event) => event.preventDefault()}
+      onMouseDown={(event) => {
+        if (!focusable) event.preventDefault();
+      }}
       onPointerLeave={() => setPressing(undefined)}
     >
       <div className="rows-all" style={{ "--rows": count } as CSSProperties}>

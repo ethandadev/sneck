@@ -31,7 +31,7 @@ interface Props extends Partial<FieldIds> {
   /** Opens it from outside whenever this changes. */
   openRequest?: number;
   /** The words of the button, for a select without a visible label. */
-  name?: string;
+  name?: string | undefined;
   children?: ReactNode;
 }
 

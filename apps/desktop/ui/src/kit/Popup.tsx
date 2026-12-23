@@ -1,5 +1,6 @@
 import { type CSSProperties, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { tokenPixels } from "./measure";
 
 interface Place {
   left: number;
@@ -32,15 +33,13 @@ export function Popup({
   });
 
   useLayoutEffect(() => {
-    const read = (name: string) =>
-      Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0;
-    const edge = read("--sneck-space-2");
-    const gap = read("--sneck-space-1");
+    const edge = tokenPixels("--sneck-space-2");
+    const gap = tokenPixels("--sneck-space-1");
     const put = () => {
       const from = anchor.current?.getBoundingClientRect();
       if (!from) return;
       const most = window.innerWidth - 2 * edge;
-      const width = Math.min(most, Math.max(from.width, wide ? read("--sneck-width-menu") : 0));
+      const width = Math.min(most, Math.max(from.width, wide ? tokenPixels("--sneck-width-menu") : 0));
       const left = Math.min(Math.max(edge, from.left), window.innerWidth - edge - width);
       const below = window.innerHeight - from.bottom - gap - edge;
       const above = from.top - gap - edge;
