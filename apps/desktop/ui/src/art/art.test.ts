@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 
 const folder = import.meta.dirname;
-const icons = join(folder, "../../../src-tauri/icons");
 const largest = 4096;
 
 const color = (name: string) => `var(--sneck-${name})`;
@@ -51,6 +50,7 @@ function problems(file: string, source: string) {
   if (root.localName !== "svg") found.push("no svg element");
   if (!root.hasAttribute("viewBox")) found.push("no viewBox");
   if (!root.hasAttribute("fill")) found.push("no fill on the svg element, so it would be black");
+  if (root.getAttribute("fill") === "none") found.push("no fill at all, so nothing would show");
   if (root.hasAttribute("width") || root.hasAttribute("height")) found.push("a fixed size");
   if (root.textContent?.trim()) found.push("text");
 
@@ -65,7 +65,72 @@ function problems(file: string, source: string) {
       }
     }
   }
+
+  const [, , width = 0, height = 0] = root.getAttribute("viewBox")?.split(" ").map(Number) ?? [];
+  for (const point of corners(root)) {
+    const [x, y] = point.map((value) => Math.round(value * 100) / 100) as Point;
+    if (x < 0 || y < 0 || x > width || y > height) found.push(`ink outside the frame at ${x} ${y}`);
+  }
   return found;
+}
+
+type Point = [number, number];
+
+/** Where every line and curve of a drawing starts and ends. The bulge of a curve and the
+ * width of a line are not in it, so a drawing still has to be looked at. */
+function corners(element: Element): Point[] {
+  const at = (name: string) => Number(element.getAttribute(name) ?? 0);
+  let points: Point[] = [...element.children].flatMap(corners);
+  if (element.localName === "path") points = pathCorners(element.getAttribute("d") ?? "");
+  if (element.localName === "rect") {
+    const [left, top, right, bottom] = [at("x"), at("y"), at("x") + at("width"), at("y") + at("height")];
+    points = [[left, top], [right, top], [right, bottom], [left, bottom]];
+  }
+  if (element.localName === "circle") {
+    const [x, y, r] = [at("cx"), at("cy"), at("r")];
+    points = [[x - r, y], [x + r, y], [x, y - r], [x, y + r]];
+  }
+  const steps = [...(element.getAttribute("transform") ?? "").matchAll(/(\w+)\(([^)]*)\)/g)];
+  return steps.reduceRight((moved, [, kind, text = ""]) => {
+    const [a = 0, b, c = 0] = numbersIn(text);
+    if (kind === "translate") return moved.map(([x, y]): Point => [x + a, y + (b ?? 0)]);
+    if (kind === "scale") return moved.map(([x, y]): Point => [x * a, y * (b ?? a)]);
+    const [cos, sin] = [Math.cos((a * Math.PI) / 180), Math.sin((a * Math.PI) / 180)];
+    return moved.map(([x, y]): Point => {
+      const [dx, dy] = [x - (b ?? 0), y - c];
+      return [(b ?? 0) + dx * cos - dy * sin, c + dx * sin + dy * cos];
+    });
+  }, points);
+}
+
+const numbersIn = (text: string) => [...text.matchAll(new RegExp(number, "g"))].map(Number);
+
+/** The two flags of an arc may stand without a space, as in a5 5 0 0110 0. */
+const arcNumbers = (text: string) => {
+  const kinds = [number, number, number, "[01]", "[01]", number, number];
+  const arc = new RegExp(kinds.map((kind) => `(${kind})`).join("[ ,]*"), "g");
+  return [...text.matchAll(arc)].flatMap((found) => found.slice(1).map(Number));
+};
+
+function pathCorners(d: string) {
+  const perCurve: Record<string, number> = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7 };
+  const points: Point[] = [];
+  let [x, y, startX, startY] = [0, 0, 0, 0];
+  for (const [, letter = "", text = ""] of d.matchAll(/([a-z])([^a-z]*)/gi)) {
+    const kind = letter.toUpperCase();
+    if (kind === "Z") [x, y] = [startX, startY];
+    const values = kind === "A" ? arcNumbers(text) : numbersIn(text);
+    const count = perCurve[kind] ?? 0;
+    for (let from = 0; count > 0 && from + count <= values.length; from += count) {
+      const [beforeX, beforeY] = letter === kind ? [0, 0] : [x, y];
+      const last = values.slice(from, from + count);
+      if (kind !== "V") x = beforeX + (last.at(kind === "H" ? -1 : -2) ?? 0);
+      if (kind !== "H") y = beforeY + (last.at(-1) ?? 0);
+      if (kind === "M" && from === 0) [startX, startY] = [x, y];
+      points.push([x, y]);
+    }
+  }
+  return points;
 }
 
 /** Turns coin-{heads,tails}.svg and plant-{00..10}.svg into single names. */
@@ -95,6 +160,10 @@ const listed = new Map(
 test("the README names every drawing and nothing else", () => {
   expect([...listed.keys()].sort()).toEqual([...files].sort());
   expect(files).toHaveLength(47);
+});
+
+test("no two drawings are the same, so the parade has two steps and the plant grows", () => {
+  expect(new Set(files.map(read)).size).toBe(files.length);
 });
 
 test.each(files)("%s keeps to the rules", (file) => {
@@ -131,73 +200,25 @@ describe("the check refuses", () => {
     ["see-through ink", '<path opacity=".5" d="M0 0h9z"/>', "attribute opacity"],
     ["a comment", "<!-- hello -->", "a comment, a declaration or an entity"],
     ["a broken file", "<path", "not well formed"],
+    ["a line that leaves the frame", '<path d="M1 1h2v9z"/>', "ink outside the frame at 3 10"],
+    ["a curve that ends outside", '<path d="M1 1a4 4 0 012 0 4 4 0 0110 0z"/>', "ink outside the frame at 13 1"],
+    ["a moved shape outside", '<g transform="translate(5 0)scale(2)"><rect x="1" width="2" height="1"/></g>', "ink outside the frame at 11 2"],
+    ["a turned shape outside", '<circle transform="rotate(90 1 1)" cx="5" cy="1" r="5"/>', "ink outside the frame at 1 10"],
   ])("%s", (_, inside, problem) => {
     expect(problems("duck.svg", wrap(inside))).toContain(problem);
   });
 
   test("a file that is too large", () => {
-    const path = `<path d="M0 0${"h1".repeat(largest / 2)}z"/>`;
+    const path = `<path d="M0 0${"h0".repeat(largest / 2)}z"/>`;
     expect(problems("duck.svg", wrap(path))).toEqual([expect.stringMatching(/more than 4096$/)]);
+  });
+
+  test("a drawing that shows nothing", () => {
+    const nothing = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9" fill="none"/>';
+    expect(problems("duck.svg", nothing)).toEqual(["no fill at all, so nothing would show"]);
   });
 
   test("a fixed size", () => {
     expect(problems("duck.svg", wrap("", ' width="9"'))).toContain("a fixed size");
-  });
-});
-
-describe("the packaged icon", () => {
-  const icon = (file: string) => readFileSync(join(icons, file));
-  const signature = "89504e470d0a1a0a";
-  const png = (bytes: Buffer) => {
-    expect(bytes.subarray(0, 8).toString("hex")).toBe(signature);
-    return [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
-  };
-
-  test("is one tile and one mark, with no other color", () => {
-    const source = icon("icon.svg").toString();
-    const colors = [...source.matchAll(/(?:fill|stroke|style)="([^"]*)"/g)].map(([, value]) => value);
-    expect(colors).toEqual(["#1A282B", "#ECF2F4", "#ECF2F4"]);
-  });
-
-  test("has the pictures in their right size", () => {
-    expect(png(icon("32x32.png"))).toEqual([32, 32]);
-    expect(png(icon("128x128.png"))).toEqual([128, 128]);
-    expect(png(icon("128x128@2x.png"))).toEqual([256, 256]);
-  });
-
-  test("has every size Windows asks for, with 32 first for development", () => {
-    const file = icon("icon.ico");
-    expect([file.readUInt16LE(0), file.readUInt16LE(2)]).toEqual([0, 1]);
-    const sizes = Array.from({ length: file.readUInt16LE(4) }, (_, index) => {
-      const entry = 6 + index * 16;
-      const size = file.readUInt8(entry) || 256;
-      const [length, start] = [file.readUInt32LE(entry + 8), file.readUInt32LE(entry + 12)];
-      expect(start + length).toBeLessThanOrEqual(file.length);
-      const picture = file.subarray(start, start + length);
-      // Below 256 the entry is a bitmap, whose height counts the mask as well.
-      if (size === 256) expect(png(picture)).toEqual([256, 256]);
-      else expect([picture.readInt32LE(4), picture.readInt32LE(8)]).toEqual([size, size * 2]);
-      return size;
-    });
-    expect(sizes[0]).toBe(32);
-    expect([...sizes].sort((a, b) => a - b)).toEqual([
-      16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 256,
-    ]);
-  });
-
-  test("has every size macOS asks for", () => {
-    const file = icon("icon.icns");
-    expect(file.toString("latin1", 0, 4)).toBe("icns");
-    expect(file.readUInt32BE(4)).toBe(file.length);
-    const kinds: Record<string, number> = {};
-    for (let at = 8; at < file.length; at += file.readUInt32BE(at + 4)) {
-      const picture = file.subarray(at + 8, at + file.readUInt32BE(at + 4));
-      const isPicture = picture.subarray(0, 8).toString("hex") === signature;
-      kinds[file.toString("latin1", at, at + 4)] = isPicture ? (png(picture)[0] ?? 0) : 0;
-    }
-    expect(kinds).toMatchObject({
-      ic11: 32, ic12: 64, ic07: 128, ic13: 256, ic08: 256, ic14: 512, ic09: 512, ic10: 1024,
-    });
-    expect(Object.keys(kinds)).toEqual(expect.arrayContaining(["is32", "s8mk", "il32", "l8mk"]));
   });
 });

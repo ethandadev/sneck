@@ -1,26 +1,25 @@
-// Draws the packaged icon at every size and packs icon.ico and icon.icns.
+// Draws every picture of the mark: the packaged icon, the small icons for the
+// menu bar and the notification area, and the four files the interface uses.
 // Run it after changing a number here:
 //   node apps/desktop/src-tauri/icons/make.mjs
 //
-// The mark is the same as apps/desktop/ui/src/art/icon.svg, but every size has
-// its own numbers, so that each upright edge falls on a whole pixel.
-//
-// Mac: Apple's tile is 824 wide on a 1024 canvas, and macOS 26 fits its own mask
-// to it. Windows: Microsoft's grid gives a square tile 42 of 48 and a radius of 2.
+// Every size has its own numbers, so that each upright edge falls on a whole
+// pixel. mark.test.ts checks that the files still match them.
 
 import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 
-const { chromium } = createRequire(new URL("../../ui/package.json", import.meta.url))(
-  "@playwright/test",
-);
-
-const tileColor = "#1A282B";
-const markColor = "#ECF2F4";
+export const tileColor = "#1A282B";
+export const markColor = "#ECF2F4";
 
 // size: [tile margin, tile radius, left, arm end, post left, post right, top,
 //        gap top, gap bottom, bottom, hole radius]
-const mac = {
+//
+// Mac: the tile is 824 wide on a 1024 canvas, which is Apple's older icon grid.
+// macOS 26 has its own shape and may put other icons on a gray plate. What it does
+// with ours is not tested, see docs/manual-checks/app-icon.md.
+export const mac = {
   16: [1, 3.5, 3, 10, 11, 13, 3, 6, 10, 13, 0],
   32: [3, 6.5, 7, 19, 20, 24, 7, 13, 19, 25, 0],
   64: [6, 13, 15, 38, 40, 48, 15, 26, 38, 49, 2],
@@ -29,21 +28,43 @@ const mac = {
   512: [50, 100, 116, 308, 324, 388, 116, 208, 304, 396, 18],
   1024: [100, 200, 232, 616, 648, 776, 232, 416, 608, 792, 36],
 };
-const windows = {
-  16: [1, 1, 3, 10, 11, 13, 3, 6, 10, 13, 0],
-  20: [1, 1, 3, 12, 13, 16, 3, 8, 12, 17, 0],
-  24: [2, 1, 4, 14, 15, 19, 4, 9, 14, 19, 0],
-  30: [2, 1, 6, 18, 19, 23, 5, 12, 18, 25, 0],
-  32: [2, 1.5, 6, 19, 20, 25, 6, 13, 19, 26, 0],
-  36: [2, 1.5, 6, 21, 23, 28, 7, 15, 21, 29, 0],
-  40: [3, 1.5, 7, 24, 26, 32, 7, 16, 24, 33, 1.5],
-  48: [3, 2, 9, 29, 31, 38, 9, 19, 29, 39, 1.5],
-  60: [4, 2.5, 11, 36, 38, 47, 11, 24, 36, 49, 2],
-  64: [4, 2.5, 12, 39, 41, 50, 12, 26, 38, 52, 2],
-  72: [4, 3, 13, 43, 46, 56, 13, 29, 43, 59, 2.5],
-  80: [5, 3.5, 15, 48, 51, 63, 15, 32, 48, 65, 3],
-  96: [6, 4, 18, 58, 62, 76, 17, 38, 58, 79, 3.5],
-  256: [16, 10.5, 47, 155, 164, 201, 47, 101, 155, 209, 10],
+// Windows: Microsoft's grid gives a square tile 42 of 48 and a radius of 2. The
+// tile disappears on a dark taskbar, so the mark fills at least 3/4 of its width.
+export const windows = {
+  16: [1, 1, 2, 10, 11, 14, 2, 6, 10, 14, 0],
+  20: [1, 1, 3, 13, 14, 17, 3, 8, 12, 17, 0],
+  24: [2, 1, 4, 15, 16, 20, 4, 9, 15, 20, 0],
+  30: [2, 1, 5, 19, 20, 25, 5, 12, 18, 25, 0],
+  32: [2, 1.5, 5, 21, 22, 27, 5, 12, 20, 27, 0],
+  36: [2, 1.5, 6, 23, 24, 30, 6, 14, 22, 30, 0],
+  40: [3, 1.5, 7, 25, 27, 33, 7, 16, 24, 33, 1.5],
+  48: [3, 2, 8, 30, 32, 40, 8, 19, 29, 40, 2],
+  60: [4, 2.5, 10, 39, 41, 50, 10, 23, 37, 50, 2.5],
+  64: [4, 2.5, 11, 41, 43, 53, 11, 25, 39, 53, 2.5],
+  72: [4, 3, 12, 46, 49, 60, 12, 28, 44, 60, 3],
+  80: [5, 3.5, 13, 51, 54, 67, 13, 31, 49, 67, 3.5],
+  96: [6, 4, 16, 61, 65, 80, 16, 37, 59, 80, 4],
+  256: [16, 10.5, 43, 163, 173, 213, 43, 99, 157, 213, 11],
+};
+// Without a tile, so without the first two numbers. Windows asks for 16 at 100%
+// and in proportion at every other scale, for example 28 at 175%.
+export const tray = {
+  16: [1, 11, 12, 15, 1, 6, 10, 15, 0],
+  20: [1, 14, 15, 19, 1, 7, 13, 19, 0],
+  24: [1, 17, 18, 23, 1, 9, 15, 23, 0],
+  28: [1, 20, 21, 27, 1, 10, 18, 27, 0],
+  32: [2, 22, 24, 30, 2, 12, 20, 30, 0],
+  40: [2, 28, 30, 38, 2, 14, 26, 38, 0],
+  48: [3, 33, 36, 45, 3, 18, 30, 45, 0],
+  64: [4, 44, 48, 60, 4, 24, 40, 60, 0],
+};
+export const menuBar = {
+  18: [1, 13, 14, 17, 1, 7, 11, 17, 0],
+  36: [2, 26, 28, 34, 2, 14, 22, 34, 0],
+};
+export const inside = {
+  32: [2, 22, 24, 30, 2, 11, 21, 30, 1.75],
+  1024: [76, 692, 744, 948, 64, 360, 664, 960, 58],
 };
 
 const round = (value) => Math.round(value * 100) / 100;
@@ -72,6 +93,17 @@ export function icon(size, [margin, radius, ...numbers]) {
   <rect x="${margin}" y="${margin}" width="${side}" height="${side}" rx="${radius}" fill="${tileColor}"/>
   <path fill="${markColor}" d="${post}"/>
   <path fill="${markColor}" fill-rule="evenodd" d="${arm}"/>
+</svg>
+`;
+}
+
+/** The mark alone, in one color. */
+export function bare(size, numbers, color) {
+  const [post, arm] = mark(numbers);
+  const hole = numbers.at(-1) ? ' fill-rule="evenodd"' : "";
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" fill="${color}">
+  <path d="${post}"/>
+  <path${hole} d="${arm}"/>
 </svg>
 `;
 }
@@ -181,11 +213,9 @@ function pack(bytes) {
   return Buffer.from(out);
 }
 
-async function draw(page, size, numbers) {
+async function draw(page, size, svg) {
   await page.setViewportSize({ width: size, height: size });
-  await page.setContent(
-    `<style>body{margin:0}svg{display:block;width:${size}px}</style>${icon(size, numbers)}`,
-  );
+  await page.setContent(`<style>body{margin:0}svg{display:block;width:${size}px}</style>${svg}`);
   const png = await page.screenshot({ omitBackground: true });
   // Larger pictures go into the files as PNGs, so they need no pixels.
   if (size > 96) return { size, png };
@@ -201,25 +231,41 @@ async function draw(page, size, numbers) {
   return { size, png, rgba };
 }
 
-const browser = await chromium.launch();
-const page = await browser.newPage();
-const macPictures = {};
-for (const [size, numbers] of Object.entries(mac)) {
-  macPictures[size] = await draw(page, Number(size), numbers);
-}
-const windowsPictures = [];
-for (const [size, numbers] of Object.entries(windows)) {
-  windowsPictures.push(await draw(page, Number(size), numbers));
-}
-await browser.close();
+async function main() {
+  const require = createRequire(new URL("../../ui/package.json", import.meta.url));
+  const browser = await require("@playwright/test").chromium.launch();
+  const page = await browser.newPage();
+  const drawAll = async (table, picture) => {
+    const pictures = {};
+    for (const [size, numbers] of Object.entries(table)) {
+      pictures[size] = await draw(page, Number(size), picture(Number(size), numbers));
+    }
+    return pictures;
+  };
+  const black = (size, numbers) => bare(size, numbers, "#000");
+  const macPictures = await drawAll(mac, icon);
+  const windowsPictures = await drawAll(windows, icon);
+  const trayPictures = await drawAll(tray, black);
+  const menuBarPictures = await drawAll({ 36: menuBar[36] }, black);
+  await browser.close();
 
-// Tauri shows the first picture of the file in development, so 32 comes first.
-windowsPictures.sort((a, b) => (b.size === 32) - (a.size === 32) || a.size - b.size);
+  const save = (name, data) => writeFileSync(new URL(name, import.meta.url), data);
+  save("icon.svg", icon(1024, mac[1024]));
+  save("32x32.png", macPictures[32].png);
+  save("128x128.png", macPictures[128].png);
+  save("128x128@2x.png", macPictures[256].png);
+  save("icon.icns", icns(macPictures));
+  // Tauri shows the first picture of the file in development, so 32 comes first.
+  const { 32: first, ...others } = windowsPictures;
+  save("icon.ico", ico([first, ...Object.values(others)]));
+  for (const { size, png } of Object.values(trayPictures)) save(`tray-${size}.png`, png);
+  save("menu-bar-36.png", menuBarPictures[36].png);
 
-const save = (name, data) => writeFileSync(new URL(name, import.meta.url), data);
-save("icon.svg", icon(1024, mac[1024]));
-save("32x32.png", macPictures[32].png);
-save("128x128.png", macPictures[128].png);
-save("128x128@2x.png", macPictures[256].png);
-save("icon.icns", icns(macPictures));
-save("icon.ico", ico(windowsPictures));
+  const saveDrawing = (name, data) => save(`../../ui/src/art/${name}`, data);
+  saveDrawing("icon.svg", bare(1024, inside[1024], "var(--sneck-line)"));
+  saveDrawing("icon-32.svg", bare(32, inside[32], "var(--sneck-line)"));
+  saveDrawing("menu-bar-18.svg", bare(18, menuBar[18], "var(--sneck-text)"));
+  saveDrawing("tray-16.svg", bare(16, tray[16], "var(--sneck-text)"));
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

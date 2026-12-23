@@ -4,7 +4,7 @@
 
 - **Stops short of the line:** it only shows you something. **Touches the line:** it opens or changes something here. **Crosses through a gap:** something leaves the computer.
 - A sneck is a door latch, so the working name is **Sneck**. A web search found no launcher with that name, and it has had no trademark check.
-- **Icon:** a thick upright with a gap in it, and a heavy bar lifted at an angle just short of the gap. It is one flat color with no box around it. Only the packaged icon sits on a solid tile, `#1A282B` with the mark in `#ECF2F4`, because without one it looks like a disabled app. Test it at 16 px beside the sidebar, slider and dark mode symbols.
+- **Icon:** a thick upright with a gap in it, and a heavy bar lifted at an angle just short of the gap. It is one flat color with no box around it. Only the packaged icon sits on a solid tile, `#1A282B` with the mark in `#ECF2F4`, because without one it looks like a disabled app. On a dark Windows taskbar the tile disappears and the mark stands alone, which is accepted, so in the Windows icon the mark fills at least three quarters of the tile's width. Test it at 16 px beside the sidebar, slider and dark mode symbols.
 - **Logo test:** a launcher that cannot say what each action touches could not draw the bar honestly.
 
 ```

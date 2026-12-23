@@ -5,7 +5,7 @@ Every drawing here was made by hand for Sneck. Braces stand for one file each: `
 | File | Size | Use |
 | --- | --- | --- |
 | `icon.svg` | 1024x1024 | The mark inside the app, from 64 points up |
-| `icon-32.svg` | 32x32 | The mark inside the app at 32 points, without the hole |
+| `icon-32.svg` | 32x32 | The mark inside the app at 32 points |
 | `menu-bar-18.svg` | 18x18 | The Mac menu bar, as a template image |
 | `tray-16.svg` | 16x16 | The Windows notification area, and the mark at 16 points |
 | `nothing-found.svg` | 120x96 | A search without results |
@@ -26,6 +26,16 @@ Every drawing here was made by hand for Sneck. Braces stand for one file each: `
 - The leave color is never used in a drawing.
 - `art.test.ts` checks these rules, the sizes above and that this table names every file.
 
-## Packaged icon
+## The mark and its pictures
 
-`apps/desktop/src-tauri/icons/make.mjs` draws the packaged icon in every size and writes the `.png`, `.ico` and `.icns` files. Run it with `node apps/desktop/src-tauri/icons/make.mjs` after a change to the mark. The menu bar and the notification area need pixels, so whoever wires them up has to turn `menu-bar-18.svg` and `tray-16.svg` into pictures in the color of the system.
+`apps/desktop/src-tauri/icons/make.mjs` holds the numbers of the mark for every size. It writes `icon.svg`, `icon-32.svg`, `menu-bar-18.svg` and `tray-16.svg` here, and these files beside itself:
+
+| File | Use |
+| --- | --- |
+| `icon.ico`, `icon.icns` and the three `.png` files with a tile | The packaged icon |
+| `tray-{16,20,24,28,32,40,48,64}.png` | The Windows notification area. Pick the file for the scale of the screen: 16 for 100%, 20 for 125%, 24 for 150% and so on up to 64 for 400% |
+| `menu-bar-36.png` | The Mac menu bar, shown 18 points high as a template image |
+
+After a change to the mark, run `node apps/desktop/src-tauri/icons/make.mjs`. `mark.test.ts` fails if a picture no longer matches the numbers. Never scale one tray picture to another size, because the edges of the post get blurred.
+
+The tray and menu bar pictures are black on nothing. macOS colors a template image by itself. On Windows, keep the transparency and replace the black with `#081113` on a light taskbar or `#ECF2F4` on a dark one.

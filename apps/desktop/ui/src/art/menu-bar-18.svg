@@ -1,4 +1,4 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18" fill="var(--sneck-text)">
-  <path d="M14 1h3v6h-3zM14 11h3v6h-3z"/>
-  <path d="M13 7v4L3.6 15.7A1.8 1.8 0 0 1 2 12.5z"/>
+  <path d="M14 1H17V7H14zM14 11H17V17H14z"/>
+  <path d="M13 7V11L3.59 15.71A1.79 1.79 0 0 1 1.99 12.51z"/>
 </svg>
