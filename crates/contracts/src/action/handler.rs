@@ -6,7 +6,8 @@ use ts_rs::TS;
 
 use super::guard::Guard;
 use super::{
-    ActionSpec, Input, Operation, OperationRef, OperationSpec, ResolvedCall, State, UncheckedCall,
+    ActionSpec, Difference, Input, Operation, OperationRef, OperationSpec, ResolvedCall, State,
+    Target, UncheckedCall, compare,
 };
 use crate::capability::{Answer, CapabilityError, Front, Missing, Platform};
 use crate::clock::Clock;
@@ -255,8 +256,31 @@ pub struct Outcome {
     /// Paste for a text. If a button in a screen started this, it takes the place
     /// of that screen.
     pub screen: Option<Screen>,
-    /// The call that takes this back.
-    pub undo: Option<Invocation>,
+    pub undo: Option<Undo>,
+}
+
+/// How to take back what an operation did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Undo {
+    pub call: Invocation,
+    /// What the operation left behind, as the methods that did it returned it.
+    /// Empty if the call makes sure by itself that nothing newer gets lost, as
+    /// `Files::cut_end` does.
+    pub left: Vec<Target>,
+}
+
+impl Undo {
+    /// The launcher asks this with what `prepare` found for `call`, before it
+    /// runs. If anything differs from what was left behind, the undo stops,
+    /// because it would throw away what came after. More targets are fine.
+    pub fn still_fits(&self, call: &ResolvedCall) -> Result<(), Problem> {
+        let mut changes = compare(&self.left, &call.targets);
+        changes.retain(|change| change.what != Difference::New);
+        match changes.is_empty() {
+            true => Ok(()),
+            false => Err(Problem::Changed { changes }),
+        }
+    }
 }
 
 impl Outcome {

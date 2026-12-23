@@ -31,6 +31,8 @@
 
 An operation that only calculates is a plain function passed to `calculate`. An action that understands typed text, such as "todo buy milk", adds `typed`. One that has to run when Sneck starts adds `at_start`.
 
+An operation that can be taken back returns an `Undo` with its `Outcome`: the call that does it, and `left`, the targets that the operation left behind, as the methods returned them. The undo is an operation of its own and runs through the same steps. After its `prepare`, the launcher asks `Undo::still_fits`, which answers `Problem::Changed` if any of `left` is gone or differs, so an undo never throws away newer work. `left` is empty only if the undo makes sure of that by itself, as `Files::cut_end` does. What Sneck puts into such a call, or into the call behind a button, has the source `earlier`.
+
 ## The guard
 
 A handler gets everything through `Context`: the platform, the clock, chance, saved records, settings and the internet. A guard stands in front of all of it and answers `Blocked` to what the registry entry and the running call do not cover. `action/guard.rs` has one line for each method.
@@ -54,7 +56,7 @@ A handler gets everything through `Context`: the platform, the clock, chance, sa
 
 The guard limits mistakes in our own actions and what a model or an extension can talk them into. It goes by what a call names and not by what a handler has in mind, and it cannot hold back code that calls the system without it. During `prepare` it lets everything in `reads` through and cannot tell whether the call will say so. Reviews have to look for both.
 
-`crates/contracts/tests/sketches` has actions 10, 18, 27, 33, 62, 71 and 97 written this way, with tests. They show the shape and are not the shipped actions. `bypasses.rs` in the same folder has one test for each way around the approval that was found so far. Two of them show a rule that other code has to keep: `Paste` in `crates/platform` compares the number of the clipboard, and the launcher compares `revision`.
+`crates/contracts/tests/sketches` has actions 10, 18, 27, 33, 41, 62, 71 and 97 written this way, with tests. They show the shape and are not the shipped actions. `bypasses.rs` in the same folder has one test for each way around the approval that was found so far. Two of them show a rule that other code has to keep: `Paste` in `crates/platform` compares the number of the clipboard, and the launcher compares `revision`.
 
 ## Links
 

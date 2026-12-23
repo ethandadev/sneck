@@ -36,15 +36,19 @@ pub enum FileKind {
 }
 
 impl FileInfo {
+    /// A folder comes without its time, because that moves with every file that
+    /// is added to it or taken away. A call that needs the content of a folder to
+    /// stay the same adds a fact about it.
     pub fn target(&self) -> Target {
         let kind = match self.kind {
             FileKind::Folder => TargetKind::Folder,
             FileKind::File | FileKind::Link | FileKind::Other => TargetKind::File,
         };
-        let mut target =
-            Target::new(kind, &self.path, &self.name).fact("changed_at", self.changed_at);
+        let mut target = Target::new(kind, &self.path, &self.name);
         if self.kind != FileKind::Folder {
-            target = target.fact("bytes", self.bytes);
+            target = target
+                .fact("changed_at", self.changed_at)
+                .fact("bytes", self.bytes);
         }
         if let Some(id) = &self.id {
             target = target.fact("id", id.as_str());
@@ -197,5 +201,11 @@ mod tests {
             1,
             "another file took its place"
         );
+        let folder = |time| FileInfo {
+            kind: FileKind::Folder,
+            changed_at: Timestamp(time),
+            ..info("1", "/b")
+        };
+        assert_eq!(folder(5).target(), folder(6).target());
     }
 }

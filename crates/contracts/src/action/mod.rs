@@ -12,7 +12,7 @@ mod target;
 pub use call::{CheckedCall, Needs, Outgoing, ReadNote, ResolvedCall, UncheckedCall};
 pub use handler::{
     ActionHandlers, AtStart, Caller, Context, Handler, Invocation, Outcome, Output, Recognize,
-    Screen, ScreenCall, ScreenSink, Services, Takes, Trigger, Typed, calculate,
+    Screen, ScreenCall, ScreenSink, Services, Takes, Trigger, Typed, Undo, calculate,
 };
 pub use input::{Choice, FieldKind, FillFrom, Input, InputField, InputSource};
 pub use link::LinkKind;

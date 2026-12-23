@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use sneck_contracts::action::{
     ActionHandlers, ActionSpec, Caller, CheckedCall, Context, Input, Operation, Outcome,
-    ResolvedCall, Screen, ScreenSink, Services, Trigger, UncheckedCall,
+    ResolvedCall, Screen, ScreenSink, Services, Trigger, UncheckedCall, Undo,
 };
 use sneck_contracts::approval::{
     Answered, Approval, ApprovalChoice, ApprovalQuestion, HOLD, PendingApproval, Press,
@@ -100,6 +100,14 @@ impl<'a> Bench<'a> {
 
     pub fn run(&self, input: Input, context: &Context) -> Result<Outcome, Problem> {
         let call = self.prepare(input, context)?;
+        self.execute(call, context)
+    }
+
+    /// Undoes something the way the launcher does.
+    pub fn undo(&self, undo: &Undo, context: &Context) -> Result<Outcome, Problem> {
+        assert_eq!(undo.call.operation, *self.operation.name());
+        let call = self.prepare(undo.call.input.clone(), context)?;
+        undo.still_fits(&call)?;
         self.execute(call, context)
     }
 
