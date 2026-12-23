@@ -2,17 +2,12 @@ name: Test app for the visit
 
 # Builds the test app of milestone 0 (spikes/visit) twice, as 0.0.1 and 0.0.2,
 # so that the update from one to the other can be tested with the real install
-# script. It starts only by hand. On main it publishes both as prereleases, which
-# are older than every version of Sneck itself, so the install script never picks
-# them unless you name them. On another branch it stops before publishing.
+# script. release.yml calls it and publishes both.
 on:
-  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
-
-concurrency:
-  group: visit
 
 jobs:
   build:
@@ -50,14 +45,17 @@ jobs:
       - name: Build both versions
         run: |
           for version in 0.0.1 0.0.2; do
-            pnpm --filter @sneck/visit tauri build ${{ matrix.options }} --config "{\"version\":\"$version\"}"
+            # A file, because Windows would take the quotes out of an option.
+            echo "{ \"version\": \"$version\" }" >spikes/visit/version.json
+            pnpm --filter @sneck/visit tauri build ${{ matrix.options }} --config version.json
             node spikes/visit/tools/package.mjs ${{ matrix.system }} "$version" release
           done
 
-      # The functions of the install scripts, on the real packages. There is no
-      # certificate here, so the Mac app is signed without one.
-      - name: Sign and start both packages
+      # Signed by the install script, but without a certificate, because there is
+      # none here. The check then runs with the same rights as on your Mac.
+      - name: Sign and check both packages
         if: matrix.system == 'macos'
+        timeout-minutes: 15
         shell: /bin/bash {0}
         run: |
           source scripts/install/install-macos.sh
@@ -68,10 +66,12 @@ jobs:
             mkdir "$work"
             tar -xzf "release/sneck-$version-macos-arm64.tar.gz" -C "$work"
             sign_app "$work/Sneck.app" "$work/signing"
-            try_copy "$work/Sneck.app" "$version"
+            [ "$("$work/Sneck.app/Contents/MacOS/sneck" --version)" = "$version" ]
+            "$work/Sneck.app/Contents/MacOS/sneck" --check
           done
-      - name: Start both packages
+      - name: Check both packages
         if: matrix.system == 'windows'
+        timeout-minutes: 15
         shell: powershell
         run: |
           . scripts/install/install-windows.ps1
@@ -79,49 +79,22 @@ jobs:
             $work = Join-Path $env:RUNNER_TEMP $version
             Expand-Archive -LiteralPath "release/sneck-$version-windows-x64.zip" -DestinationPath $work
             Assert-Starts $work $version $env:RUNNER_TEMP
+            # The program has no console, so PowerShell waits for it only in a pipe.
+            & "$work/sneck.exe" --check | Out-Host
+            if ($LASTEXITCODE -ne 0) { exit 1 }
           }
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ matrix.system }}
-          path: release/*
+          name: 0.0.1-${{ matrix.system }}
+          path: release/sneck-0.0.1-*
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
-
-  # The only job that may write, and it runs no code from the build.
-  publish:
-    name: Publish
-    needs: build
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: write
-      id-token: write
-      attestations: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: release
-          merge-multiple: true
-      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: release/*
-      - name: Publish both releases
-        working-directory: release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          NOTES: >-
-            Not Sneck itself, but a test app for one visit to a Mac and a Windows PC:
-            ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.sha }}/docs/manual-checks/milestone-0.md
-        run: |
-          for version in 0.0.1 0.0.2; do
-            files=("sneck-$version-macos-arm64.tar.gz" "sneck-$version-windows-x64.zip")
-            mkdir "$version"
-            mv "${files[@]}" "$version"
-            (cd "$version" && sha256sum "${files[@]}" >SHA256SUMS && cat SHA256SUMS)
-            gh release create "v$version" "$version"/* \
-              --prerelease --target "$GITHUB_SHA" --title "Sneck test app $version" --notes "$NOTES"
-          done
+          name: 0.0.2-${{ matrix.system }}
+          path: release/sneck-0.0.2-*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

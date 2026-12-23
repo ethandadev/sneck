@@ -79,8 +79,10 @@ jobs:
       - name: Build the app
         run: pnpm tauri build --debug --no-bundle
 
-      # The test app of milestone 0. It tries what needs no person and no
+      # The test app of milestone 0. It tries what needs no person and asks for no
       # permission: the bundled programs, the clipboard, the hotkey and its windows.
+      # Where the system lets it press keys, it also clicks through an overlay and
+      # pastes ten times into the browser and a terminal.
       - name: Build the test app
         shell: bash
         run: |
