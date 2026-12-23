@@ -4,4 +4,5 @@ node_modules/
 dist/
 *.tsbuildinfo
 /apps/desktop/src-tauri/gen/
+/spikes/visit/gen/
 .DS_Store
