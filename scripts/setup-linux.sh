@@ -11,6 +11,7 @@ packages=(
   librsvg2-dev
   libssl-dev
   libwebkit2gtk-4.1-dev
+  llvm # llvm-rc, for the Windows type check
   perl
   pkg-config
   valgrind

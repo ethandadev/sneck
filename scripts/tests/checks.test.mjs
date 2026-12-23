@@ -12,6 +12,10 @@ import { after, test } from "node:test";
 
 const scripts = fileURLToPath(new URL("..", import.meta.url));
 const folders = [];
+
+// The git settings of this machine must not decide whether a test passes.
+process.env.GIT_CONFIG_GLOBAL = "/dev/null";
+process.env.GIT_CONFIG_NOSYSTEM = "1";
 after(() => folders.forEach((folder) => rmSync(folder, { recursive: true, force: true })));
 
 function temporaryFolder() {
@@ -29,6 +33,9 @@ function run(command, args, options = {}) {
 function repository() {
   const folder = temporaryFolder();
   assert.equal(run("git", ["init", "--quiet", folder]).status, 0);
+  for (const [key, value] of [["user.name", "Test"], ["user.email", noReply]]) {
+    assert.equal(run("git", ["config", key, value], { cwd: folder }).status, 0);
+  }
   return folder;
 }
 
@@ -222,8 +229,7 @@ for (const name of ["art/a.svg", "art/B.SVG", ".gitleaks.toml"]) {
     commit(folder, noReply);
     git("switch", "--quiet", "-");
     commit(folder, noReply);
-    git("-c", "commit.gpgSign=false", "-c", "user.name=Test", "-c", `user.email=${noReply}`,
-      "merge", "--quiet", "--no-ff", "--message", "test", "side");
+    git("merge", "--quiet", "--no-ff", "--message", "test", "side");
     const history = checkSecrets(folder);
     assert.equal(history.status, 1, history.output);
     assert.ok(!history.output.includes(secret));
