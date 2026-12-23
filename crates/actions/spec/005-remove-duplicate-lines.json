@@ -1,0 +1,24 @@
+{
+  "number": 5,
+  "id": "remove-duplicate-lines",
+  "title": "Remove duplicate lines",
+  "group": "text",
+  "kind": "useful",
+  "milestone": "1",
+  "does": "Keeps the first of each and says how many were removed",
+  "notes": "Capitals and spaces must match. Keeps blank lines",
+  "macos": "Rust only: a hash set of lines already seen, compared after NFC normalization with unicode-normalization 0.1.26, output in the original order. Permission is needed only for the selection and Paste (see action 1).",
+  "windows": "Same Rust code. No permission prompt. Always write CR LF to the clipboard.",
+  "edgeCases": [
+    "Compare lines without their line endings, so CR LF and LF copies match",
+    "é stored as one or two code points counts as the same. Keep the first line's original form",
+    "A line of only spaces or tabs counts as blank and is kept",
+    "Remove lines first, then rejoin, and add a final line break only if the input had one",
+    "Duplicates do not need to be next to each other",
+    "A trailing space makes two lines differ. Suggest action 3 if near matches remain",
+    "No duplicates: say so and offer no Paste",
+    "The number shown is lines removed, not distinct values. Say \"1 line removed\" for one"
+  ],
+  "test": "Input \"b\\na\\nb\\r\\nA\\n\\na\\n\\n\" gives \"b\\na\\nA\\n\\n\\n\" and \"2 lines removed\". Input \"a\\nb\\na\" gives \"a\\nb\" with no final line break and \"1 line removed\".",
+  "unverified": ""
+}

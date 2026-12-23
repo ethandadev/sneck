@@ -1,0 +1,24 @@
+{
+  "number": 31,
+  "id": "restart-shut-down-or-log-out",
+  "title": "Restart, shut down, or log out",
+  "group": "system",
+  "kind": "useful",
+  "milestone": "2b",
+  "does": "Asks open apps to close first, so they can still ask to save",
+  "notes": "Destroy. Never forces apps to close. macOS also shows its own question, and may ask for Automation",
+  "macos": "Send one Apple event to com.apple.loginwindow: kAEShowRestartDialog ('rrst'), kAEShowShutdownDialog ('rsdn'), or kAELogOut ('logo'). Never send kAERestart or kAEShutDown, because Apple warns they can lose unsaved data. Needs NSAppleEventsUsageDescription and the Apple Events entitlement.",
+  "windows": "ExitWindowsEx with EWX_REBOOT (0x2), EWX_POWEROFF (0x8), or EWX_LOGOFF (0x0), and reason 0x80000000 (other, planned). Enable SE_SHUTDOWN_NAME first for restart and shut down. Never add EWX_FORCE or EWX_FORCEIFHUNG. No permission prompt.",
+  "edgeCases": [
+    "Three separate operations, each with its own hold to confirm. The prompt names the operation and lists the open apps.",
+    "Both systems return before anything happens. Say 'requested', never 'done'.",
+    "An app with a save question can stop it. On macOS, loginwindow gives up after 45 seconds without an answer.",
+    "macOS stops background processes without waiting for them, which is one reason this is Destroy.",
+    "The launcher must accept the system's request to quit. A menu bar app that refuses to quit would block the user's own restart.",
+    "Save the launcher's own data before sending the request.",
+    "Windows does not start a second shutdown while one is in progress. Show that instead of a generic error.",
+    "Company policy can remove the Windows right to shut down. Show the reason."
+  ],
+  "test": "Fake Windows with TestClean and TestDirty open. Choose Restart and let go of the hold early. Expected: zero system calls. Choose Restart and hold to the end. Expected: exactly one ExitWindowsEx call with flags 0x2 and reason 0x80000000, and 'Restart requested. Windows is asking your apps to close.' On the fake Mac, a full hold sends exactly one 'rrst' event to com.apple.loginwindow and nothing else.",
+  "unverified": "The three dialog events on macOS 26.5 and 27. One developer sent the related restart and shut down events to loginwindow on macOS 27.2 and reported that they worked with no permission prompt (https://github.com/nicholas-lonsinger/kernova/pull/1814). Apple's documentation of these events dates from 2016."
+}

@@ -1,0 +1,21 @@
+{
+  "number": 91,
+  "id": "make-text-sarcastic",
+  "title": "Make text sarcastic",
+  "group": "silly",
+  "kind": "funny",
+  "milestone": "1",
+  "does": "Alternates small and capital letters, lIkE tHiS",
+  "notes": "Every word starts with a small letter. Links and code may stop working",
+  "macos": "Plain Rust code that ignores the system language. Converting needs no permission. Reading a selection or pasting needs Accessibility, renamed System & App Protection Override from macOS 27.3. Without it, use typed text or the clipboard. Check NSPasteboard.accessBehavior before reading the clipboard, and explain ask or always deny.",
+  "windows": "Same code, no permission. Selection through UI Automation, else one Ctrl+C, never in a terminal. Paste through SendInput, which cannot reach apps running as administrator and does not say so.",
+  "edgeCases": [
+    "Only spaces, tabs and line breaks start a new word: well-known gives wElL-kNoWn and don't gives dOn'T",
+    "Only letters count. Digits and punctuation are skipped and kept",
+    "If the small or capital form of a letter is longer than one character (ß, İ), leave it unchanged and do not count it: straße gives sTrAße",
+    "Text in a script without capitals gives \"Nothing to change\"",
+    "Tabs and line breaks survive exactly"
+  ],
+  "test": "Input: I don't have 2 minutes, OK? Expected: i dOn'T hAvE 2 mInUtEs, oK? This input is needed because two other rules I ran (counting every position, and never restarting) give different text for it.",
+  "unverified": "Whether macOS 26 or 27 asks before a clipboard read by default. Apple documents asking as the default, macOS 27.2 removed the test setting, and the 27.3 and 27.4 beta notes do not mention it. Applies to 91 to 95."
+}

@@ -1,0 +1,20 @@
+{
+  "number": 81,
+  "id": "invent-a-meeting-excuse",
+  "title": "Invent a meeting excuse",
+  "group": "office",
+  "kind": "funny",
+  "milestone": "1",
+  "does": "Choose believable, doubtful, or outrageous",
+  "notes": "Fixed original phrases, no AI. No excuse mentions illness, family, or a named person",
+  "macos": "Nothing system-specific for the excuse. Copy writes to NSPasteboard with no permission. The shared Paste button needs Accessibility on 26.5, which is called Device Control and Data Access in 27.0 to 27.2 and System & App Protection Override from 27.3. Pick the label from the running version.",
+  "windows": "Nothing system-specific for the excuse. Copy uses CF_UNICODETEXT with no permission. The shared Paste button uses SendInput, which Windows blocks without an error for apps running as administrator.",
+  "edgeCases": [
+    "Use a shuffled bag for each level. When the bag refills, never start with the excuse shown last.",
+    "Store the level with each phrase and test it, so an outrageous excuse never appears under believable.",
+    "If another app holds the Windows clipboard, retry briefly, then say copying failed. Never show Copied when it did not happen.",
+    "Believable excuses may really be sent, so a person must read the whole list before release."
+  ],
+  "test": "Test list for doubtful is exactly A, B, C. Choose doubtful and ask four times. Expected: the first three results are A, B, and C in some order, each once. The fourth is one of A, B, C and is not the same as the third. Nothing from the other two levels appears, and the clipboard is unchanged until Copy is pressed.",
+  "unverified": "Whether macOS 27.3 tells the launcher in advance that it may not paste into one particular app. Test the shared Paste button there after an upgrade."
+}

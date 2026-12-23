@@ -1,0 +1,26 @@
+{
+  "number": 7,
+  "id": "compare-two-texts",
+  "title": "Compare two texts",
+  "group": "text",
+  "kind": "useful",
+  "milestone": "2a",
+  "does": "Shows what changed between the last two different texts you copied",
+  "notes": "Needs clipboard history. Skips images and hidden items. The AI asks every time",
+  "macos": "Our own clipboard history, filled by checking NSPasteboard changeCount and reading only when it changes. Comparison in Rust with similar 3.3.0. No permission is needed to show the result. The background reads may need \"Paste from Other Apps\" set to Allow.",
+  "windows": "Our own clipboard history, filled by AddClipboardFormatListener and WM_CLIPBOARDUPDATE. Same Rust comparison. No permission prompt.",
+  "edgeCases": [
+    "Uses clipboard history, not the selection, so it is a named exception to the shared input rule",
+    "Fewer than two texts: say so and offer two boxes to type or paste into",
+    "Copying the same text twice counts once. Show the time and first line of both, with a way to swap them or pick others",
+    "Compare lines without their endings, and mention a final line break on one side separately",
+    "Differences only in line endings or in how é is stored: say \"Only invisible differences\"",
+    "Two very large, very different texts can take extremely long, so set the crate's deadline and run off the interface thread",
+    "Split changes inside a line at visible characters, so an emoji is not cut in half",
+    "Hidden items never appear here, and results stay out of logs and recent items",
+    "Mark added and removed text with signs as well as color",
+    "macOS checks for changes at intervals, so two copies made between checks lose the first"
+  ],
+  "test": "With history on, copy \"red\\ngreen\\nblue\", then \"red\\nGreen\\nblue\\nblack\\n\". The first copy is labeled older. red and blue are unchanged, \"green\" is removed, \"Green\" and \"black\" are added, and a note says only the newer text ends with a line break. With one text in history, a message asks for a second one and no comparison appears.",
+  "unverified": "Whether macOS 27 asks before background clipboard reads by default. Apple documents asking as the default, and 27.2 only removed the preview switch."
+}

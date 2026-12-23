@@ -1,0 +1,23 @@
+{
+  "number": 92,
+  "id": "flip-text-upside-down",
+  "title": "Flip text upside down",
+  "group": "silly",
+  "kind": "funny",
+  "milestone": "1",
+  "does": "Swaps in look-alike letters and reverses them, so it reads upside down",
+  "notes": "Lists any it cannot flip. Search and screen readers cannot make sense of the result",
+  "macos": "Fixed two-way table in Rust, reversed by grapheme cluster (unicode-segmentation crate). Converting needs no permission. Selection and paste as in 91.",
+  "windows": "Same code and table, no permission. Run a missing-glyph check over the whole table on both systems, because font coverage differs.",
+  "edgeCases": [
+    "Reverse the order of lines as well as the letters in each line",
+    "Never use U+05E4 (Hebrew) or U+061B (Arabic) as look-alikes. They are right-to-left and scramble the line",
+    "Prefer left-to-right or neutral forms with real Unicode names, such as U+A7B0 turned K, U+A7B1 turned T, U+2132 turned F and U+2141 turned G",
+    "A run of letters with no flipped form, including the spaces between its words, moves as one block, keeps its inner order and is listed: 'hi שלום you' gives 'noʎ שלום ᴉɥ'",
+    "Never split emoji families, flags or accented letters",
+    "Fold curly quotes and long dashes first. Flipping twice returns the folded text, not always the original",
+    "Build the table from Unicode data, not from another site's list"
+  ],
+  "test": "Input, two lines: 'send help' then 'now?'. Expected, two lines: '¿ʍou' then 'dlǝɥ puǝs'. Running it on that output gives back 'send help' then 'now?'.",
+  "unverified": "Which table characters the installed fonts on each system can draw. Any that fail the glyph check, digits included, must be left unflipped and listed."
+}

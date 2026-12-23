@@ -1,0 +1,23 @@
+{
+  "number": 63,
+  "id": "split-a-bill",
+  "title": "Split a bill",
+  "group": "everyday",
+  "kind": "useful",
+  "milestone": "1",
+  "does": "Works out the tip and shares that add up to the exact total",
+  "notes": "",
+  "macos": "No system API. Whole-number arithmetic in the currency's smallest unit. No permission.",
+  "windows": "Same shared code. No permission.",
+  "edgeCases": [
+    "Round the tip once, half up, add it, then divide. Work in whole cents, never floating point.",
+    "The first people in the list each pay one extra cent until the remainder is gone, and the result says so. Shares never differ by more than one cent.",
+    "JPY and KRW have no decimals and KWD has three. Use the right smallest unit.",
+    "Refuse zero people, part of a person, or a negative bill, with a message.",
+    "0.02 split 3 ways gives 0.01, 0.01, and 0.00. This is valid and still adds up.",
+    "Accept a 0% tip, a tip over 100%, and a tip typed as an amount.",
+    "Say whether the tip is worked out on the amount before or after tax."
+  ],
+  "test": "Input: bill 47.35, tip 18%, 4 people. Expected: tip 8.52 (from 8.523), total 55.87, shares 13.97, 13.97, 13.97, and 13.96, which add up to 55.87, with a line saying 3 people pay 0.01 more.",
+  "unverified": ""
+}

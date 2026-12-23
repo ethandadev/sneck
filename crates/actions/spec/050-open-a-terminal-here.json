@@ -1,0 +1,25 @@
+{
+  "number": 50,
+  "id": "open-a-terminal-here",
+  "title": "Open a terminal here",
+  "group": "files",
+  "kind": "useful",
+  "milestone": "2c",
+  "does": "Opens your terminal at the front Finder or File Explorer folder",
+  "notes": "Change. Uses the desktop if no folder window is open. macOS: Automation (Finder)",
+  "macos": "Find the folder as in action 41. Open it with NSWorkspace open(_:withApplicationAt:configuration:), using Terminal or the terminal app chosen in settings. Opening the app needs no Automation of its own. If Automation for Finder is refused, offer a folder picker.",
+  "windows": "Find the folder as in action 41. Start wt.exe with CreateProcessW, with lpCurrentDirectory set to the folder and only '-d .' as arguments. If wt is missing or its alias is off, start PowerShell in a new console with the same working folder. Never run as administrator.",
+  "edgeCases": [
+    "Never put the folder name in a command line. Windows Terminal splits its arguments at a semicolon, which is allowed in folder names, and the issue about this is still open",
+    "Never pass the path through a shell. Names may hold spaces, &, %, or quotes",
+    "A drive root such as D:\\ ends in a backslash and must still work",
+    "Places with no real folder, such as This PC, Home, Recents, search results, or the inside of a zip, are refused with a reason and no terminal opens",
+    "Use the active tab of File Explorer, not the first one",
+    "Check that the folder still exists, because a drive may have been ejected",
+    "The terminal's own settings decide between a new window and a new tab",
+    "A shell startup script can change the folder after opening",
+    "The AI must ask every time, because this opens another program"
+  ],
+  "test": "Input: a folder named 'R&D; notes (1)' open in front. Run the action, then type pwd on macOS or (Get-Location).Path in PowerShell. Expected: one terminal opens with one new tab and prints the full path, /Users/test/R&D; notes (1) on macOS or C:\\Test\\R&D; notes (1) on Windows. With D:\\ in front on Windows, expected D:\\. With This PC in front, expected 'This place has no folder' and no terminal.",
+  "unverified": "That '-d .' uses the launcher's working folder when Windows Terminal reuses an open window. That each supported Mac terminal opens at the folder. Check both on the computers."
+}

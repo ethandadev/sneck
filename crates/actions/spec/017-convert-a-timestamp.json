@@ -1,0 +1,25 @@
+{
+  "number": 17,
+  "id": "convert-a-timestamp",
+  "title": "Convert a timestamp",
+  "group": "developer",
+  "kind": "useful",
+  "milestone": "1",
+  "does": "Turns Unix seconds or milliseconds into a date, and back",
+  "notes": "Shows local time and UTC, and says which unit it assumed",
+  "macos": "Rust jiff crate 1.1.1 with its built-in IANA data (TimeZoneDatabase::bundled), so both computers agree. Only the zone name comes from the system. No permission for the conversion. Input and Paste as in action 11.",
+  "windows": "Same crate and same built-in data, with the zone name from Windows. No permission. The build fails if the built-in data is older than the current IANA release.",
+  "edgeCases": [
+    "Values of 100,000,000,000 or more, ignoring the sign, are read as milliseconds, otherwise seconds. This misreads milliseconds between 31 October 1966 and 3 March 1973, so the unit is always shown and can be switched",
+    "16 digits suggest microseconds and 19 digits nanoseconds. Offer those units",
+    "A local time that happens twice shows both results. A local time that does not exist says so",
+    "A date with no time means the first moment of that day in the zone shown, which is not always midnight",
+    "Accept YYYY-MM-DD and RFC 3339. Ask about dates such as 03/04/2026",
+    "0, negative numbers and decimals such as 1700000000.5 work",
+    "Show the UTC offset for that date, not today's offset",
+    "Outside the years -9999 to 9999, show a clear message",
+    "Notice a time zone change while the launcher is running"
+  ],
+  "test": "With the computer set to New York: 1798034400 shows \"Read as seconds\", 2026-12-23 09:00:00 (UTC-05:00) and 2026-12-23 14:00:00 UTC. 1798034400000 shows \"Read as milliseconds\" and the same times. Back: 2026-12-23 09:00:00 gives 1798034400 and 1798034400000. London, 2026-10-25 01:30: shows 1792888200 and 1792891800 and says this time happens twice. Cairo, 2026-04-24: gives 2026-04-24 01:00:00 (UTC+03:00), 1776981600, with a note that the clocks went forward.",
+  "unverified": "None"
+}

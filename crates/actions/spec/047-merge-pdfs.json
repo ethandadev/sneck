@@ -1,0 +1,25 @@
+{
+  "number": 47,
+  "id": "merge-pdfs",
+  "title": "Merge PDFs",
+  "group": "files",
+  "kind": "useful",
+  "milestone": "2c",
+  "does": "Joins the selected PDFs into a new file, in the order you set",
+  "notes": "Change. Never overwrites. Refuses password-protected PDFs. Warns if signatures, forms, or bookmarks would be lost. macOS: Automation (Finder)",
+  "macos": "Finder selection by Apple event, or a file picker. Merge with the lopdf crate on both systems, so results match and no extra library ships. PDFKit works on macOS only and is not used.",
+  "windows": "Explorer selection in view order as in action 42, then the same lopdf code. No permission needed.",
+  "edgeCases": [
+    "After loading, refuse if the trailer has an Encrypt entry or was_encrypted() is true. Do not wait for InvalidPassword. In lopdf 0.48 a locked file loads without an error and with no pages",
+    "Any load error or a page count of 0 is a refusal that names the file. Nothing is written",
+    "PDFs that open normally but limit printing or editing are also protected, and are refused",
+    "lopdf has no merge function. Copy inherited page size, crop, rotation, and resources onto each page, or pages can come out blank or the wrong size",
+    "Drop scripts, launch actions, and attachments",
+    "The list can be reordered before joining. The same file may appear twice",
+    "Write a temporary file, reopen it, and compare the page count, sizes, and rotations. Then rename without replacing",
+    "Skip cloud-only files, name them, and offer to download them",
+    "If lopdf fails the pinned test files, switch to PDFium and refuse any file where FPDF_GetSecurityHandlerRevision is not -1"
+  ],
+  "test": "Input: A.pdf with 2 portrait pages reading A1 and A2, and B.pdf with 3 pages reading B1, B2 (landscape), and B3. Order: B, then A. Expected: one new 5-page PDF reading B1, B2, B3, A1, A2, where only page 2 is landscape. Then add C.pdf, which opens normally but has an owner password, and separately D.pdf, which needs a password to open. Expected: a refusal naming C.pdf, a refusal naming D.pdf, and no output file either time.",
+  "unverified": "How well lopdf handles unusual PDFs from scanners and design apps. Pin a set of real files for the test."
+}

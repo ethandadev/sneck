@@ -1,0 +1,22 @@
+{
+  "number": 82,
+  "id": "give-myself-a-promotion",
+  "title": "Give myself a promotion",
+  "group": "office",
+  "kind": "funny",
+  "milestone": "1",
+  "does": "Each press makes your job title longer and grander, until it collapses",
+  "notes": "Starts from Assistant or a title you type. Saves nothing",
+  "macos": "Nothing system-specific and no permission. Runs inside the launcher window. Copy uses the shared code.",
+  "windows": "Same as macOS. No permission. Copy uses the shared code.",
+  "edgeCases": [
+    "Collapse on the eighth press, so the title never outgrows the window. Never repeat a part within one title.",
+    "Ignore key repeats, so holding Enter counts as one press.",
+    "Cap a typed title at 60 characters, turn line breaks into spaces, and show it as plain text.",
+    "With reduced motion, the collapse is a plain text change with no movement.",
+    "Screen readers hear the new title once per press.",
+    "The AI is never offered this one, because it only makes sense by hand."
+  ],
+  "test": "Start from Assistant. The test picker returns Senior, Global, Acting, Executive, Principal, Interim, Supreme in that order. After press 1: \"Senior Assistant\". After press 3: \"Acting Global Senior Assistant\". After press 7: \"Supreme Interim Principal Executive Acting Global Senior Assistant\" (66 characters). After press 8: \"The title collapsed under its own weight. You are back to Assistant.\"",
+  "unverified": ""
+}

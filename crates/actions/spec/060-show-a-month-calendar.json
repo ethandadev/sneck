@@ -1,0 +1,23 @@
+{
+  "number": 60,
+  "id": "show-a-month-calendar",
+  "title": "Show a month calendar",
+  "group": "time",
+  "kind": "useful",
+  "milestone": "1",
+  "does": "Shows any month, with ISO 8601 week numbers",
+  "notes": "Weeks start on the day set in your system",
+  "macos": "Grid and week numbers in Rust with jiff civil dates and ISOWeekDate. First day of the week from Calendar.current.firstWeekday, where 1 is Sunday. No permission needed.",
+  "windows": "Same grid and numbers. First day from GetLocaleInfoEx with LOCALE_IFIRSTDAYOFWEEK, where 0 is Monday and 6 is Sunday. Do not reuse the macOS mapping. No permission needed.",
+  "edgeCases": [
+    "When weeks start on Sunday or Saturday, one row covers two ISO weeks: label it with the ISO week of its Thursday",
+    "Early January can be week 52 or 53 of the year before, and late December can be week 1 of the next",
+    "Months need 4, 5 or 6 rows: keep the window height steady",
+    "Today's highlight moves at midnight, on wake and on a time zone change. Reset jiff's cached zone first",
+    "If the system calendar is not Gregorian, show the Gregorian one and say so",
+    "Mirror the layout for right-to-left languages",
+    "Give screen readers the full date for each day, not just the number"
+  ],
+  "test": "Open January 2027 with Monday as the first day. Expected: 5 rows numbered 53, 1, 2, 3, 4. Row 53 runs from Monday, December 28 to Sunday, January 3, and row 4 ends on Sunday, January 31. With Sunday as the first day. Expected: 6 rows numbered 53, 1, 2, 3, 4, 5, with January 3 starting the row numbered 1 and January 31 starting the row numbered 5.",
+  "unverified": ""
+}

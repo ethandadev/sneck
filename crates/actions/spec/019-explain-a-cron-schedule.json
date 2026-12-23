@@ -1,0 +1,27 @@
+{
+  "number": 19,
+  "id": "explain-a-cron-schedule",
+  "title": "Explain a cron schedule",
+  "group": "developer",
+  "kind": "useful",
+  "milestone": "1",
+  "does": "Gives plain words and the next five runs, in the time zone you choose",
+  "notes": "Five fields. Says when a schedule never runs or when cron programs disagree",
+  "macos": "Our own small parser in Rust, with jiff's built-in IANA data for the runs. The croner crate 5.1.1 is used only to cross-check in tests, because its rules differ. No permission for typed input. Input and Paste as in action 11.",
+  "windows": "Same shared code and time zone data, no permission. Windows has no cron, so the action only explains and never schedules anything.",
+  "edgeCases": [
+    "Starts in the computer's time zone, always shown, with a switch to UTC or another zone",
+    "If both day fields are set, either one can match. Say \"on day 1 and 15, and also every Friday\"",
+    "A day field that starts with *, such as */2, plus a weekday: macOS cron and cronie need both to match, while croner needs either. Show both readings",
+    "Names work in lists and ranges. fri-sun works in cronie, but by Apple's source it matches no weekday in macOS cron, so suggest 5-7",
+    "5/15 means from 5 to the end, every 15. macOS cron accepts it and cronie refuses it",
+    "*/35 in minutes runs at 0 and 35 of each hour. 0 and 7 both mean Sunday",
+    "@hourly, @daily, @midnight, @weekly, @monthly, @yearly and @annually work. @reboot has no next time",
+    "Replace names with numbers first, then allow only digits and * , - /. Refuse ?, L, W, # and ~ with a message",
+    "A sixth part made only of digits, cron symbols, or a month or day name is a six-field pattern and is refused. Anything else is shown as the command",
+    "Clock changes: mark the run and say that cron programs differ. cronie runs a fixed-time job once, and macOS has its special handling off by default",
+    "Stop searching after 50 years. The same weekday on 29 February comes back within 40 years, so no run in 50 years means never"
+  ],
+  "test": "Clock fixed at 2026-12-10 00:00, zone Europe/London. 30 4 1,15 * 5 says: at 04:30 on day 1 and 15 of the month, and also every Friday. Runs: Fri 11 Dec 2026, Tue 15 Dec 2026, Fri 18 Dec 2026, Fri 25 Dec 2026, Fri 1 Jan 2027, all at 04:30. 0 0 30 2 * says it never runs. 0 0 29 2 * gives 29 February 2028, 2032, 2036, 2040 and 2044. 0 9 * JUL WED is accepted. 0 0 ? * 1 and */10 * * * * * are refused with a reason.",
+  "unverified": "macOS cron behavior is read from Apple's published source, not run on a Mac."
+}

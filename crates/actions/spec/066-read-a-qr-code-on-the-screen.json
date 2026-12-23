@@ -1,0 +1,24 @@
+{
+  "number": 66,
+  "id": "read-a-qr-code-on-the-screen",
+  "title": "Read a QR code on the screen",
+  "group": "everyday",
+  "kind": "useful",
+  "milestone": "2c",
+  "does": "Shows the contents of each code and never opens links by itself",
+  "notes": "macOS: Screen & System Audio Recording. The AI asks every time",
+  "macos": "ScreenCaptureKit SCScreenshotManager (macOS 14 and later) for the image, then the same Rust decoder as Windows (rqrr or rxing). Check access with CGPreflightScreenCaptureAccess. Do not use the xcap crate, which calls an older capture function.",
+  "windows": "GetDC(NULL) with BitBlt for the image, then the same Rust decoder. No permission prompt is documented.",
+  "edgeCases": [
+    "Several codes: list them all, each with a small picture cut from the capture, so the user can see where it came from.",
+    "On Windows some protected windows are missing from a capture and others come out blank. When one is missing, a code behind it can be found, so the picture matters.",
+    "Permission missing on a Mac: say so and link to the settings page. Never say no code was found.",
+    "Hide the launcher first, so it does not cover a code or read its own from action 65.",
+    "Capture every display at full pixel size, including mixed scaling and negative coordinates.",
+    "Codes often hold Wi-Fi passwords or sign-in keys. Never save the image, never log the contents, and treat them as private.",
+    "Offer Open only for http and https, with the full address shown and hidden characters visible. Show everything else as text.",
+    "No code found: say so and offer to drag over a smaller area."
+  ],
+  "test": "Show two codes on screen holding https://example.com/?q=1&r=2 and WIFI:T:WPA;S:Test;P:secret;; and run the action. Expected: exactly two results with those exact strings (28 characters each), and no link opened. On a Mac without permission: the permission message, not \"no code found\".",
+  "unverified": "How often macOS 26 and 27 ask again for this permission."
+}

@@ -1,0 +1,25 @@
+{
+  "number": 36,
+  "id": "quit-all-other-apps",
+  "title": "Quit all other apps",
+  "group": "system",
+  "kind": "useful",
+  "milestone": "2b",
+  "does": "Asks every app except the one you were just using to close normally",
+  "notes": "Destroy. Lists the apps first. Finder, File Explorer, and this launcher stay open. Apps can still ask to save",
+  "macos": "Record NSWorkspace.frontmostApplication before the launcher opens. List runningApplications with the regular activation policy, minus Finder, the launcher, and the recorded app. Call terminate() on each and observe isTerminated. No Automation prompt expected.",
+  "windows": "Record GetForegroundWindow before the launcher opens. List visible, unowned, non-tool windows with EnumWindows, group them by real app, and leave out explorer.exe and the launcher. Send WM_CLOSE with PostMessageW. For a window hidden by the shell (DWMWA_CLOAKED value 2), use IVirtualDesktopManager to tell another desktop from a hidden Store window. No permission.",
+  "edgeCases": [
+    "Fix the list when the confirmation appears. Apps opened later are not closed.",
+    "No clear front app, such as the desktop or Finder in front: ask which app to keep.",
+    "Store apps share one host process. Identify each by its CoreWindow child, or keeping one would keep them all.",
+    "Include minimized windows and apps on other desktops, and say so.",
+    "Never move to force quit. After waiting, list the apps still open.",
+    "Never send a close message to the desktop or taskbar.",
+    "Keep every process of the app in front.",
+    "Windows apps that stay in the notification area count as 'window closed, still running'.",
+    "Nothing else open: say so without asking to confirm."
+  ],
+  "test": "Fake system with TestFront in front, TestClean with nothing unsaved, TestDirty with unsaved text and a save question, and one folder window. Run the action. Expected: the confirmation lists exactly 'TestClean, TestDirty' and says TestFront stays open. Let go early. Expected: no close request. Hold to the end. Expected: two close requests, then 'Closed 1 app. Still open: TestDirty.' TestFront, the launcher, and the folder window are unchanged.",
+  "unverified": "Finding the real app behind a full-screen Store app is reported to fail at times. No Automation prompt on macOS is expected but not confirmed."
+}

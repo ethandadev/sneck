@@ -1,0 +1,23 @@
+{
+  "number": 15,
+  "id": "generate-uuids",
+  "title": "Generate UUIDs",
+  "group": "developer",
+  "kind": "useful",
+  "milestone": "1",
+  "does": "Makes version 4 or 7, one or many",
+  "notes": "Up to 10,000 at once. Version 7 reveals when it was made",
+  "macos": "Rust uuid crate 1.30.0: new_v4 and now_v7, with random bytes from the system. No permission, except Accessibility for the Paste button.",
+  "windows": "Same crate and calls, no permission. Paste as in action 11.",
+  "edgeCases": [
+    "The seeded generator is compiled into tests only. The shipped app must use the system's secure random source",
+    "Use now_v7, which guarantees order within one process. new_v7 does not promise it",
+    "If the clock moves back between two runs, version 7 ids can sort out of order. Say nothing false about order across restarts",
+    "Refuse 0, negative and non-numeric counts, and anything over 10,000",
+    "Copy one per line, lowercase with hyphens and no blank line at the end. Uppercase and no hyphens are options",
+    "Paste exactly the list that was shown. Never generate again on Paste",
+    "Never offer a UUID as a password"
+  ],
+  "test": "Test build with the RFC 9562 example inputs. Version 4 from random bytes 919108F752D133205BACF847DB4148A8 gives 919108f7-52d1-4320-9bac-f847db4148a8. Version 7 from 1645557742000 ms and random bytes 0CC318C4DC0C0C07398F gives 017f22e2-79b0-7cc3-98c4-dc0c0c07398f. Shipped build: 1,000 version 7 ids are all different and already sorted, each with 7 as hex digit 13 and 8, 9, a or b as hex digit 17.",
+  "unverified": "The 10,000 limit is a proposal, not a sourced number."
+}

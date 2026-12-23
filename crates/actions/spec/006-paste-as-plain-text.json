@@ -1,0 +1,28 @@
+{
+  "number": 6,
+  "id": "paste-as-plain-text",
+  "title": "Paste as plain text",
+  "group": "text",
+  "kind": "useful",
+  "milestone": "2a",
+  "does": "Pastes the clipboard text without its formatting",
+  "notes": "Change. macOS: Accessibility. The clipboard keeps the plain version",
+  "macos": "Shared across versions: read the string from NSPasteboard, query the target app before hiding the launcher, write only the plain string, wait until that app is in front, then post Command+V with CGEvent. Up to 27.2, check AXIsProcessTrusted and CGPreflightPostEventAccess. From 27.3, do not block on CGPreflightPostEventAccess, because two projects saw it return false while the paste worked. Instead read the focused element of AXUIElementCreateApplication(pid). On error -25211, send no keystroke, leave the plain text on the clipboard and say \"Allow this app, then press Command+V\". The permission is Accessibility on 26, Device Control and Data Access before 27.3, and System & App Protection Override from 27.3. Permissions granted earlier stay in effect.",
+  "windows": "Read CF_UNICODETEXT, empty the clipboard, write only CF_UNICODETEXT, return focus with SetForegroundWindow, then SendInput Ctrl+V. No permission prompt. Apps running as administrator block it with no error, so the launcher never claims success. If it cannot confirm focus, it says \"Copied. Press Ctrl+V\".",
+  "edgeCases": [
+    "Uses only the clipboard, never the selection. The result row shows the text before Enter",
+    "A hidden item, such as a password, shows \"Hidden item. Use it?\" and needs a second press",
+    "When rewriting a hidden item, keep its privacy marks. macOS: org.nspasteboard.ConcealedType and prepareForNewContents with currentHostOnly. Windows: all three clipboard exclusion formats",
+    "Remove control characters except tabs and line breaks, and show a preview if any were removed",
+    "Show a preview before pasting several lines into a terminal. Terminal has its own paste warning from macOS 26.4, so do not try to avoid it",
+    "Image or files only: say there is no text, paste nothing and leave the clipboard alone",
+    "Wait until the keys that started the action are released, because held keys change the keystroke",
+    "Find the key that types v in the current keyboard layout",
+    "If the target app closed or did not come back to the front, send nothing",
+    "Clipboard locked by another app on Windows: retry briefly, then say so",
+    "Do not add our own rewrite to clipboard history",
+    "Bullets and tabs from tables are text, so they stay"
+  ],
+  "test": "Copy \"Hello world 👋\" in bold red from a web page. Put the cursor in a blue italic sentence and run it. \"Hello world 👋\" appears once in blue italic, the editor has focus, and the clipboard has no HTML or RTF. Copy an image and run it: nothing is pasted, the image is still on the clipboard, and a message says there is no text. On macOS with the permission removed: nothing is pasted, the plain text is on the clipboard, and the message says to press Command+V.",
+  "unverified": "All 27.3 behavior comes from two developers testing beta 2 (26C5047e), and only one of them tested an app that was not allowed. Rerun the paste test on the released 27.3. The Apple forum thread cited by the review could not be opened. Which terminals and remote desktop apps ignore Ctrl+V."
+}

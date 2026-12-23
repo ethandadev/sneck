@@ -1,0 +1,27 @@
+{
+  "number": 8,
+  "id": "find-and-replace",
+  "title": "Find and replace",
+  "group": "text",
+  "kind": "useful",
+  "milestone": "1",
+  "does": "Replaces plain text or a regular expression, with a live preview",
+  "notes": "No look-around or backreferences",
+  "macos": "Rust only: regex 1.13.2, the same engine as actions 18 and 43. Plain mode uses regex::escape and NoExpand. Permission is needed only for the selection and Paste (see action 1).",
+  "windows": "Same Rust code. No permission prompt. Always write CR LF to the clipboard.",
+  "edgeCases": [
+    "Works only on the text shown in the launcher, not the whole document. Say so, and show the number of matches",
+    "Convert line endings to LF before matching and restore them afterward, or replacing \\n leaves a hidden carriage return on each line",
+    "Plain mode keeps $ and \\n as typed",
+    "In expression mode $1a means a group named 1a and inserts nothing. Suggest ${1}a and warn when a group does not exist. $$ is a dollar sign",
+    "Turn on multi-line mode so ^ and $ work on each line, and show the switch",
+    "Matching is case-sensitive by default, with a visible switch",
+    "An empty find box does nothing",
+    "A pattern that can match nothing, such as x*, inserts text between characters, so show the count before Paste",
+    "While a pattern is half typed, keep the last good preview and show where the problem is",
+    "Set size_limit, cap the output size, run off the interface thread and cancel old previews, because finding every match can take longer than one search",
+    "Never use the web view's own regular expressions"
+  ],
+  "test": "Expression mode: \"ann@home bob@work\", find \"(\\w+)@(\\w+)\", replace \"$2 at $1\" gives \"home at ann work at bob\" with 2 matches. Plain mode: \"a.b a+b\", find \"a.b\", replace \"$1\" gives \"$1 a+b\" with 1 match. Expression mode: \"a\\r\\nb\\r\\nc\", find \"\\n\", replace \", \" gives \"a, b, c\" with 2 matches on both systems. Replacement \"$1_x\" warns that no group is named 1_x.",
+  "unverified": ""
+}

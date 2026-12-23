@@ -1,0 +1,27 @@
+{
+  "number": 44,
+  "id": "compress-files",
+  "title": "Compress files",
+  "group": "files",
+  "kind": "useful",
+  "milestone": "2c",
+  "does": "Puts the selected files and folders in one zip next to the originals",
+  "notes": "Change. Never overwrites. Asks where to save if the originals are in different folders. macOS: Automation (Finder)",
+  "macos": "Finder selection by Apple event, or a file picker. Write with the zip crate, Deflate only, storing links as links and keeping run permissions. Use /usr/bin/ditto -c -k --keepParent only when one app bundle is selected, because it takes a single source and adds extra entries for ordinary files. Finish with renamex_np and RENAME_EXCL. If the drive lacks it, create the final name directly with O_EXCL and delete it on failure.",
+  "windows": "Explorer selection in view order as in action 42. Write with the zip crate, Deflate only. Finish with MoveFileExW without replacing. No permission beyond write access to the folder.",
+  "edgeCases": [
+    "One item gives 'name.zip' and several give 'Archive.zip'. A taken name becomes 'Archive 2.zip'",
+    "Write to a temporary name first, and remove it on cancel or a full disk",
+    "Set each entry's time from the file's modified time in local time. The zip crate otherwise writes the current UTC time",
+    "Entries over 4 GiB need the large file option",
+    "Never follow a link out of the selection, and never include the new zip in itself",
+    "Use forward slashes and relative names inside the zip, with no drive letters or user folder names",
+    "Say how many hidden files are included",
+    "Skip cloud-only files, say how many, and offer to download them",
+    "Finder tags and other extra attributes are not kept",
+    "An app bundle selected with other files: ask the user to zip the app by itself",
+    "Undo moves the zip to the trash if it is unchanged"
+  ],
+  "test": "Input: a computer not set to UTC, and a folder with hello.txt containing the 5 bytes 'hello' and modified on 2026-03-05 at 14:30:00 local time, an empty café.txt, and an existing Archive.zip. Select the two text files. Expected: a new 'Archive 2.zip' with exactly 2 entries: hello.txt (5 bytes, CRC-32 3610A686, time 2026-03-05 14:30:00) and café.txt (0 bytes, CRC-32 00000000). Archive.zip is byte-for-byte unchanged. The new zip opens in Finder and File Explorer.",
+  "unverified": "That a signed app still passes codesign --verify --deep --strict after a round trip. Test it on the Mac. The zip crate released 9.10.1 on 2026-12-22, so pin a version and check it."
+}

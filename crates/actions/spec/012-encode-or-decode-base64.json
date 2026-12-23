@@ -1,0 +1,26 @@
+{
+  "number": 12,
+  "id": "encode-or-decode-base64",
+  "title": "Encode or decode Base64",
+  "group": "developer",
+  "kind": "useful",
+  "milestone": "1",
+  "does": "Converts text to or from Base64, standard or URL-safe",
+  "notes": "If the result is not text, shows its size and first bytes instead",
+  "macos": "Rust, for example the base64 crate 0.23.1. No permission for the conversion. Input and Paste as in action 11.",
+  "windows": "Same Rust code, no permission. Input and Paste as in action 11.",
+  "edgeCases": [
+    "The user picks Encode or Decode. Never guess, because many ordinary words are valid Base64",
+    "Text means valid UTF-8 with no control characters except tab, line feed and carriage return. Otherwise Copy and Paste as text are off, and Save as file is offered",
+    "Save as file is a separate Change operation, never automatic, and never overwrites",
+    "White space such as PEM line breaks is removed as a stated step. Any other foreign character is an error with its position",
+    "Missing padding is accepted when decoding. An = in the middle, nonzero leftover bits, or a length of 1 more than a multiple of 4 is reported",
+    "A mix of + or / with - or _ in one input is refused",
+    "Padding follows a visible switch: on for standard, off for URL-safe",
+    "A data: prefix is removed only after saying so",
+    "Empty input gives empty output",
+    "Text copied on Windows can use CRLF, so the same paragraph can encode differently. Show the byte count"
+  ],
+  "test": "Encode \"👋 hi?\": standard gives 8J+RiyBoaT8= and URL-safe without padding gives 8J-RiyBoaT8. Decoding either returns \"👋 hi?\". Decode /+8= shows \"Not text\", 2 bytes, FF EF. Decode AAAA shows \"Not text\", 3 bytes, 00 00 00. Decode aGVs*G8= gives an error at character 5, the *.",
+  "unverified": "None"
+}

@@ -1,0 +1,25 @@
+{
+  "number": 11,
+  "id": "format-json",
+  "title": "Format JSON",
+  "group": "developer",
+  "kind": "useful",
+  "milestone": "1",
+  "does": "Formats or minifies, and points to the line and column of the first error",
+  "notes": "Numbers and key order stay exactly as written. Warns about repeated keys",
+  "macos": "Our own small RFC 8259 reader in Rust that copies every token as written and changes only the white space between tokens. No permission for the conversion. Shared by every text action (11 to 14 and 16 to 25): reading selected text and the Paste button need Accessibility, called System & App Protection Override from macOS 27.3. Check NSPasteboard accessBehavior before a clipboard read and say so if it is refused.",
+  "windows": "Same Rust code, no permission. Shared by every text action: selected text comes from UI Automation, which cannot read apps running as administrator. Paste into such an app is blocked without an error, so never claim it worked.",
+  "edgeCases": [
+    "Shared input rule: typed text, then selected text, then clipboard. Always label the source. If a selection exists but cannot be read, say so and offer the clipboard as a choice",
+    "Hidden clipboard items (marked concealed or excluded) are not used until the user agrees",
+    "Column counts visible characters (grapheme clusters) from 1, never bytes or UTF-16 units",
+    "Repeated keys: keep both and name the key in the warning",
+    "Comments, trailing commas, NaN, Infinity and single quotes are errors at the right place, never repaired silently",
+    "Lone surrogate escapes such as \\uDEAD are copied through unchanged",
+    "A lone value such as 42 is valid. One JSON value per line is not one document, so say that",
+    "A byte order mark at the start is accepted and never written. CRLF counts as one line break",
+    "Use no recursion. Cap output at 10 MB with a clear message, because deep nesting makes the indentation grow very fast"
+  ],
+  "test": "Input {\"id\":12345678901234567890,\"rate\":1.10,\"big\":1E400,\"id\":2} with 2 spaces gives exactly: {\\n  \"id\": 12345678901234567890,\\n  \"rate\": 1.10,\\n  \"big\": 1E400,\\n  \"id\": 2\\n} plus the warning that \"id\" appears twice. Minifying that returns the input byte for byte. Input {\"café\": 1,} gives an error at line 1, column 12, also when é is stored as e plus a separate accent. Input {\"😀\": 1,} gives line 1, column 9.",
+  "unverified": "Whether macOS now shows a clipboard prompt by default. Apple documents \"ask\" as the default and macOS 27.2 removed the preview switch, but no note says it is enforced. The 10 MB cap is a proposal."
+}

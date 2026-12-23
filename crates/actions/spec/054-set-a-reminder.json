@@ -1,0 +1,27 @@
+{
+  "number": 54,
+  "id": "set-a-reminder",
+  "title": "Set a reminder",
+  "group": "time",
+  "kind": "useful",
+  "milestone": "2a",
+  "does": "Accepts \"tomorrow 9am\" and shows the exact date and time before saving",
+  "notes": "Change. Listing reminders is Read. macOS: Notifications. Needs the launcher running. Late reminders show on wake or when it next starts",
+  "macos": "Save the text, local date and time, and IANA zone in the encrypted database, with UTC only as a cached value. Fire from the launcher's own scheduler. Re-check at start, on NSWorkspace.didWakeNotification, on clock and time zone changes, and on a short periodic tick. Call jiff::tz::reset_system_time_zone_cache() before re-reading the zone, because jiff caches it for 5 minutes. Alerts and permission as in action 51. Offer to start at login with SMAppService.",
+  "windows": "Same storage and scheduler. Do not use ScheduledToastNotification: Windows drops it if the computer is off at the due time and stays off for more than 5 minutes. Wake registration, toast and fallback window as in action 51, plus WM_TIMECHANGE. Done and Snooze buttons need a ToastActivatorCLSID on the Start menu shortcut and a COM server that implements INotificationActivationCallback, so they work when the launcher is closed. No prompt.",
+  "edgeCases": [
+    "\"9am\" typed at 10am means tomorrow, and the preview shows the weekday and full date",
+    "\"tomorrow\" just after midnight means the next calendar day",
+    "\"next Friday\" is ambiguous and 03/04 depends on region: always show the full date before saving",
+    "Show an error for time words it did not understand. Never ignore them",
+    "Refuse times in the past",
+    "For a time that daylight saving skips or repeats, show the time that will be used",
+    "\"in 2 days\" means calendar days and \"in 48 hours\" means elapsed time",
+    "When zone rules change, the saved local time wins: recalculate UTC for every pending reminder at start and say if one moved",
+    "While traveling, keep the same instant and show it in the current zone",
+    "Several late reminders come as one grouped alert, each marked with how late it is",
+    "Never alert twice after a crash: record delivery, and test a crash just before and just after the alert"
+  ],
+  "test": "Fake clock at Wednesday, December 23, 2026, 23:30, America/New_York. Input \"tomorrow 9am call the bank\". Expected preview: \"Call the bank, Thursday, December 24, 2026, 9:00 AM\", with UTC 2026-12-24T14:00:00Z. Keep the launcher closed until 09:20 that day. Expected at start: exactly one alert marked \"20 minutes late\", and none at the next start.",
+  "unverified": "The COM activator steps come from an old Microsoft page marked pre-release, so test Snooze with the launcher closed. Apple does not document what its own scheduled notifications do after a long sleep, which is why they are not used."
+}

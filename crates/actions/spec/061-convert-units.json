@@ -1,0 +1,24 @@
+{
+  "number": 61,
+  "id": "convert-units",
+  "title": "Convert units",
+  "group": "everyday",
+  "kind": "useful",
+  "milestone": "1",
+  "does": "Covers length, weight, temperature, volume, area, speed, and data size",
+  "notes": "Names US and UK units, and keeps MB and MiB apart",
+  "macos": "No system API. Shared Rust code with decimal arithmetic and exact definitions. No permission.",
+  "windows": "Same shared code. No permission.",
+  "edgeCases": [
+    "Gallon, pint, and fluid ounce differ between the US and UK. Default from a setting and always show the full name. 1 US gallon = 3.785411784 L, 1 UK gallon = 4.54609 L.",
+    "Ton has three meanings: metric 1,000 kg, US short 907.18474 kg, UK long 1,016.0469088 kg. Show all three names.",
+    "oz is weight and fl oz is volume. Refuse to convert between them and say why.",
+    "MB, Mb, MiB, and Mbit differ only in case. Match data units before changing case. 1 GiB = 1.073741824 GB.",
+    "Refuse temperatures below absolute zero (-273.15 °C, -459.67 °F). Temperature needs an offset, not only a factor. -40 °C = -40 °F and 100 °F = 37.7778 °C.",
+    "Use the international foot for area: 1 acre = 4046.8564224 m². NIST Appendix B.9 still lists 4046.873, which uses the older survey foot.",
+    "Accept 5 ft 11 in and 5'11\", including curly quotes, and decimal commas. Show how an ambiguous 1,234 was read.",
+    "Round only for display. Never feed a rounded value into a second conversion."
+  ],
+  "test": "Input: 5 ft 11 in to cm. Expected: exactly 180.34 cm (71 in x 2.54). In the same test, -300 °C to °F gives the below absolute zero message and no number.",
+  "unverified": ""
+}

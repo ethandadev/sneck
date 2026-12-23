@@ -1,0 +1,26 @@
+{
+  "number": 70,
+  "id": "check-the-weather",
+  "title": "Check the weather",
+  "group": "everyday",
+  "kind": "useful",
+  "milestone": "2a",
+  "does": "Shows a current estimate and a 7-day forecast for a place you type",
+  "notes": "Network. Contacts Open-Meteo, which receives the place and your IP address",
+  "macos": "Two HTTPS GETs from Rust: place search at geocoding-api.open-meteo.com, then the forecast at api.open-meteo.com with timezone=auto and timeformat=unixtime. No key and no location permission.",
+  "windows": "Same requests and code. No permission. Windows location is never used.",
+  "edgeCases": [
+    "Send only on Enter, never per keystroke. Save chosen places so repeat checks skip the search.",
+    "Several matches: show region and country and let the user choose. Some places have no region, so build the label from what is present. No results list means place not found.",
+    "Say \"Model estimate for 6:00 PM\", never that it was measured. Show when it was downloaded. The models refresh every few hours, and outside North America and Central Europe the quarter-hour values are interpolated.",
+    "Convert times with the returned time zone name. The local times in the reply ignore clock changes.",
+    "The 7 days include today.",
+    "Too many requests: there are limits per minute, hour, and day. Read the reason in the reply to choose the wait. If unclear, say busy, try again later. Show the last saved result with its age and do not retry in a loop.",
+    "Turn every listed weather code into words in the app's own style, and show an unlisted code as unknown. Draw original icons.",
+    "Let the user choose °F or °C. Never show -0.",
+    "Beside the result: \"Weather data by Open-Meteo.com\" as a link, the CC BY 4.0 link, and \"Places: GeoNames\".",
+    "Say that Open-Meteo deletes its logs after 90 days. The AI asks every time and shows the exact place."
+  ],
+  "test": "With saved replies and the computer set to London time, type Springfield and press Enter. Expected: a list with Springfield, Missouri, United States and Springfield, Illinois, United States, and no forecast request yet. Choose Illinois: the request uses 39.80172 and -89.64371. The saved reply has current time 1798070400, America/Chicago, 28.4 °F, downloaded 5 minutes ago. Expected: 28 °F, \"Model estimate for 6:00 PM\", \"Downloaded 5 minutes ago\", 7 days, and the Open-Meteo link.",
+  "unverified": "The wording of the daily limit message, seen only in a user report."
+}

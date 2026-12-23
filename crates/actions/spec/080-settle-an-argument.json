@@ -1,0 +1,26 @@
+{
+  "number": 80,
+  "id": "settle-an-argument",
+  "title": "Settle an argument",
+  "group": "games",
+  "kind": "funny",
+  "milestone": "1",
+  "does": "Takes two names and issues a formal ruling at random, with no appeals",
+  "notes": "The ruling says it was random. Names are not saved unless you copy the ruling",
+  "macos": "Shared Rust code: two text fields, a 50/50 draw and original templates. No permission.",
+  "windows": "Same code. No permission.",
+  "edgeCases": [
+    "If a name is blank, ask for it and give no ruling.",
+    "If the names match after trimming and ignoring case, such as \"Ada\" and \" ada \", ask for two different names.",
+    "Draw the winner separately from the template, so the order of the names never matters.",
+    "Limit names to 60 characters. Remove line breaks, control characters, U+202A to U+202E and U+2066 to U+2069.",
+    "On screen, isolate each name's text direction. In copied text, wrap a name in U+2068 and U+2069 only if it contains right-to-left letters, so ordinary copies hold no hidden characters. Test a name containing U+2069 followed by right-to-left text.",
+    "Show names as plain text, never as HTML.",
+    "Every template starts with an English word and says the result was random. None uses pronouns, possessives or insults.",
+    "Copying puts both names in clipboard history like any other copied text. Check the database and logs before Copy is pressed.",
+    "Running it again is a new ruling and may go the other way.",
+    "Use the shared Enter check from action 73. Never send the ruling anywhere."
+  ],
+  "test": "Input: names \"Ada\" and \"<b>Sam</b>\", with scripted draws for the second name and test template 1. Expected, on screen and when copied: \"In the matter of Ada and <b>Sam</b>, the ruling goes to <b>Sam</b>. It was made at random.\" The tags appear as typed, not as bold. Before Copy is pressed, neither name is in the database or logs.",
+  "unverified": "The 60-character limit is a design choice, not a sourced fact."
+}

@@ -1,0 +1,26 @@
+{
+  "number": 1,
+  "id": "change-case",
+  "title": "Change case",
+  "group": "text",
+  "kind": "useful",
+  "milestone": "1",
+  "does": "Upper, lower, title, sentence, camel, snake, kebab, or web address style",
+  "notes": "Sentence case also lowercases names and acronyms",
+  "macos": "Rust only: icu_casemap 2.4.0 for language-aware case, plus our own word splitter. deunicode 1.6.2 is used only for web address style. Shared by every text action: note the front app's process id before the launcher opens, create that app's element with AXUIElementCreateApplication(pid), then read its focused element and kAXSelectedTextAttribute. Error -25211 means this app is not allowed, never an empty selection. The permission is Accessibility on 26, Device Control and Data Access before 27.3, and System & App Protection Override from 27.3. Copy needs no permission. Clipboard reads may ask first, so handle all four accessBehavior values. Write back the original line endings.",
+  "windows": "Same Rust code. Selection through UI Automation TextPattern GetSelection, else CF_UNICODETEXT. Paste is SendInput Ctrl+V. No permission prompt. Apps running as administrator cannot be read or pasted into. Always write CR LF to the clipboard.",
+  "edgeCases": [
+    "Work on LF inside the app and handle each line separately, because a line break is not a word boundary in case libraries",
+    "Title case: capitalize the first letter of every word, and an apostrophe inside a word does not start a new one. Pass one word at a time to the title mapper",
+    "Title case keeps the rest of each word if the line has any lowercase letter, and lowercases the rest if the line is all capitals, so NASA alone becomes Nasa",
+    "Digits stay with the letters before them, so vector4d stays one word",
+    "ß becomes SS in upper case, and lowering it again does not restore ß",
+    "Greek final sigma: ΟΔΟΣ becomes οδος. Turkish and Azeri i need the language passed in",
+    "Web address style: drop apostrophes inside words, turn everything except letters, marks and numbers into spaces, then convert to Latin letters, lowercase and join with hyphens",
+    "Kebab case keeps accents. Web address style removes them",
+    "Web address style with nothing left, such as !!!, shows a message and offers no Paste",
+    "Say whether the text came from typing, the selection or the clipboard. Text without letter case comes back unchanged and says so"
+  ],
+  "test": "Input \"HTTPRequest count\\nuser_id\". Snake gives \"http_request_count\\nuser_id\". Camel gives \"httpRequestCount\\nuserId\". Upper case of \"straße\" gives \"STRASSE\". Title case of \"don't panic at the NASA lab\" gives \"Don't Panic At The NASA Lab\". Web address style of \"  Don’t Panic: 10 Crème Brûlée Tips & Tricks!  \" gives \"dont-panic-10-creme-brulee-tips-tricks\", and running it again changes nothing. Web address style of \"Save €5 at 25°C™\" gives \"save-5-at-25-c\".",
+  "unverified": "Whether macOS 27.3 as released behaves like beta 2 when only some apps are allowed. Whether macOS 27 shows the clipboard question by default. The exact 27.x versions that used the name Device Control and Data Access: Apple's 27.3 notes confirm only that it came just before the split."
+}

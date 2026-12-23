@@ -1,0 +1,26 @@
+{
+  "number": 32,
+  "id": "mute-or-unmute-the-microphone",
+  "title": "Mute or unmute the microphone",
+  "group": "system",
+  "kind": "useful",
+  "milestone": "2b",
+  "does": "Acts on the default microphone, not others an app may be using",
+  "notes": "Change. Some apps can turn it back on while they record, and some microphones cannot be muted",
+  "macos": "Core Audio on kAudioHardwarePropertyDefaultInputDevice, input scope: kAudioDevicePropertyMute if it exists and is settable, then read it back and listen for changes. To see which apps are recording, use kAudioHardwarePropertyProcessObjectList with kAudioProcessPropertyIsRunningInput. No Microphone permission expected, because nothing is recorded.",
+  "windows": "GetDefaultAudioEndpoint(eCapture) for eConsole, eMultimedia, and eCommunications, with duplicates removed. IAudioEndpointVolume SetMute on each, then GetMute. QueryHardwareSupport shows whether the mute is in hardware. List other active microphones and their sessions. No permission.",
+  "edgeCases": [
+    "Mute and Unmute are two operations. Enter runs Mute if any default microphone is live, and Unmute only if all are muted, whoever muted them.",
+    "Windows has separate default microphones for general use and for calls. Always handle both.",
+    "Undo restores the exact earlier state of each microphone.",
+    "If another app clears the mute, warn at once: 'Another app turned the microphone back on'.",
+    "Windows microphone without hardware mute: 'Muted. An app with exclusive control of this microphone may still hear it'.",
+    "macOS microphone with no mute control: setting the level to 0 is not a mute. Show 'Microphone level set to its lowest. It may still pick up sound'.",
+    "A new default microphone, such as a headset, is live when it connects. Warn about it.",
+    "Record the muted device before muting, and check it at the next launch after a crash.",
+    "On macOS, name the recording app, as in 'Zoom is using a microphone'. It may be using the muted one. Never say that no other microphone is in use.",
+    "The AI asks every time, and unmuting shows 'Microphone is live'."
+  ],
+  "test": "Fake Windows PC, all microphones with hardware mute. Default input Desk Mic is live, default for calls Headset is already muted, and another app is using USB Mic. Run the action. Expected: Desk Mic and Headset both read back muted, USB Mic is unchanged, and the launcher shows 'Muted Desk Mic and Headset. USB Mic is still in use.' Run it again. Expected: both read back live, and the launcher shows 'Microphone is live: Desk Mic and Headset'.",
+  "unverified": "The exact macOS version that added the per-process recording property (believed 14.2 or later, so fine on 26.5). That muting needs no Microphone permission rests on a developer report. Test with a real call on both systems."
+}

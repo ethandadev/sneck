@@ -1,0 +1,26 @@
+{
+  "number": 51,
+  "id": "start-a-timer",
+  "title": "Start a timer",
+  "group": "time",
+  "kind": "useful",
+  "milestone": "2a",
+  "does": "Accepts \"10m\" or \"1h 30m\", and several can run at once",
+  "notes": "Change. Listing timers is Read. macOS: Notifications. A timer that ends during sleep alerts on wake",
+  "macos": "The Rust core owns the schedule and the web view only draws it. Measure with clock_gettime(CLOCK_MONOTONIC_RAW), which counts time asleep. Re-check every timer on NSWorkspace.didWakeNotification and on a short periodic tick. While a timer runs, hold ProcessInfo.beginActivity(.userInitiatedAllowingIdleSystemSleep) so App Nap does not slow it. Alert with UNUserNotificationCenter: set the delegate before launch finishes, implement willPresent to return banner, list and sound, request .alert and .sound, and set content.sound. Ask for Notifications when the first timer is set. If refused or never asked, show the launcher's own alert window.",
+  "windows": "Same Rust scheduler, measured with QueryPerformanceCounter, which counts sleep, hibernate and connected standby. Do not use a relative SetWaitableTimerEx, which stops counting during sleep since Windows 8. At startup call RegisterSuspendResumeNotification on a real top-level window, handle PBT_APMRESUMEAUTOMATIC and PBT_APMRESUMESUSPEND, and also re-check on a short periodic tick. Alert with a toast that uses scenario=\"reminder\" and a background Done button. The install script must create a Start menu shortcut with an AppUserModelID. No prompt. Read ToastNotifier.Setting before each alert and use the launcher's own alert window if notifications are off.",
+  "edgeCases": [
+    "A bare \"10\" means minutes, and the finish time is shown before it starts",
+    "\"1:30\" could mean 1 min 30 s or 1 h 30 min: ask, never guess",
+    "Reject zero, negatives, unknown units and leftover text that looks like a duration. \"90m\" and \"1h 90m\" are fine",
+    "Changing the clock or time zone must not change a running timer",
+    "After a launcher crash the same monotonic clock still applies. After a computer restart use the saved UTC finish time and mark expired timers as late",
+    "Two timers that end in the same second give two alerts, each with its label",
+    "Do Not Disturb or Focus can hide the banner, so keep a visible finished state in the launcher",
+    "Closing or hiding the launcher window must not cancel timers",
+    "At most 50 active timers (the safety reviewer's number)",
+    "Do not use tauri-plugin-notification to check permission: on desktop it always reports Granted"
+  ],
+  "test": "Fake clock. At t=0 enter \"10m\" and \"1h 30m\". Expected: two timers, 600 s and 5400 s. Simulate sleep from minute 5 to minute 25. Expected at wake: exactly one alert, for the 10m timer, marked \"Finished 15 minutes ago\", and the other shows 1:05:00 left. Move the wall clock forward 1 hour. Expected: still 1:05:00.",
+  "unverified": "How soon the alert appears after wake on a real Modern Standby laptop. Whether a background toast button works from an unpackaged app without a COM activator. Apple lists a macOS 27.2 bug where a clean install may not ask about notifications for some Apple apps. I found no note that 27.3 fixes it or that it affects other apps."
+}

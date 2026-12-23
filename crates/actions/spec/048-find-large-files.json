@@ -1,0 +1,26 @@
+{
+  "number": 48,
+  "id": "find-large-files",
+  "title": "Find large files",
+  "group": "files",
+  "kind": "useful",
+  "milestone": "2c",
+  "does": "Lists the largest files in a folder you choose, with the disk space they use",
+  "notes": "Names any folders it could not read. Never downloads cloud-only files",
+  "macos": "Folder chosen in an open panel, then a folder walk using st_size and st_blocks x 512. Turn off cloud downloads with setiopolicy_np on every scanning thread, or for a separate scanning process. List folders that return EDEADLK as 'cloud only, not scanned'. Automation is not needed. Full Disk Access is never requested.",
+  "windows": "IFileOpenDialog with FOS_PICKFOLDERS, then GetFileInformationByHandleEx with FileIdBothDirectoryInfo. It gives the size, AllocationSize, attributes, and file id without opening each file. On ReFS use FileIdExtdDirectoryInfo for the 128-bit id. Do not use GetCompressedFileSizeW, which repeats the plain size for ordinary files. No permission needed.",
+  "edgeCases": [
+    "Do not follow symbolic links or junctions",
+    "Show a file with several hard links once, by drive and file id, with its other names",
+    "Windows can keep an old size in the listing for a second hard link. Read the size again from the file itself before showing a row",
+    "Do not enter cloud-only folders or open cloud-only files on Windows (the two RECALL attributes)",
+    "macOS 27 blocks other apps' data without a prompt. List those folders as not read",
+    "An app or photo library counts as one item, because removing files inside it does damage",
+    "Show progress and a cancel button. A file deleted during the scan does not stop it",
+    "Use long-path form on Windows",
+    "Show units as each system does: 1 GB is 1,000,000,000 bytes in Finder, and File Explorer counts in 1024s",
+    "There is no delete button. The AI must ask every time, because file names are private"
+  ],
+  "test": "Input: a drive with 4 KB blocks and compression off. The folder holds a.bin (3,000,000 bytes) and a hard link a2.bin to it, b.bin (2,000,000), c.bin (1,000,000), sparse.bin (5,000,000 bytes long with no data written), a link to an outside folder with a 9,000,000-byte file, and one subfolder with read access removed. Expected: exactly 4 rows in this order. sparse.bin 5,000,000 bytes with under 100,000 on disk. a.bin 3,000,000 with 3,002,368 on disk, also named a2.bin. b.bin 2,000,000 with 2,002,944. c.bin 1,000,000 with 1,003,520. The outside file is absent and the subfolder is named under 'Could not read'.",
+  "unverified": "That AllocationSize shows the reduced figure for sparse files in a folder listing, and that both systems give exactly these disk figures. Run the test on both computers."
+}

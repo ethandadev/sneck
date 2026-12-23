@@ -1,0 +1,25 @@
+{
+  "number": 13,
+  "id": "encode-or-decode-a-url",
+  "title": "Encode or decode a URL",
+  "group": "developer",
+  "kind": "useful",
+  "milestone": "1",
+  "does": "Works on a whole address or a single value",
+  "notes": "In a whole address, parts that are already encoded are left alone",
+  "macos": "Our own Rust code following RFC 3986, plus an IDNA library for host names. No permission for the conversion. Input and Paste as in action 11.",
+  "windows": "Same Rust code, no permission. Input and Paste as in action 11.",
+  "edgeCases": [
+    "Single value: encode everything except letters, digits, hyphen, period, underscore and tilde. % always becomes %25",
+    "Whole address, encode: keep separators and valid %XX groups, encode the rest, and turn a stray % into %25",
+    "Square brackets outside the host stay as typed, with a note in the preview. RFC 3986 forbids them there, but browsers and servers read them as written",
+    "Whole address, decode: keep %25, encoded separators, control characters, and invisible or direction-changing characters encoded, so the address keeps its meaning",
+    "Non-English host names are converted to punycode. A punycode host is never shown decoded, because lookalike letters could mislead",
+    "Do not print the result of a URL parser, which also lowercases the host and removes the default port",
+    "Invalid sequences such as %E9 alone show an error and position, never a replacement character",
+    "\"Treat + as a space\" is a switch for single values, off by default",
+    "Text with no scheme or with line breaks: ask which mode to use"
+  ],
+  "test": "Whole, encode: https://example.com/a b?q=café&x=caf%C3%A9&y=50% gives https://example.com/a%20b?q=caf%C3%A9&x=caf%C3%A9&y=50%25, and running it again changes nothing. https://bücher.example/?filter[name]=a b gives https://xn--bcher-kva.example/?filter[name]=a%20b. Single value, encode: Ben & Jerry's 50% café gives Ben%20%26%20Jerry%27s%2050%25%20caf%C3%A9. Whole, decode: https://example.com/a%20b?u=x%26y%2Fz gives https://example.com/a b?u=x%26y%2Fz, and https://example.com/?d=50%2526x stays unchanged.",
+  "unverified": "None"
+}

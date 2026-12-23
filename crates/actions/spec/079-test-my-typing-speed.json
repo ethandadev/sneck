@@ -1,0 +1,27 @@
+{
+  "number": 79,
+  "id": "test-my-typing-speed",
+  "title": "Test my typing speed",
+  "group": "games",
+  "kind": "funny",
+  "milestone": "1",
+  "does": "Type dignified nonsense for 30 seconds to get words per minute and accuracy",
+  "notes": "The clock starts on your first key. Five characters count as one word",
+  "macos": "Text field in WKWebView with autocorrect, autocapitalize, spellcheck and writingsuggestions off. Leave allowsInlinePredictions off, which is its default. Only keys typed in the launcher are read. No permission.",
+  "windows": "Same field in WebView2. Turn writingsuggestions off, because the browser engine has it on by default. No permission.",
+  "edgeCases": [
+    "Split both texts at spaces and compare each word letter by letter from its first letter. Extra letters are wrong.",
+    "A space moves to the next word. It is correct only if the typed word has the right length. A space before the first letter of a word is a wrong key and does not move on.",
+    "Accuracy is correct character keys divided by all character keys, judged when pressed, as a whole percent. A corrected mistake still counts against it.",
+    "Speed is matching characters at the end, divided by 5, times 2, as a whole number.",
+    "Backspace works within the current word and is not counted as a key.",
+    "Judge keys by their own timestamps. Anything after 30.000 seconds is ignored.",
+    "No keys typed gives 0 words per minute and no accuracy figure, never a division by zero.",
+    "Supply at least 1,000 characters, using only plain letters, spaces, commas and periods. 300 words per minute uses 750.",
+    "Block paste and drop, ignore repeated keydown events, and count a composed character once.",
+    "If the window loses focus or the computer sleeps, cancel the run.",
+    "The typed text and results are not saved. No race cars or track. Not offered to the AI."
+  ],
+  "test": "Input: the text \"the cat sat down\", typed as \"th cat sat\" (10 keys) within 30 seconds on a fake clock, plus a space at 30.001 seconds. Expected: 9 of 10 keys correct, so 90% accuracy. 9 matching characters give 3.6, shown as 4 words per minute. The late key is ignored, since counting it would give 91%.",
+  "unverified": "Whether the Windows setting that corrects text on a hardware keyboard affects WebView2, and whether WebView2 shows writing suggestions at all. Check both by hand."
+}

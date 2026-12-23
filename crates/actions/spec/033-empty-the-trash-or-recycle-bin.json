@@ -1,0 +1,26 @@
+{
+  "number": 33,
+  "id": "empty-the-trash-or-recycle-bin",
+  "title": "Empty the Trash or Recycle Bin",
+  "group": "system",
+  "kind": "useful",
+  "milestone": "2b",
+  "does": "Shows the item count first, then permanently deletes everything in it",
+  "notes": "Destroy. Covers every drive. macOS: Automation (Finder), and the size is missing when Finder cannot report it",
+  "macos": "Apple events to Finder: count and names of the items of trash, sizes where Finder gives them, then 'empty trash' only if the count is above 0. Set a timeout and count again afterwards. Needs NSAppleEventsUsageDescription and the Apple Events entitlement. Never ask for Full Disk Access.",
+  "windows": "SHQueryRecycleBinW(NULL) for the count and size on all drives. Names from the Recycle Bin shell folder. SHEmptyRecycleBinW(NULL) with SHERB_NOCONFIRMATION, SHERB_NOPROGRESSUI, and SHERB_NOSOUND after the launcher's own hold. No permission.",
+  "edgeCases": [
+    "Title is 'Empty the Trash' on macOS and 'Empty the Recycle Bin' on Windows.",
+    "The confirmation shows the count, the drives, and the first 10 names.",
+    "Already empty: stop at the count and never send the command. On macOS 26 it is reported to hang for 2 minutes, and on Windows it returns an error.",
+    "Count again when the hold ends. If the count changed, show the new count and ask again.",
+    "If any size is missing, show 'size not available', never 0 and never a partial total.",
+    "macOS iCloud Drive has its own trash folder, which Finder shows in the same window. Name it when it has items.",
+    "A Finder timeout does not mean nothing was deleted. Count before reporting.",
+    "Items in use may stay. Report how many remain.",
+    "Files deleted from a network share usually skip the trash, so they are not counted.",
+    "Sizes follow each system: 1,000,000 bytes per MB on macOS and 1,048,576 on Windows, rounded to one decimal, with '.0' left off."
+  ],
+  "test": "Fake trash with 3 items totaling 5,242,880 bytes on one drive. Run the action. Expected: the confirmation shows '3 items, 5.2 MB' on macOS and '3 items, 5 MB' on Windows, and nothing is deleted. Let go early. Expected: still 3 items and no empty command. Hold to the end. Expected: exactly one empty command, a new count of 0, and 'Deleted 3 items'. Run it again. Expected: 'The Trash is already empty' on macOS or 'The Recycle Bin is already empty' on Windows, and no empty command.",
+  "unverified": "Whether Finder's count includes external drives and iCloud Drive, and whether 'empty trash' clears the iCloud part. Whether the macOS 26 hang on an empty Trash still happens on 27 (https://mjtsai.com/blog/2025/09/17/tahoe-applescript-timeouts/)."
+}

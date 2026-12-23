@@ -1,0 +1,24 @@
+{
+  "number": 67,
+  "id": "pick-a-color-from-the-screen",
+  "title": "Pick a color from the screen",
+  "group": "everyday",
+  "kind": "useful",
+  "milestone": "2c",
+  "does": "Shows the color you click in your preferred format, ready to copy",
+  "notes": "macOS: Screen & System Audio Recording. Display settings can shift the value slightly",
+  "macos": "The launcher's own magnifier over a frozen ScreenCaptureKit image, converted to sRGB. It uses the same permission and overlay as 66 and 68. If access is refused on macOS 26, offer Apple's NSColorSampler instead. Never use that on macOS 27.",
+  "windows": "The same magnifier over a frozen BitBlt image. Mark the process as per-monitor DPI aware. No permission.",
+  "edgeCases": [
+    "Escape or a right click cancels cleanly and leaves the clipboard alone.",
+    "Capture before drawing the magnifier, so it never samples itself.",
+    "Return the pixel marked in the magnifier, not one estimated from the pointer. Test displays at 100% and 150% scaling.",
+    "A wide color display can give values outside sRGB. Clamp them and say so.",
+    "HDR displays on Windows are captured in standard range, so very bright colors will not match exactly.",
+    "Night Shift, Night light, and True Tone can make the color look different from its value.",
+    "Letter edges are blended, so one pixel may not be the text color. The magnifier shows the exact pixel.",
+    "Use the same color code as action 20 for every format. Not offered to the AI."
+  ],
+  "test": "Fill a window with sRGB #3366CC and click its center. Expected: #3366CC, rgb(51, 102, 204), and hsl(220, 60%, 50%), within 1 per channel on wide color or HDR displays, with the clipboard unchanged until Copy. On a second run, Escape gives no result, the clipboard is unchanged, and mouse clicks still work.",
+  "unverified": "Whether the wrong color bug still affects 26.5. Users of another tool reported a similar fault fixed in 26.1. That Apple's picker needs no permission is not stated by Apple."
+}

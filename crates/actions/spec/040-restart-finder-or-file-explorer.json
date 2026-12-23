@@ -1,0 +1,25 @@
+{
+  "number": 40,
+  "id": "restart-finder-or-file-explorer",
+  "title": "Restart Finder or File Explorer",
+  "group": "system",
+  "kind": "useful",
+  "milestone": "2b",
+  "does": "Closes and reopens it when it stops responding",
+  "notes": "Destroy. Copies in progress may stop, and open folder windows may close",
+  "macos": "Find com.apple.finder with NSRunningApplication and call forceTerminate(), because a frozen Finder may not answer a normal quit. Wait for a new process id. If none appears in 10 seconds, open Finder with NSWorkspace.openApplication. The launcher must not be sandboxed. No permission prompt expected.",
+  "windows": "Restart Manager. Register every explorer.exe that belongs to this user in this session with RmRegisterResources, call RmShutdown once with RmForceShutdown, then always call RmRestart, even after an error. If no taskbar returns, start explorer.exe once from the launcher, which must not run as administrator. No permission.",
+  "edgeCases": [
+    "Title is 'Restart Finder' on macOS and 'Restart File Explorer' on Windows.",
+    "Folder windows can run in a separate explorer.exe. Success needs a new shell process and none of the old ones left.",
+    "A frozen app is forced to close only after 30 seconds, so show progress and allow about 45 seconds in all on Windows.",
+    "If the taskbar does not return, show 'Press Ctrl+Shift+Esc, choose Run new task, and type explorer.exe'.",
+    "Block a second run while one is in progress.",
+    "Leave other signed-in users' processes alone.",
+    "Add the launcher's tray icon again when Windows sends TaskbarCreated.",
+    "Folder watchers and the 'folder in front' lookup (actions 41 and 50) must reconnect.",
+    "Desktop icons vanish briefly on both systems. Say that this is normal."
+  ],
+  "test": "Fake Windows with shell process 100 and a frozen folder window in process 101. Run the action and let go early. Expected: no calls. Hold to the end. Expected: both 100 and 101 are registered, exactly one RmShutdown with flag 0x1, then exactly one RmRestart, neither old process remains, one new shell process runs, and the launcher shows 'File Explorer restarted'. With a fake where no shell returns, expected: explorer.exe is started exactly once, then the Ctrl+Shift+Esc steps appear.",
+  "unverified": "No primary source says a restart stops a copy in progress, so test it and keep Destroy until then. The 45 seconds is an allowance, not a documented figure. Whether folder windows reopen on either system."
+}

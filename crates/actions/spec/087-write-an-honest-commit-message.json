@@ -1,0 +1,22 @@
+{
+  "number": 87,
+  "id": "write-an-honest-commit-message",
+  "title": "Write an honest commit message",
+  "group": "office",
+  "kind": "funny",
+  "milestone": "1",
+  "does": "Offers confessions like \"Remove the clever part\". It does not read your code",
+  "notes": "Fixed original phrases, no AI. Never runs Git",
+  "macos": "Nothing system-specific and no permission. Copy and Paste use the shared code. Git does not need to be installed.",
+  "windows": "Same as macOS. The shared Paste button cannot type into a terminal running as administrator, so the message stays on the clipboard.",
+  "edgeCases": [
+    "Use only plain letters, digits, spaces, commas, periods, and hyphens, and start with a capital letter. This leaves out quotes, apostrophes, $, !, backticks, backslashes, and %, which terminals can interpret. PowerShell also treats curly quotes as real ones.",
+    "1 to 50 characters, the length Git suggests for a first line.",
+    "Never start with #, which Git can remove as a comment.",
+    "No line break at the end, because pasting one into a terminal could run the command.",
+    "No names and no insults, because messages stay in the project history.",
+    "Never the same message twice in a row."
+  ],
+  "test": "Every stored message must match ^[A-Z][A-Za-z0-9 ,.-]{0,49}$ with nothing before or after. Then, in a throwaway repository, run git commit --allow-empty -m \"Remove the clever part\" in zsh and in PowerShell. git log -1 --format=%s must print exactly: Remove the clever part",
+  "unverified": "The two terminal steps were not run here, because this review was read-only."
+}

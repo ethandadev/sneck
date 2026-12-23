@@ -1,0 +1,26 @@
+{
+  "number": 9,
+  "id": "extract-links-and-emails",
+  "title": "Extract links and emails",
+  "group": "text",
+  "kind": "useful",
+  "milestone": "1",
+  "does": "Lists the web links and email addresses in the text, without repeats",
+  "notes": "Finds http, https, and www only. Misses links hidden behind words",
+  "macos": "Rust only: linkify 0.12.0 with schemes not required, then keep http, https and addresses starting with www. Permission is needed only for the selection and Paste (see action 1).",
+  "windows": "Same Rust code. No permission prompt.",
+  "edgeCases": [
+    "Before scanning, turn curly quotes, guillemets and Chinese or Japanese punctuation into spaces, because linkify treats them as part of a link",
+    "After scanning, strip a straight quote at the start of an email address and anything up to a leading =, as in email=ann@example.com",
+    "A final period, comma or unmatched bracket is not part of a link, but the bracket in Rust_(programming_language) is",
+    "Drop ftp, file and app links. File names such as notes.md are not links",
+    "mailto:ann@example.com appears once, under emails",
+    "An address inside a link, such as https://user@example.com, is not also listed as an email",
+    "Remove repeats in first-seen order. The host ignores letter case and the path does not",
+    "Show lookalike web addresses in raw form. Offer to open only http and https, never automatically, and never fetch previews",
+    "A link split across two lines is listed as it stands",
+    "Nothing found: say so and offer no Copy"
+  ],
+  "test": "Input \"See (https://en.wikipedia.org/wiki/Rust_(programming_language)), “www.example.com”. Mail mailto:ann@example.com or ann@example.com; ftp://x.example and notes.md\". Links, in order: \"https://en.wikipedia.org/wiki/Rust_(programming_language)\" and \"www.example.com\". Emails: \"ann@example.com\" once. Nothing else. Input \"email=ann@example.com https://user@example.com\" gives link \"https://user@example.com\" and email \"ann@example.com\".",
+  "unverified": "The expected results come from a hand port of the linkify 0.12.0 source, not from running the crate."
+}

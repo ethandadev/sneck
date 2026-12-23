@@ -1,0 +1,26 @@
+{
+  "number": 58,
+  "id": "capture-a-note",
+  "title": "Capture a note",
+  "group": "time",
+  "kind": "useful",
+  "milestone": "1",
+  "does": "Adds a bullet to the end of a Markdown file you choose",
+  "notes": "Change, with Undo. The file can be set only in Settings. Existing text is never rewritten",
+  "macos": "Pick the file once in Settings with the system file panel, which also grants access to it. Append with OpenOptions::append(true) and write_all. If access is refused later, ask the user to pick the file again. macOS may show a folder prompt if access came from a typed path instead of the panel.",
+  "windows": "Pick the file in Settings with the system file dialog, then append with OpenOptions::append(true) and write_all. An append-only handle cannot shorten a file, so open a separate write handle for Undo and for cleaning up a failed write. No prompt. Controlled folder access can block the write if the user turned it on.",
+  "edgeCases": [
+    "The path is never an action input, must be a regular .md file and must not be a link, so the AI or an extension cannot write anywhere else",
+    "Line breaks in the note become spaces, so one note is always one bullet",
+    "File does not end with a line break: add one first, using the file's own style (CRLF or LF)",
+    "Empty text is refused: a bare \"-\" under a paragraph would turn it into a heading",
+    "UTF-16 or invalid UTF-8 file: refuse and explain",
+    "If a write fails partway, cut the file back to its earlier length, but only if nothing else changed it. Keep the text on screen",
+    "Undo only if the file still ends with exactly the bytes that were added",
+    "File moved, deleted, offline or on a disconnected drive: keep the text and ask for the file. Never create one silently",
+    "An editor with unsaved changes may later overwrite the new line, which the launcher cannot prevent",
+    "File ends inside an open code block: warn, because the bullet would show as code"
+  ],
+  "test": "File bytes \"# Ideas\\r\\n\\r\\nfirst\" (16 bytes, no final line break). Capture \"second thought\". Expected bytes: \"# Ideas\\r\\n\\r\\nfirst\\r\\n- second thought\\r\\n\" (36 bytes), with the first 16 unchanged. Undo. Expected: the original 16 bytes.",
+  "unverified": "Whether macOS keeps the panel's access after an editor saves by replacing the file."
+}

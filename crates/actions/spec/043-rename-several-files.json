@@ -1,0 +1,27 @@
+{
+  "number": 43,
+  "id": "rename-several-files",
+  "title": "Rename several files",
+  "group": "files",
+  "kind": "useful",
+  "milestone": "2c",
+  "does": "Renames by pattern, number, or find and replace, with a full preview",
+  "notes": "Change. Never overwrites. Undo works until the files are changed or moved. macOS: Automation (Finder)",
+  "macos": "Finder selection by Apple event, or a file picker. Rename with renamex_np and RENAME_EXCL, which fails with EEXIST if the name is taken. If the drive does not support it (ENOTSUP), stop and explain. Never fall back to a plain rename.",
+  "windows": "Explorer selection in view order as in action 42. Rename with MoveFileExW without MOVEFILE_REPLACE_EXISTING. Do not use Rust std::fs::rename, which replaces existing files on both systems. A file held open by another app may refuse.",
+  "edgeCases": [
+    "Swaps and chains, such as 1 to 2 and 2 to 1: rename everything to unique temporary names first, then to the final names",
+    "Case-only changes, such as Photo to photo, go through the same temporary step",
+    "Block the whole batch in the preview if two files would get the same name, including names that differ only by case or accent encoding",
+    "Block a clash with a file that was not selected",
+    "Use the same name check as action 41, plus the length limit",
+    "The extension stays unless the user chooses to change it, and the preview warns when it does",
+    "Numbering uses a visible order the user can change, with 2 before 10",
+    "Write the undo list to disk before the first rename. After a failure or crash, roll back from it",
+    "Undo checks that each file is the same one and that its old name is still free",
+    "Block selecting a folder together with something inside it",
+    "Find and replace uses a regular expression engine with guaranteed search time"
+  ],
+  "test": "Input: 1.txt containing 'one' and 2.txt containing 'two'. Set the order to 2.txt, 1.txt and number from 1 with the pattern '{n}'. Expected preview: 2.txt becomes 1.txt, and 1.txt becomes 2.txt. After running: 1.txt contains 'two', 2.txt contains 'one', and the folder holds exactly 2 files. Undo gives 1.txt 'one' and 2.txt 'two'.",
+  "unverified": "Which USB and network drives lack RENAME_EXCL on macOS. Whether Finder returns the selection in screen order, so the order is always shown."
+}

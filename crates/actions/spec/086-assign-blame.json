@@ -1,0 +1,19 @@
+{
+  "number": 86,
+  "id": "assign-blame",
+  "title": "Assign blame",
+  "group": "office",
+  "kind": "funny",
+  "milestone": "1",
+  "does": "Picks a culprit, such as time zones, caching, or the printer",
+  "notes": "Never a person, team, job title, or company",
+  "macos": "Nothing system-specific and no permission. It never looks up real printers or devices. Copy and Paste use the shared code.",
+  "windows": "Same as macOS. It never looks up real printers or devices. Copy and Paste use the shared code.",
+  "edgeCases": [
+    "Store each verdict as a complete sentence, because \"time zones\" is plural and \"caching\" is not.",
+    "Use the shared shuffled bag, so every culprit comes up once before any repeats, and never twice in a row.",
+    "Check every sentence against a list of banned words: names, job titles, teams, and companies."
+  ],
+  "test": "Test list of 20 culprits, ask 200 times with a fixed seed. Expected: each culprit appears exactly 10 times, none appears twice in a row, every result is one of the 20 stored sentences word for word, and none contains a banned word.",
+  "unverified": ""
+}

@@ -1,0 +1,25 @@
+{
+  "number": 4,
+  "id": "sort-lines",
+  "title": "Sort lines",
+  "group": "text",
+  "kind": "useful",
+  "milestone": "1",
+  "does": "Sorts A to Z, by number, or by length, in either direction",
+  "notes": "Uses your region's sort order",
+  "macos": "Rust only: icu_collator 2.4.1 with a stable sort. Use the current locale including its collation setting, not the interface language. Do not use localizedStandardCompare, because it would not match Windows. Permission is needed only for the selection and Paste (see action 1).",
+  "windows": "Same Rust code. Use the user locale from GetUserDefaultLocaleName, not the display language, because Microsoft says the two can differ. No permission prompt. Always write CR LF to the clipboard.",
+  "edgeCases": [
+    "Sort line contents, then rejoin, so a last line without a line break is not glued to another",
+    "Keep the final line break as it was. The empty string after it is not a line",
+    "Blank lines go last in both directions",
+    "By number uses the first number in each line. Lines without a number go last in both directions and keep their order",
+    "A minus sign counts only at the start of a line or after a space, so file-5 is 5. Use exact decimals, not floating point",
+    "Thousands separators and decimal commas depend on region, so show the number that was read",
+    "Length means visible characters, so a family emoji counts as 1",
+    "Keep equal lines in their original order. For descending order, reverse the comparison, not the finished list",
+    "Show which language is used and allow changing it"
+  ],
+  "test": "A to Z in English: \"Zebra\\néclair\\napple\\nBanana\" gives \"apple\\nBanana\\néclair\\nZebra\". By number, low to high: \"10 apples\\n9 pears\\nnone\\n-2 plums\\n9.5 figs\" gives \"-2 plums\\n9 pears\\n9.5 figs\\n10 apples\\nnone\". High to low gives \"10 apples\\n9.5 figs\\n9 pears\\n-2 plums\\nnone\". \"Zebra\\nÖl\\napple\" gives \"apple\\nZebra\\nÖl\" in Swedish and \"apple\\nÖl\\nZebra\" in German. No result gains a final line break.",
+  "unverified": "Reading the macOS sort order setting through the current locale identifier. Apple's help page documents the setting, but not how apps read it."
+}

@@ -1,0 +1,24 @@
+{
+  "number": 62,
+  "id": "convert-currency",
+  "title": "Convert currency",
+  "group": "everyday",
+  "kind": "useful",
+  "milestone": "2a",
+  "does": "Uses the latest European Central Bank rates and shows their date",
+  "notes": "Network. Contacts the European Central Bank. Your amounts are not sent. About 30 currencies. For information, not payments",
+  "macos": "One HTTPS GET from Rust of https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml, cached locally. All math is done on the computer. No permission.",
+  "windows": "Same request and code. No permission.",
+  "edgeCases": [
+    "Rates are per euro, so other pairs are amount / from rate x to rate. Say \"Calculated from European Central Bank rates\", because the ECB asks for credit and for changes to be stated.",
+    "New rates come out around 16:00 Central European Time on working days, except TARGET closing days. Always show the date inside the file, never the download time.",
+    "When used, download again if the saved file is not dated today and the last check was over an hour ago.",
+    "Offline: use the saved file, show its date, and say saved rates were used. With no saved file, show an error, never a guess.",
+    "Read the currency list from the file. On 2026-12-23 it held 29 currencies plus the euro. Anything else gets \"not covered\", never zero.",
+    "Reject a missing, zero, or negative rate. Use decimals and round only the final figure, with 0 places for JPY and KRW.",
+    "$, kr, and ¥ each match several currencies. Show the code that was assumed.",
+    "Label the result approximate. The rates have four decimals, so 9,279.47 INR is good to about 0.44 INR either way."
+  ],
+  "test": "With the saved ECB file dated 2026-12-22 (USD 1.0690, INR 99.1975), input: 100 USD to INR. Expected: 9,279.47 INR with \"European Central Bank\" and December 22, 2026 shown. With the network blocked: same number and date, plus the saved rates notice. 100 USD to AED gives \"not covered\" and no number.",
+  "unverified": "That a cross rate counts as a modification under the ECB's reuse terms is our reading. Crediting it as calculated is safe either way."
+}

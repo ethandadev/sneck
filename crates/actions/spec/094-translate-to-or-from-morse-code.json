@@ -1,0 +1,24 @@
+{
+  "number": 94,
+  "id": "translate-to-or-from-morse-code",
+  "title": "Translate to or from Morse code",
+  "group": "silly",
+  "kind": "funny",
+  "milestone": "1",
+  "does": "Uses International Morse code, with optional beeps",
+  "notes": "Lists characters with no code. Decoded text is all capitals. Beeps stop after 60 seconds",
+  "macos": "Table in Rust from ITU-R M.1677-1. Beeps are generated tones through rodio 0.23 (cpal 0.18.2) on the default output, with no permission. Selection and paste as in 91.",
+  "windows": "Same table and crates, no permission. cpal opens the default output through DEVINTERFACE_AUDIO_RENDER. Read mute and volume from GetDefaultAudioEndpoint(eRender, eConsole).",
+  "edgeCases": [
+    "! & ; _ $ and % have no code of their own, so list them and never drop them silently. é is the only accented letter in the standard",
+    "Input made only of dots, dashes, slashes, spaces, tabs and line breaks is decoded. Show the direction with a swap button, because '-' alone is ambiguous",
+    "Work line by line: '...' then '---' gives S then O on two lines",
+    "Accept typographic dots and dashes and show what was understood. Unknown groups are shown as unknown",
+    "The slash between words is a common convention, not part of the standard",
+    "Dash 3 units, gap in a letter 1, between letters 3, between words 7. Fade each tone to avoid clicks",
+    "One sound at a time across 94 and 99. Esc stops it while the launcher is in front",
+    "If the output device changes, stop. Open the output only while a sound plays"
+  ],
+  "test": "Input: Hello, world? Expected: .... . .-.. .-.. --- --..-- / .-- --- .-. .-.. -.. ..--.. Decoding that gives HELLO, WORLD? Beeps for SOS at 20 words a minute (60 ms per dot) last 27 units, 1.62 seconds.",
+  "unverified": "Whether an open audio output keeps the computer awake. Check with pmset -g assertions on macOS and powercfg /requests on Windows."
+}

@@ -1,0 +1,28 @@
+{
+  "number": 25,
+  "id": "convert-json-yaml-or-toml",
+  "title": "Convert JSON, YAML, or TOML",
+  "group": "developer",
+  "kind": "useful",
+  "milestone": "1",
+  "does": "Turns any of the three into another and lists anything left out or changed",
+  "notes": "Comments are not kept. Stops when a value cannot be converted safely",
+  "macos": "Shared Rust code built around our own tree type (null, true or false, integer, decimal, text, date, list, ordered map). JSON is read by the reader from action 11, YAML by saphyr 0.4.1 with early parsing off so numbers keep their digits, and TOML by toml 1.2.3 with preserve_order on. We write all three outputs ourselves. No permission. Input and Paste as in action 11.",
+  "windows": "Same shared code, no permission. Accept CRLF line endings and a byte order mark at the start.",
+  "edgeCases": [
+    "null to TOML: leave out the key and list it. Inside a list, stop, because later items would shift",
+    "Integers outside the signed 64-bit range to TOML: stop, for example 9223372036854775808. Never turn them into a decimal or text",
+    "A decimal with more digits than a 64-bit number holds is listed. 1e400 stops",
+    "A list or single value at the top level cannot be TOML. Say so and do not invent a key",
+    "Repeated keys are an error with line and column, in all three formats",
+    "TOML dates become text in JSON and are listed as changed. .inf and .nan cannot be JSON",
+    "When writing YAML, quote any text that YAML 1.1 or 1.2 reads as something else: no, yes, on, off, 12:30:45, 2026-12-23, 010, 1_000, 0b11, =, ~ and <<",
+    "YAML merge keys (<<) are applied and mentioned. Several documents: ask which one",
+    "Limit nesting to 128 levels and cap YAML alias expansion, because a tiny file can expand to gigabytes",
+    "Non-text YAML keys: list the change, or stop if two keys would become the same",
+    "TOML puts plain values before tables. Say so if the order changes. Output must also be valid TOML 1.0",
+    "Detect in the order JSON, TOML, YAML, show the guess and let the user change it. If the whole input is one line of text, say it does not look like structured data"
+  ],
+  "test": "Convert {\"name\":\"demo\",\"note\":null,\"answer\":\"no\",\"port\":8080}. To TOML, exactly: name = \"demo\"\\nanswer = \"no\"\\nport = 8080\\n with the message \"1 item left out: note. TOML has no null\". To YAML, exactly: name: demo\\nnote: null\\nanswer: \"no\"\\nport: 8080\\n and a YAML 1.1 reader loads answer as the text no. {\"a\":1,\"a\":2} stops with an error at line 1, column 8. {\"n\":9223372036854775808} to TOML stops.",
+  "unverified": "The Rust crates were read in source, not run. Test merge keys and the alias limit in saphyr before building on it."
+}

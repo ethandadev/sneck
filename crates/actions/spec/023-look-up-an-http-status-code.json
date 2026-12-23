@@ -1,0 +1,27 @@
+{
+  "number": 23,
+  "id": "look-up-an-http-status-code",
+  "title": "Look up an HTTP status code",
+  "group": "developer",
+  "kind": "useful",
+  "milestone": "1",
+  "does": "Explains a code or name, with the usual cause for errors",
+  "notes": "Works offline. Marks unofficial codes",
+  "macos": "A data file built into the app: codes and names from the IANA registry (CC0), explanations written by us. Record the registry date in the file. No permission.",
+  "windows": "Same built-in file, no permission.",
+  "edgeCases": [
+    "Older names find the current entry: Payload Too Large and Request Entity Too Large (413), Request-URI Too Long (414), Requested Range Not Satisfiable (416), Unprocessable Entity (422)",
+    "Each entry has its own search words, so \"timeout\" finds 408, 504 and the unofficial 522 and 524",
+    "50 lists 500 to 508. 51 lists 510 (marked obsolete) and 511",
+    "Explain 301, 302, 303, 307 and 308 as a set: 301 and 302 may change POST to GET, 303 fetches with GET, 307 and 308 keep the method",
+    "401 means not signed in. 403 means refused, signed in or not",
+    "306 and 418 are listed as unused. Do not give 418 an official meaning",
+    "104 is temporary and expires on 13 November 2027",
+    "Cloudflare's 520 to 526 and 530 are shown and marked as unofficial",
+    "An unassigned code such as 471: say it is not registered, and that clients treat it like 400",
+    "Codes outside 100 to 599 are not valid HTTP",
+    "Search ignores letter case, spaces and hyphens"
+  ],
+  "test": "\"unprocessable entity\" gives 422 Unprocessable Content first: Client error, the older name, a one-line meaning, a usual cause and RFC 9110 section 15.5.21. 422 gives the same entry. \"timeout\" lists 408, 504, 522 and 524, with the last two marked unofficial. A network monitor shows no traffic from the app.",
+  "unverified": "None"
+}

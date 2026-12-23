@@ -1,0 +1,24 @@
+{
+  "number": 98,
+  "id": "race-a-glacier",
+  "title": "Race a glacier",
+  "group": "silly",
+  "kind": "funny",
+  "milestone": "2c",
+  "does": "A small glacier crosses the screen in one hour. Finish your task first",
+  "notes": "Clicks pass through. Run it again to stop it. Keeps time during sleep",
+  "macos": "Glacier-sized non-activating NSPanel with ignoresMouseEvents and canJoinAllSpaces. Use fullScreenPrimary, Apple's documented way to stay out of other apps' full-screen spaces. Time from CLOCK_MONOTONIC_RAW, which counts sleep. Rust's Instant does not. No permission.",
+  "windows": "Glacier-sized topmost window with the same four styles and the same SetLayeredWindowAttributes step as 97. Time from QueryPerformanceCounter, which counts sleep. Hide it while SHQueryUserNotificationState reports QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN or QUNS_PRESENTATION_MODE. No permission.",
+  "edgeCases": [
+    "Work out the position from the clock each time, never by adding steps, because timers slow down in the background",
+    "Reduced motion: move once a minute",
+    "One glacier at a time, on the screen where the launcher was showing. It never keeps the computer awake",
+    "Hidden behind a full-screen app, its clock keeps running and it reappears in the right place",
+    "If the screen is unplugged or resized, keep the fraction of the journey and use a screen that still exists",
+    "Quitting the launcher ends the race, and it does not resume",
+    "Changing the system clock has no effect",
+    "It is not offered to the AI, never follows the pointer and shows in screen sharing"
+  ],
+  "test": "Fake clock, 1,920-point screen, 64-point glacier. Expected left edge, within 1 point: -64 at 0:00, 928 at 30:00, 1258.67 at 40:00 after a sleep from 10:00 to 40:00, and 1920 with the window closed at 60:00. In a second run, running it again at 20:00 removes it and shows \"You beat the glacier with 40 minutes to spare\".",
+  "unverified": "Whether the window shows on every Windows virtual desktop and stays out of full-screen spaces on current macOS. A search found no desktop toy with this name, but that is not a trademark clearance."
+}

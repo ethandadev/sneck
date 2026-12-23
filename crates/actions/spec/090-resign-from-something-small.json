@@ -1,0 +1,23 @@
+{
+  "number": 90,
+  "id": "resign-from-something-small",
+  "title": "Resign from something small",
+  "group": "office",
+  "kind": "funny",
+  "milestone": "1",
+  "does": "Writes a formal letter to a printer, a spreadsheet, or anything you type",
+  "notes": "Signed only if you type a name. Never sent, never saved",
+  "macos": "Nothing system-specific and no permission. Never reads the account name. Copy and Paste use the shared code.",
+  "windows": "Same as macOS. Never reads the account name. The shared Copy code turns every line break into CR-LF, which the Windows text format requires.",
+  "edgeCases": [
+    "Use typed text exactly as written and suggest \"the office kettle\" as an example. Adding \"the\" automatically gives \"the my chair\".",
+    "Write letters that fit one thing or several, with no \"it is\" or \"they are\" about the object.",
+    "Insert typed text in one pass and show it as plain text, never HTML. In JavaScript, a plain replace() treats $& as a command.",
+    "Turn line breaks in typed text into spaces and cap it at 80 characters.",
+    "With no name, leave out the closing and signature lines completely.",
+    "With nothing typed, offer the printer, the spreadsheet, and a chair.",
+    "Write the date as December 23, 2026 on both systems, because the letter is in US English."
+  ],
+  "test": "Letter 1, date 2026-12-23, object: the $& <b>printer</b>, no name. Expected text, where / marks a line break: \"December 23, 2026//To the $& <b>printer</b>://Please accept this letter as formal notice of my resignation from all dealings with the $& <b>printer</b>, effective at the end of the day.//I leave with respect, relief, and no forwarding address.\" That is 7 lines and 6 line breaks, with no signature. After Copy on Windows, all 6 breaks are CR-LF.",
+  "unverified": ""
+}

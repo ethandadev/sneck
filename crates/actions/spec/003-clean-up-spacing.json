@@ -1,0 +1,25 @@
+{
+  "number": 3,
+  "id": "clean-up-spacing",
+  "title": "Clean up spacing",
+  "group": "text",
+  "kind": "useful",
+  "milestone": "1",
+  "does": "Trims line ends and collapses repeated spaces and blank lines",
+  "notes": "Keeps indentation. Removes the two end spaces Markdown uses for a line break",
+  "macos": "Rust only. No system API is needed for the clean-up. Permission is needed only for the selection and Paste (see action 1). Write back the original line endings.",
+  "windows": "Same Rust code. No permission prompt. Always write CR LF to the clipboard, because Microsoft defines CF_UNICODETEXT that way.",
+  "edgeCases": [
+    "Repeated blank lines become one blank line, not none",
+    "Collapse only runs made entirely of ordinary spaces. Leave any run that contains a tab alone inside a line, or empty cells in tab-separated data disappear",
+    "Trimming line ends also removes empty cells at the end of a row, so mark removed text in the preview",
+    "A line of only spaces or tabs is blank. Trim it before collapsing blank lines",
+    "Do not collapse non-breaking spaces or the wide ideographic space inside a line",
+    "Never remove zero-width joiners, or some emoji and Persian text break",
+    "Keep the final line break exactly as it was, present or absent",
+    "Two or more spaces at a line end are a line break in Markdown. Aligned columns also change, so the preview shows both",
+    "Running it twice gives the same result as running it once"
+  ],
+  "test": "Input \"  def f():   \\n    x  =   1\\t\\n\\n\\n\\n  return x\\n\" gives \"  def f():\\n    x = 1\\n\\n  return x\\n\", and running it again changes nothing. Input \"name\\tphone\\tcity\\nAnn\\t\\tOslo\\n\" comes back unchanged.",
+  "unverified": ""
+}

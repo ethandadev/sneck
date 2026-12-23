@@ -1,0 +1,21 @@
+{
+  "number": 100,
+  "id": "do-nothing",
+  "title": "Do nothing",
+  "group": "silly",
+  "kind": "funny",
+  "milestone": "1",
+  "does": "Does nothing, then reports that it worked",
+  "notes": "",
+  "macos": "Empty handler and a message in the launcher. No system call and no permission.",
+  "windows": "Same empty handler and message. No system call and no permission.",
+  "edgeCases": [
+    "Report at once, with no fake progress",
+    "No Paste or Copy buttons, because there is no result",
+    "Leave the clipboard and the selection alone, and do not read them",
+    "The message is announced to screen readers and closes with Esc",
+    "The launcher's own ranking may record that it was run, but the action writes nothing"
+  ],
+  "test": "Input: run it with keep me on the clipboard. Expected: the launcher shows \"Nothing was done. It worked.\" within 100 ms, the clipboard still holds keep me, and the fakes record 0 file writes, 0 setting changes, 0 network calls and 0 clipboard reads.",
+  "unverified": ""
+}

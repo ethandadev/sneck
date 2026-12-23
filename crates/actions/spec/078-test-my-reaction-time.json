@@ -1,0 +1,25 @@
+{
+  "number": 78,
+  "id": "test-my-reaction-time",
+  "title": "Test my reaction time",
+  "group": "games",
+  "kind": "funny",
+  "milestone": "1",
+  "does": "Times five tries in milliseconds, and your screen shares the blame",
+  "notes": "Shows your fastest and median. Says that screen and keyboard or mouse delay are included",
+  "macos": "WKWebView. Change the signal inside requestAnimationFrame, start from the next frame's timestamp, and end at the key or pointer event's timeStamp. WebKit prefers about 60 frames a second and halves that in Low Power Mode, so a frame can take about 17 or 33 ms. No permission.",
+  "windows": "Same code in WebView2. No permission.",
+  "edgeCases": [
+    "Wait a random 2 to 5 seconds before each signal.",
+    "A press before the signal, or under 100 ms after it, is rejected and the try is repeated.",
+    "No answer within 3 seconds counts as a miss, and the try is repeated.",
+    "Wait until the Enter that opened the action is released, and ignore repeated keydown events.",
+    "Measure the gap between frames during the wait. If the median is over 25 ms, say \"Your screen is updating slowly, so these times are less exact\".",
+    "If the window hides, loses focus or the computer sleeps, cancel the try. Never reopen the window.",
+    "The signal changes shape and words, not only color, and flashes far less than three times a second.",
+    "Show whole milliseconds only, and never use a global key listener.",
+    "Results are not saved. Not offered to the AI."
+  ],
+  "test": "Input: a fake clock with one press before the signal, one press 60 ms after a signal, then valid tries of 312, 274, 301, 289 and 265 ms. Expected: both early presses are rejected and repeated, exactly five tries count, fastest reads 265 ms, median reads 289 ms, and the delay note is visible.",
+  "unverified": "Frame timing was read from source, not measured on a Mac. Check once with Low Power Mode on. Whether a Windows battery saver slows WebView2 is unknown, but the frame gap check covers it. The 25 ms threshold is a design choice."
+}

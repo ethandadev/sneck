@@ -1,0 +1,25 @@
+{
+  "number": 38,
+  "id": "show-the-busiest-apps",
+  "title": "Show the busiest apps",
+  "group": "system",
+  "kind": "useful",
+  "milestone": "2b",
+  "does": "Lists the apps using the most processor time and memory",
+  "notes": "Measures for about 2 seconds. Does not cover disk, graphics, or heat",
+  "macos": "Run /usr/bin/top -l 2 -s 2 -stats pid,cpu,mem,command and use only the second sample. It can read every user's processes, unlike proc_pidinfo. Its percent is per core, so divide by the number of logical processors. Get paths with proc_pidpath and group helpers under their app. No permission.",
+  "windows": "PDH with PdhAddEnglishCounterW, two samples 2 seconds apart, on the 'Process V2' counters, whose names include the process id. Read '% Processor Time' with PDH_FMT_DOUBLE and PDH_FMT_NOCAP100, then divide by logical processors. Memory is the private working set. No permission.",
+  "edgeCases": [
+    "Show processor use as a share of the whole computer and label it that way.",
+    "Without PDH_FMT_NOCAP100, Windows caps each value at 100, so an app on 8 cores looks the same as one on a single core.",
+    "Leave out System Idle Process and _Total.",
+    "Skip a process that starts or ends between samples, and match by id and start time.",
+    "Group browser helpers under the browser, and show how many processes were added up.",
+    "kernel_task on a Mac is often high because the system is managing heat. Explain it and never suggest quitting it.",
+    "If nothing is busy, say the computer looks idle.",
+    "The launcher's own sampling must not appear as a cause.",
+    "Private: the AI asks every time before reading this."
+  ],
+  "test": "Fake computer with 8 logical processors and two samples 2.0 seconds apart. TestMany goes from 10.0 to 18.0 seconds of processor time, TestOne from 1.0 to 3.0, TestBig holds 2,147,483,648 bytes with no processor time, and TestNew exists only in the second sample. Expected by processor: 'TestMany 50%', then 'TestOne 12.5%'. Expected first by memory: 'TestBig 2 GB'. TestNew and System Idle Process are not listed.",
+  "unverified": "No source lists the private working set counter inside Process V2. Run typeperf -q \"Process V2\" on the Windows 11 PC first. If it is missing, use the older Process counters with 'ID Process'. Also check a standard Windows account."
+}

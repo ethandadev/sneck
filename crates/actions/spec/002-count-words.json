@@ -1,0 +1,24 @@
+{
+  "number": 2,
+  "id": "count-words",
+  "title": "Count words",
+  "group": "text",
+  "kind": "useful",
+  "milestone": "1",
+  "does": "Shows words, characters, lines, and estimated reading time",
+  "notes": "Reading time assumes 238 words a minute, an average for English",
+  "macos": "Rust only: icu_segmenter 2.4.0, with the word segmenter for words and the grapheme segmenter for characters. Do not use Apple's own word counting, so results match Windows. Permission is needed only to read the selection (see action 1).",
+  "windows": "Same Rust code. Selection through UI Automation, clipboard through CF_UNICODETEXT. No permission prompt.",
+  "edgeCases": [
+    "Count a link or an email address as one word, because the segmenter splits https://example.com/a-b?x=1 into several",
+    "Hyphenated words with no spaces count as one word. Numbers are words. Punctuation and emoji alone are not",
+    "Characters include spaces but not line breaks, and an emoji with a skin tone counts as one",
+    "CR LF is one line break. A final line break does not add a line. Empty text gives 0 words, 0 characters and 0 lines",
+    "Chinese, Japanese and Thai need the dictionary or model in icu_segmenter. The unicode-segmentation crate has neither",
+    "Below 238 words say \"Under 1 minute\", otherwise round to the nearest minute and say \"about\"",
+    "The interface always labels reading time as an estimate, and as rough when the text is not English",
+    "Count very large text off the interface thread"
+  ],
+  "test": "Input \"Hi 👍🏽 it's a well-known café.\\r\\nBye\" gives 6 words, 31 characters, 2 lines and \"Under 1 minute\". With \\n instead of \\r\\n the numbers are the same. \"我喜欢读书\" gives 3 words and 5 characters. \"see https://example.com/a-b?x=1 or ann@example.com\" gives 4 words.",
+  "unverified": "The recount used Node's ICU 78.3, not the icu_segmenter crate itself, so confirm the Chinese result in the crate."
+}

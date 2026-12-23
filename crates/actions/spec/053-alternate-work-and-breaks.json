@@ -1,0 +1,25 @@
+{
+  "number": 53,
+  "id": "alternate-work-and-breaks",
+  "title": "Alternate work and breaks",
+  "group": "time",
+  "kind": "useful",
+  "milestone": "2a",
+  "does": "Runs work and break timers, with the lengths and rounds you choose",
+  "notes": "Change. macOS: Notifications. Does not turn on Do Not Disturb",
+  "macos": "Same scheduler, wake handling, alerts and permission as action 51. Do not try to turn on Focus: the documented APIs only read its status or react to it.",
+  "windows": "Same scheduler, wake registration, toasts and fallback window as action 51. No prompt. Do not call FocusSessionManager.TryStartFocusSession, which is a Limited Access Feature that needs a token from Microsoft.",
+  "edgeCases": [
+    "Sleeping through several phase changes gives one alert with the current state, not a burst",
+    "Always show the current phase in the launcher, because Do Not Disturb or Focus may hide the alert",
+    "Pausing moves every later phase",
+    "Starting a second session while one runs: ask before replacing it",
+    "No break after the last work round, and say clearly that the session is finished",
+    "Reject zero for work, break or rounds",
+    "Ending early reports the work time actually done",
+    "After a restart, restore the session from saved UTC times",
+    "\"focus session\" is a search keyword only. Never show \"Pomodoro\" or a tomato icon"
+  ],
+  "test": "Fake clock at 09:00, work 25, break 5, rounds 2. Expected alerts: 09:25 \"Break, 5 minutes\", 09:30 \"Work, round 2 of 2\", 09:55 \"Session finished, 50 minutes of work\", then nothing more.",
+  "unverified": "That macOS has no public way to turn on Focus. None was found, which is not proof."
+}

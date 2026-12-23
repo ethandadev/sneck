@@ -1,0 +1,24 @@
+{
+  "number": 28,
+  "id": "put-the-computer-to-sleep",
+  "title": "Put the computer to sleep",
+  "group": "system",
+  "kind": "useful",
+  "milestone": "2b",
+  "does": "Sleeps after a 3-second countdown you can cancel",
+  "notes": "Change. No undo. Ends action 26 first. Not offered if the computer cannot sleep. On some Windows laptops, other apps can delay sleep",
+  "macos": "IOPMFindPowerManagement, then IOPMSleepSystem. Apple's header requires root or the console user, so the signed-in user's own app qualifies. No permission.",
+  "windows": "Read GetPwrCapabilities first. If AoAc is TRUE (Modern Standby), pass WM_SYSCOMMAND with SC_MONITORPOWER and lParam 2 to DefWindowProc for the launcher's own window, because these PCs enter Modern Standby when the display turns off. If AoAc is FALSE and S1, S2, or S3 is TRUE, enable SE_SHUTDOWN_NAME and call SetSuspendState(FALSE, FALSE, FALSE) directly, not through rundll32. No permission prompt.",
+  "edgeCases": [
+    "Esc or closing the launcher cancels. Pressing Enter again does not start a second countdown.",
+    "Release the keep-awake session only when the countdown ends, not when it starts, so canceling leaves it running.",
+    "If the sleep call fails, show 'Could not put the computer to sleep' and restart the keep-awake session with its original end time.",
+    "On Modern Standby the display-off call reports nothing, so say only that the screen was turned off.",
+    "Never fall back to hibernation. It is a different action.",
+    "Run the call off the interface thread, because it may not return until the computer wakes.",
+    "Other apps can hold their own requests and delay real sleep.",
+    "Desktops and virtual machines may support no sleep state."
+  ],
+  "test": "Fake clock, fake PC with AoAc TRUE, and an active keep-awake session. Run the action and press Esc at 2.0 seconds. Expected: 'Sleep canceled', zero power calls, and the keep-awake session is still active. Run it again without Esc. Expected at 3.0 seconds, in this order: the keep-awake request is released, then exactly one display-off call, and no SetSuspendState call.",
+  "unverified": "No Microsoft page documents SC_MONITORPOWER as the way to start Modern Standby from an app. It is an inference from the page above plus developer reports. Not tested on macOS 27 hardware."
+}

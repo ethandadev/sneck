@@ -1,0 +1,25 @@
+{
+  "number": 72,
+  "id": "roll-dice",
+  "title": "Roll dice",
+  "group": "games",
+  "kind": "funny",
+  "milestone": "1",
+  "does": "Accepts \"3d6+2\" and shows each die",
+  "notes": "Up to 100 dice, each with 2 to 1,000 sides",
+  "macos": "Shared Rust parser plus rand's random_range(1..=sides) on u32. No permission.",
+  "windows": "Same code. No permission.",
+  "edgeCases": [
+    "Accepted form: optional count from 1 to 100 (default 1), d or D, sides from 2 to 1,000 or % for 100, then an optional + or - whole number up to 9,999. Spaces are allowed.",
+    "Blank input rolls one six-sided die.",
+    "\"0d6\", \"3d0\", \"3d1\", \"-2d6\", \"3d6+\" and \"101d6\" are refused with a message that names the limit or shows an example. They are never silently corrected.",
+    "\"2d6+1d8\" and keep or drop suffixes are not supported, and the message says so.",
+    "A minus sign pasted as U+2212 works like a hyphen.",
+    "Add up in i64, not u32. \"1d4-10\" gives -9 to -6, and the full range is -9,998 to 109,999.",
+    "Check the limits before rolling, because random_range panics on an empty range.",
+    "The inline calculator must not read \"3d6+2\" as a sum or as a number.",
+    "It never reads the selection or clipboard."
+  ],
+  "test": "Input: \"3d6+2\" with scripted dice 2, 5 and 6. Expected: the dice show 2, 5 and 6, then +2, then the total 15.",
+  "unverified": "The limits of 100, 1,000 and 9,999 are design choices, not sourced facts."
+}

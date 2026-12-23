@@ -1,0 +1,22 @@
+{
+  "number": 99,
+  "id": "play-a-tiny-trombone",
+  "title": "Play a tiny trombone",
+  "group": "silly",
+  "kind": "funny",
+  "milestone": "2c",
+  "does": "Plays a short, sad tune for minor disasters",
+  "notes": "Three seconds. Never changes volume or mute. Says so if sound is off",
+  "macos": "Samples generated in Rust and played through rodio 0.23 (cpal 0.18.2). Read kAudioDevicePropertyMute only if the output has it. No permission.",
+  "windows": "Same samples through WASAPI. Read IAudioEndpointVolume GetMute for the device and ISimpleAudioVolume GetMute for the app. No permission.",
+  "edgeCases": [
+    "Mute, zero volume or no output device all give the message \"Sound is off, so imagine it\"",
+    "Unplugging headphones must not move the tune to the speakers. Stop on DeviceChanged, StreamInvalidated or DeviceNotAvailable",
+    "Running it twice restarts the tune. One sound at a time, shared with 94. Esc stops it while the launcher is in front",
+    "Close the audio output as soon as the tune ends",
+    "Fade the start and end, and keep the peak low for headphone users",
+    "Write a new melody. Do not use the familiar four-note falling trombone phrase or any sample"
+  ],
+  "test": "Fake output at 48,000 Hz, volume 30%, not muted. Expected: exactly 144,000 frames (3.0 seconds), peak at most 0.25 of full scale, first and last frames 0, output closed, volume still 30% and not muted. Muted: 0 frames, the message \"Sound is off, so imagine it\", and still muted.",
+  "unverified": "Whether playback really stops when headphones are unplugged on each system, and whether an open output blocks sleep. Both go on the manual checklist."
+}

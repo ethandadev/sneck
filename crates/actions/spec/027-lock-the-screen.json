@@ -1,0 +1,22 @@
+{
+  "number": 27,
+  "id": "lock-the-screen",
+  "title": "Lock the screen",
+  "group": "system",
+  "kind": "useful",
+  "milestone": "2b",
+  "does": "Locks right away and checks that it worked",
+  "notes": "Change. No undo. macOS has no documented way for an app to do this, so a system update could break it",
+  "macos": "Load SACLockScreenImmediate from login.framework (a private framework) with dlopen and dlsym at run time. Ignore its return value. Check CGSSessionScreenIsLocked for up to 3 seconds. No permission. Do not send a simulated shortcut as a fallback, since that needs Accessibility and is reported to fail.",
+  "windows": "LockWorkStation in user32, from the user's own desktop session. Confirm with WTSRegisterSessionNotification and the WM_WTSSESSION_CHANGE lock message. No permission.",
+  "edgeCases": [
+    "Success from the call means only that locking started. Never say 'Locked' without the check.",
+    "Missing symbol on a future macOS: show the failure message with the shortcut. Never fail silently, because the user will walk away.",
+    "Windows failure message: 'Could not lock the screen. Press Windows+L.'",
+    "If the state cannot be read, say 'Could not confirm that the screen locked'.",
+    "Hide the launcher and clear any private result before locking.",
+    "Windows policy can turn locking off. No lock message within 3 seconds counts as failure."
+  ],
+  "test": "Fake macOS where the SACLockScreenImmediate symbol is missing. Run the action. Expected: 'Could not lock the screen. Press Control-Command-Q.' and no success message. Then a fake where the symbol exists and the lock state turns true after 1 second. Expected: exactly one lock call and no error.",
+  "unverified": "The private macOS call is reported working on 27 and 27.2.1 by independent developers (https://github.com/rustdesk/rustdesk/issues/17562). I found no report for 26.5 specifically or for 27.3. Behavior when 'Require password' is set to Never is also untested."
+}

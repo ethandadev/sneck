@@ -1,0 +1,26 @@
+{
+  "number": 34,
+  "id": "eject-external-drives",
+  "title": "Eject external drives",
+  "group": "system",
+  "kind": "useful",
+  "milestone": "2b",
+  "does": "Ejects one drive or all, and names the app blocking it if the system can",
+  "notes": "Change. No undo. Ejects every volume on the same device, never forces it, and encrypted drives lock again",
+  "macos": "FileManager.unmountVolume with allPartitionsAndEjectDisk and withoutUI. On failure, read NSFileManagerUnmountDissentingProcessIdentifierErrorKey and turn the process id into an app name. List drives with volumeIsInternal, volumeIsEjectable, and volumeIsRemovable. No permission prompt expected.",
+  "windows": "Map the drive letter to its disk and device, go up with CM_Get_Parent, then call CM_Request_Device_EjectW with a non-null pszVetoName. The name is an app only for PNP_VetoWindowsApp and a service for PNP_VetoWindowsService. For PNP_VetoOutstandingOpen, look for a new System log event 225 from Kernel-PnP. Use the removal policy plus the bus type (USB, FireWire, SD) to pick external drives. No permission at the computer itself.",
+  "edgeCases": [
+    "List every volume on the device before ejecting, because all of them go.",
+    "Never include the disk that holds the system, boot files, or a page file.",
+    "A SATA or NVMe disk marked removable goes under 'May be internal'. 'All' skips it, and the user must pick it by name.",
+    "'All' continues after one failure and reports each drive separately.",
+    "A service is blocking it: 'Not ejected. The Windows service NAME is using it.' with no close button.",
+    "Never show a raw device path as if it were an app.",
+    "Ignore log events from before this attempt.",
+    "Disk images and network shares are not external drives.",
+    "Release the launcher's own file watchers first.",
+    "Say 'Safe to unplug' only after the system confirms it."
+  ],
+  "test": "Fake USB stick with volumes ALPHA and BETA, where TestHolder has a file open on ALPHA. Choose ALPHA. Expected: the action lists one device with 'ALPHA, BETA', then shows 'Not ejected. TestHolder is using it.' Both volumes stay mounted and no forced eject is sent. Close TestHolder and run it again. Expected: 'Ejected ALPHA and BETA. Safe to unplug.' With a fake Windows answer of PNP_VetoOutstandingOpen and no event 225, expected: 'Not ejected. Windows did not say which app is using it.'",
+  "unverified": "Event 225 is described only by community sources. No permission prompt on macOS 27 is expected but not confirmed. Test with a real USB stick and a card reader on both systems."
+}

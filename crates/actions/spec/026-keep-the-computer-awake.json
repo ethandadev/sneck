@@ -1,0 +1,24 @@
+{
+  "number": 26,
+  "id": "keep-the-computer-awake",
+  "title": "Keep the computer awake",
+  "group": "system",
+  "kind": "useful",
+  "milestone": "2b",
+  "does": "Works for a set time or until you stop it, with the screen on or off",
+  "notes": "Change. The lid, power button, or a low battery can still end it. Some Windows laptops end it early on battery. Keeping the screen on can stop automatic locking",
+  "macos": "Default: IOPMAssertionCreateWithDescription with kIOPMAssertPreventUserIdleSystemSleep. If 'Keep the screen on' is chosen, use kIOPMAssertPreventUserIdleDisplaySleep instead, which also blocks idle sleep. Set a timeout with kIOPMAssertionTimeoutActionRelease as a backstop. Stop with IOPMAssertionRelease. No permission.",
+  "windows": "PowerCreateRequest with a reason string, then PowerSetRequest with PowerRequestSystemRequired. If 'Keep the screen on' is chosen, add PowerRequestDisplayRequired. Stop with PowerClearRequest and CloseHandle. Listen for resume events. No permission.",
+  "edgeCases": [
+    "The default leaves the screen free to turn off and lock. 'Keep the screen on' is a separate choice with a warning about locking.",
+    "Windows ends the request when the user closes the lid, presses the power button, or picks Sleep. On wake, if the end time is still ahead, make a new request and check it. Otherwise show 'Keep awake ended when the computer slept'.",
+    "Use a clock end time, not a countdown, so time asleep still counts.",
+    "Starting it twice replaces the first session. Windows counts requests, so clear the old one first.",
+    "Action 28 must stop this session first, because a request can block Modern Standby for as long as the PC is plugged in.",
+    "Refuse zero, negative, and unreadable durations with a clear message.",
+    "A request from the AI must include an end time.",
+    "Quitting or crashing the launcher ends the session, so show the active state and end time."
+  ],
+  "test": "Fake clock at 2:00:00 PM, US English, fake power system. Enter '2m' with the screen choice off. Expected: exactly one system request and no display request, and the launcher shows 'Awake until 2:02 PM'. At 2:01:59 PM the request is still held. At 2:02:00 PM it is released, zero requests remain, and the launcher shows 'Keep awake ended'.",
+  "unverified": "Whether a display request avoids the 5 minute battery limit: Microsoft's two pages differ. Whether the macOS display assertion also stops the Mac screen saver and automatic lock. Whether a company lock policy overrides either. Test on a real laptop on battery."
+}

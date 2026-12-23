@@ -1,0 +1,27 @@
+{
+  "number": 45,
+  "id": "resize-images",
+  "title": "Resize images",
+  "group": "files",
+  "kind": "useful",
+  "milestone": "2c",
+  "does": "Sets the width, height, or percent, keeps proportions, and saves copies",
+  "notes": "Change. PNG, JPEG, and WebP only. Never overwrites. Copies leave out location and camera details. macOS: Automation (Finder)",
+  "macos": "Finder selection by Apple event, or a file picker. Decode with the image crate, apply the orientation, resize with fast_image_resize, and encode. No system image service is needed.",
+  "windows": "Explorer selection in view order as in action 42, then the same Rust code. No permission needed. HEIC is refused by name.",
+  "edgeCases": [
+    "Apply the Exif orientation before resizing. The copy has no orientation tag, so it cannot be turned twice",
+    "Transparency: give fast_image_resize ordinary alpha and leave use_alpha at true. Premultiplying by hand as well would darken soft edges",
+    "Copy the color profile only when source and result use the same color model. Refuse CMYK JPEGs with a clear message",
+    "Encode JPEG at quality 90, because the image crate defaults to 75",
+    "A lossy WebP source needs the libwebp encoder from action 46, because the image crate writes only lossless WebP",
+    "Round to the nearest pixel, never below 1",
+    "Enlarging is allowed, with a note that it adds no detail",
+    "Refuse animated images and name the file",
+    "Check width, height, and memory before decoding, and cap output at 100 megapixels",
+    "WebP allows at most 16383 pixels a side",
+    "Skip cloud-only files, say how many, and offer to download them"
+  ],
+  "test": "Input: photo.jpg stored as 4000 by 3000 pixels with Exif orientation 6, so it displays as 3000 by 4000. Resize to width 600, twice. Expected: 'photo 600x800.jpg' and then 'photo 600x800 2.jpg', each stored and displayed as 600 by 800 (600 x 4000 / 3000 = 800), upright, with the same color profile and no Exif data. photo.jpg keeps the same SHA-256.",
+  "unverified": "The CMYK profile problem comes from the challenge and should get its own test. Quality 90 and the 100 megapixel cap are choices, not sourced limits."
+}

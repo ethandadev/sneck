@@ -1,0 +1,23 @@
+{
+  "number": 83,
+  "id": "translate-to-office-speak",
+  "title": "Translate to office speak",
+  "group": "office",
+  "kind": "funny",
+  "milestone": "1",
+  "does": "Swaps blunt phrases for office ones. \"No\" becomes a paragraph about capacity",
+  "notes": "English only. Fixed phrase list, no AI. Text it does not know stays as typed and gains one vague sentence",
+  "macos": "Uses typed text, then the selection, then the clipboard. Reading the selection needs Accessibility on 26.5, called Device Control and Data Access in 27.0 to 27.2 and System & App Protection Override from 27.3, where it can be limited to chosen apps. Typed text needs no permission. On macOS 15.4 and later, check NSPasteboard accessBehavior before reading the clipboard.",
+  "windows": "Uses typed text, then the selection through UI Automation, then the clipboard. No permission. It cannot read the selection in apps running as administrator.",
+  "edgeCases": [
+    "Match whole words by the Unicode word rules, so \"no\" never changes \"know\", \"nobody\", or \"north\".",
+    "Use the paragraph only when the whole message is \"No\", ignoring capitals, spaces, and end punctuation. Leave \"no\" alone inside a sentence.",
+    "Treat the straight and curly apostrophe as the same character.",
+    "Try the longest phrase first and make one pass, so new text is never translated again.",
+    "Choose replacements that fit every subject, such as \"will not be in a position to\" for \"can't\".",
+    "If the selection cannot be read, say so and offer the clipboard as a labeled choice. Never treat it as nothing selected.",
+    "Empty input asks for text. Cap the length and show the input before the result."
+  ],
+  "test": "Input \"No.\" gives exactly: \"Thank you for raising this. After reviewing current capacity, future capacity, and the capacity to discuss capacity, we are not in a position to take this on. We will revisit it when there is capacity to do so.\" Input \"I can't attend.\", typed once with a straight and once with a curly apostrophe, gives \"I will not be in a position to attend.\" both times. Input \"I know nobody went north.\" gives \"I know nobody went north. More on this once there is more on this.\"",
+  "unverified": "Whether macOS 27.3 reports clearly which apps the launcher may read. Whether macOS 27 shows a clipboard prompt by default."
+}

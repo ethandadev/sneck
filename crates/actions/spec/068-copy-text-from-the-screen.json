@@ -1,0 +1,26 @@
+{
+  "number": 68,
+  "id": "copy-text-from-the-screen",
+  "title": "Copy text from the screen",
+  "group": "everyday",
+  "kind": "useful",
+  "milestone": "2c",
+  "does": "Drag over an area, check the text it finds, then copy it",
+  "notes": "Recognition runs on this computer. macOS: Screen & System Audio Recording. Windows: without a language pack, reads the Latin alphabet only",
+  "macos": "ScreenCaptureKit image of the dragged area, then Vision VNRecognizeTextRequest on the device (macOS 10.15 and later, language detection from 13).",
+  "windows": "BitBlt image, then Windows.Media.Ocr. Microsoft supports it only for apps with package identity, so register a small signed identity package and add the matching msix entry to the program's manifest. A one-time build job can make the certificate, sign, and discard the private key. Trust the public certificate for the current user only. If identity or a language pack is missing, use the bundled ocrs models and say so.",
+  "edgeCases": [
+    "Show the captured picture above the text. Some protected windows are missing from captures, so text from behind one could be read.",
+    "At startup, check that the running program really has package identity. A wrong install folder removes it with no error.",
+    "No pack for the language: name the pack (such as Language.OCR for en-US) and how to add it. Never return empty text silently.",
+    "The ocrs fallback calls itself an early preview and reads only the Latin alphabet. Ship its models inside the app, because its own tool downloads them on first use.",
+    "Capture at full pixels, enlarge small text first, and split areas over the engine's size limit.",
+    "Handle a drag across two displays, a drag right to left, and a click with no area. Escape cancels.",
+    "Do not add spaces between Chinese or Japanese words. Keep line breaks and offer to join lines.",
+    "0 and O, or 1 and l, will sometimes be confused, so the text is shown before copying.",
+    "Never save the image. Not offered to the AI.",
+    "The newer Windows text recognition runs only on computers with an NPU, so it cannot be the default."
+  ],
+  "test": "With the network blocked, show black 24 px text on white reading Invoice 2048 due March 31 and drag around it. Expected on both systems: exactly Invoice 2048 due March 31 in the launcher, the clipboard unchanged until Copy, and no network request. On Windows with no pack and the fallback off: a message naming the missing pack.",
+  "unverified": "The OCR page says the app must be installed from an MSIX package, while the wider list only asks for package identity. Test the small identity package on the user's PC early. Also untested: the one-time signing job, what happens when the certificate expires, and the licence of the ocrs models, whose training data is CC BY-SA 4.0."
+}

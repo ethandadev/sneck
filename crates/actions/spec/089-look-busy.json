@@ -1,0 +1,24 @@
+{
+  "number": 89,
+  "id": "look-busy",
+  "title": "Look busy",
+  "group": "office",
+  "kind": "funny",
+  "milestone": "1",
+  "does": "Shows a very serious progress screen that measures nothing",
+  "notes": "Esc or a click outside the launcher closes it",
+  "macos": "Runs inside the launcher window, which already has the keyboard, so it needs no new window and no permission. Never holds a sleep assertion.",
+  "windows": "Runs inside the launcher window. Do not register Esc as a system-wide hot key, because it would react in every app. Never sends a keep-awake request.",
+  "edgeCases": [
+    "It must not look like a system update, installer, or security screen. Use the launcher's own style.",
+    "The bar never reaches 100 percent. Each stage takes 60 seconds, then the next starts at 0.",
+    "Work out progress from the clock, not from timer ticks.",
+    "It does not keep the computer awake or change a chat status.",
+    "With reduced motion, only the words and the number change.",
+    "Screen readers hear one sentence: This progress screen measures nothing. Press Esc to close it.",
+    "Closing it returns to normal and never quits the launcher.",
+    "The AI is never offered this one."
+  ],
+  "test": "Fake clock. Expected: at 30 s, stage 1 at 50 percent. At 59.9 s, stage 1 at 99 percent. At 60 s, stage 2 at 0 percent. At 90 s, stage 2 at 50 percent. No reading is ever 100. Then open it over a text editor, click the editor, and type abc. Expected: the screen closes, abc appears in the editor, and the launcher is still running. Open it again and press Esc. Expected: it closes.",
+  "unverified": "The plan never says outright that the launcher hides when you click another app. This row depends on that, so state it in the plan. Check with pmset -g assertions on the Mac, and powercfg /requests in an administrator terminal on Windows, that nothing is kept awake."
+}

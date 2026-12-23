@@ -1,0 +1,25 @@
+{
+  "number": 35,
+  "id": "quit-an-app",
+  "title": "Quit an app",
+  "group": "system",
+  "kind": "useful",
+  "milestone": "2b",
+  "does": "Asks an app to close normally, and offers force quit if it stays open",
+  "notes": "Change. Force quit is Destroy. Some Windows apps keep running in the notification area",
+  "macos": "NSRunningApplication terminate(), then observe isTerminated with key-value observing, off any blocking loop. forceTerminate() for the second step. The launcher must not be sandboxed. No Automation prompt expected.",
+  "windows": "PostMessageW WM_CLOSE to each visible top-level window of the app, then wait on the process handle. Force quit: OpenProcess with PROCESS_TERMINATE, then TerminateProcess. No permission, but apps running as administrator refuse both.",
+  "edgeCases": [
+    "A true result from terminate() means only that the request was sent. Say 'closed' only when the process has ended.",
+    "An app with a save question is not frozen. Bring it to the front and never move to force quit by itself.",
+    "Check that the process still exists before showing 'Force quit'.",
+    "Keep the process handle or app object, plus its start time, because process ids are reused.",
+    "Windows Store apps share ApplicationFrameHost.exe. Find the real app and never end the host.",
+    "Force quit names how many processes it will end.",
+    "App running as administrator: 'Windows does not let the launcher close this app'.",
+    "A Windows app with no window: say it is running in the background.",
+    "Leave the launcher, Finder, and File Explorer out of the list. Action 40 covers the last two."
+  ],
+  "test": "Fake clock and a test app, TestEditor, with unsaved text and a save question. Run the action and choose TestEditor. Expected: one close request. At 5 seconds the launcher shows 'TestEditor is still open. It may be waiting for you to save.' and a 'Force quit' button, and the process id is unchanged. Hold 'Force quit' to the end. Expected: the prompt names TestEditor and says unsaved work will be lost, the process ends, and the launcher shows 'TestEditor was force quit'.",
+  "unverified": "Apple has no page saying that quitting an app this way skips the Automation prompt. Test on 26.5 and 27. A normal quit can still lose work in apps that do not ask, such as a half-filled web form."
+}

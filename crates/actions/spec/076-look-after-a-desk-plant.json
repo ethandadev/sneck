@@ -1,0 +1,27 @@
+{
+  "number": 76,
+  "id": "look-after-a-desk-plant",
+  "title": "Look after a desk plant",
+  "group": "games",
+  "kind": "funny",
+  "milestone": "1",
+  "does": "A small drawn plant that grows when watered and sulks when forgotten",
+  "notes": "Looking is Read, watering is Change with Undo. Never dies and never sends notifications",
+  "macos": "Drawn as an original vector picture in the launcher window. Growth step and watering times go in the launcher's own database. No permission.",
+  "windows": "Same code and database. No permission.",
+  "edgeCases": [
+    "Opening the action only shows the plant. Watering needs a separate press, and the Enter that opened it must be released first.",
+    "It starts as a seed at step 0 and grows one step per watering, up to step 10, at most once every 12 hours.",
+    "A watering within 12 hours of the last growth adds nothing to its size, but still counts as attention.",
+    "It sulks after 72 hours without water. Any watering ends the sulk. It never shrinks or dies.",
+    "At step 10, watering only keeps it cheerful.",
+    "Use stored UTC times and elapsed hours, so time zones and clock changes do not matter. If a stored time is in the future, reset it to now.",
+    "Two fast presses must be handled one after the other.",
+    "Undo restores the previous step and times.",
+    "If the database cannot be read, say so. Never replace the plant with a new seed.",
+    "With reduced motion on, show a still picture. Always describe the state in words, such as \"Step 3 of 10, sulking\".",
+    "Not offered to the AI."
+  ],
+  "test": "Input: a new plant and a fake clock. Water at 09:00 UTC on March 2, 2026, again at 10:00 and again at 21:00. Expected: steps 1, 1 and 2. On March 5 it is content at 20:59 and sulking at 21:00, still at step 2. Watering at 21:00 gives step 3 and ends the sulk. One year later it is at step 3, sulking and alive.",
+  "unverified": "The 12-hour, 72-hour and 10-step values are design choices. Plant-care toys already exist, so only the drawing, wording and rules here are original. One web search found no product with this exact title, which is not a trademark check. Avoid the names DesktopPlant, Desktop Garden, Desk Garden and Window Garden."
+}

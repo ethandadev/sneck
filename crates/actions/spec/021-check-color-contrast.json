@@ -1,0 +1,25 @@
+{
+  "number": 21,
+  "id": "check-color-contrast",
+  "title": "Check color contrast",
+  "group": "developer",
+  "kind": "useful",
+  "milestone": "1",
+  "does": "Shows the ratio and WCAG 2.2 results for text, large text, and interface parts",
+  "notes": "Never rounds up. Interface parts have an AA level only",
+  "macos": "Shared Rust code with the WCAG 2.2 relative luminance formula. No permission. A color from action 67 follows that action's rules.",
+  "windows": "Same shared code, no permission.",
+  "edgeCases": [
+    "Limits: text 4.5 (AA) and 7 (AAA), large text 3 (AA) and 4.5 (AAA), interface parts 3 (AA)",
+    "Compare the unrounded ratio. Cut the shown number to two decimals, so 4.49976 shows as 4.49 and agrees with the fail",
+    "Large text means at least 18 point, or 14 point bold. Show this next to the result",
+    "Semi-transparent text: blend with the background in ordinary sRGB, round to whole 0 to 255 values, then compute. Show the blended hex",
+    "Semi-transparent background: ask for the color behind it",
+    "Order does not change the ratio, but text and background stay labeled so the preview is right",
+    "Only one color given: ask for the second. Never assume white silently",
+    "Colors outside sRGB are mapped as in action 20, and the result says so",
+    "Use the 0.04045 threshold from the current WCAG text"
+  ],
+  "test": "Text #EA0C50 on #FFFFFF shows 4.49:1. Text: AA fail, AAA fail. Large text: AA pass, AAA fail. Interface parts: AA pass, no AAA shown. Swapping the colors gives the same ratio. #000000 on #FFFFFF shows 21:1. rgb(0 0 0 / 53.5%) on #FFFFFF shows the blended color #777777, 4.47:1, text AA fail.",
+  "unverified": "None"
+}

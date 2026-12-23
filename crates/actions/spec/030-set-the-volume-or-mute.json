@@ -1,0 +1,25 @@
+{
+  "number": 30,
+  "id": "set-the-volume-or-mute",
+  "title": "Set the volume or mute",
+  "group": "system",
+  "kind": "useful",
+  "milestone": "2b",
+  "does": "Sets the current sound output from 0 to 100, or mutes and unmutes it",
+  "notes": "Change. On macOS, some external displays and audio interfaces do not allow it",
+  "macos": "Core Audio on kAudioHardwarePropertyDefaultOutputDevice, output scope, main element. Volume: kAudioHardwareServiceDeviceProperty_VirtualMainVolume. Mute: kAudioDevicePropertyMute. Use AudioObjectHasProperty, AudioObjectIsPropertySettable, AudioObjectGetPropertyData, and AudioObjectSetPropertyData. Do not use the deprecated AudioHardwareServiceSetPropertyData. No permission.",
+  "windows": "IMMDeviceEnumerator GetDefaultAudioEndpoint(eRender, eConsole), then IAudioEndpointVolume SetMasterVolumeLevelScalar(n / 100), GetMute, and SetMute. S_FALSE from SetMute means it was already in that state. No permission.",
+  "edgeCases": [
+    "Setting a level while muted: leave mute on, show 'Volume 50, still muted', and offer Unmute.",
+    "Accept '35' and '35%'. Refuse 101, -5, and other text. Never adjust a bad number silently.",
+    "Devices have steps. Read the level back and show the real number.",
+    "macOS device with no mute control but a settable volume: save the volume to disk by device UID, set 0, and restore it on unmute. If the volume is 0 and nothing was saved, change nothing and show 'Volume is 0. Set a level to hear sound'.",
+    "No control at all: name the device, as in 'Studio Interface cannot be changed from this Mac. Use its own controls.'",
+    "No output device: say so.",
+    "The default output can change between runs. Name the device, and have Undo act on the original one.",
+    "On Windows, an app with exclusive use of a device without hardware controls ignores this until it lets go.",
+    "A jump to 100 on headphones is loud, so the AI always asks first."
+  ],
+  "test": "Fake output 'Test Speaker' with 16 even steps, at 40, not muted. Enter '35'. Expected: one write of 0.35, a read-back of 0.3333 (step 5 of 15), and 'Volume 33, the closest Test Speaker allows'. Choose Undo. Expected: the saved 0.40 is written and reads back as 0.40. Enter 'mute'. Expected: mute is on, the volume still reads 0.40, and the launcher shows 'Test Speaker is muted'. Enter '101'. Expected: 'Enter a number from 0 to 100, or type mute' and no write.",
+  "unverified": "That displays on HDMI or DisplayPort offer no control on a Mac comes from user reports, not Apple documentation."
+}

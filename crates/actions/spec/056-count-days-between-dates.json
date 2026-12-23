@@ -1,0 +1,28 @@
+{
+  "number": 56,
+  "id": "count-days-between-dates",
+  "title": "Count days between dates",
+  "group": "time",
+  "kind": "useful",
+  "milestone": "1",
+  "does": "Counts calendar days and weekdays, or the time left until one date",
+  "notes": "Counts the first date but not the last, with a switch to include both. Holidays count as weekdays",
+  "macos": "Pure Rust. Day counts use jiff civil dates, with no clock times. For the time left, take only the zone name from TimeZone::try_system(), look it up once in TimeZoneDatabase::bundled(), and use that one zone for both ends. Use start_of_day when no time is given. Requires jiff 1.1.1 or later, because earlier 1.x versions had day-difference bugs. No permission needed.",
+  "windows": "Same code and results. jiff maps the Windows zone name to an IANA name. No permission needed.",
+  "edgeCases": [
+    "Never subtract timestamps and divide by 24 hours: clock-change days have 23 or 25 hours",
+    "Same date twice: 0 days, or 1 with both included",
+    "Second date earlier than the first: swap them and say so",
+    "03/04/2026 depends on region: show both dates back in full words",
+    "February 29 in a non-leap year: show an error, never roll over to March 1",
+    "Weekdays always mean Monday to Friday, in every region",
+    "Read \"today\" once so the answer cannot change at midnight",
+    "\"December 25\" with no year means the next one: show the year used",
+    "Some days have no midnight: April 30, 2027 in Cairo starts at 01:00",
+    "Round the time left up to a whole minute, so 0 appears only on arrival",
+    "A past date shows how long ago it was, and a target of today with no time says \"Today\"",
+    "Refresh the time left every minute, on wake and on a clock or zone change. It sends no alert, so offer action 54"
+  ],
+  "test": "Input December 23, 2026 to January 4, 2027. Expected: 12 calendar days, 8 weekdays. With both dates included: 13 and 9. Time left: fake clock at December 23, 2026, 09:15, America/New_York, target January 1, 2027. Expected: 8 days, 14 hours, 45 minutes. Fake clock 45 seconds before the target. Expected: 1 minute, never 0.",
+  "unverified": ""
+}

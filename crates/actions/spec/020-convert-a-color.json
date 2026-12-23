@@ -1,0 +1,27 @@
+{
+  "number": 20,
+  "id": "convert-a-color",
+  "title": "Convert a color",
+  "group": "developer",
+  "kind": "useful",
+  "milestone": "1",
+  "does": "Shows hex, RGB, HSL, and OKLCH, with transparency kept",
+  "notes": "Warns when a color is outside sRGB and shows a close match",
+  "macos": "Our own Rust code for the CSS Color 4 formulas, shared with 21 and 67. No permission. Input and Paste as in action 11.",
+  "windows": "Same shared code, no permission.",
+  "edgeCases": [
+    "Show HSL with 1 decimal and OKLCH with 5, 5 and 3 decimals. I checked all 16,777,216 colors and every one converts back to the same hex. Whole-number HSL fails for most colors",
+    "Always convert from the original value, never from a rounded one",
+    "Accept 3, 4, 6 and 8 digit hex with or without #, both CSS writing styles, and CSS color names",
+    "8-digit hex puts transparency last. Label the order, because some platforms put it first",
+    "Saturation below 0% becomes 0%. Above 100% it can fall outside sRGB and gets the same warning as OKLCH",
+    "Close match: keep lightness and hue, and lower chroma until it fits. Name the method. Lightness at or above 1 gives white, at or below 0 gives black",
+    "Use a real cube root, and keep the sign when raising negative linear values to a power",
+    "Grays show no hue, never a random angle left over from rounding",
+    "Hue wraps, so 370 is 10",
+    "Ready-made crates clamp or round silently, so do range checks and number formatting in our code",
+    "Input that is not a color shows an error, never black"
+  ],
+  "test": "#3B82F6 gives rgb(59 130 246), hsl(217.2 91.2% 59.8%) and oklch(0.62308 0.18801 259.815) with no warning. Converting the shown HSL or OKLCH back gives #3B82F6. #3B82F680 gives rgb(59 130 246 / 50%). oklch(0.7 0.3 150) shows the warning and #00BE58.",
+  "unverified": "A browser may show a slightly different close match, because CSS allows three methods."
+}

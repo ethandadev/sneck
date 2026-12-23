@@ -1,0 +1,27 @@
+{
+  "number": 49,
+  "id": "find-duplicate-files",
+  "title": "Find duplicate files",
+  "group": "files",
+  "kind": "useful",
+  "milestone": "2c",
+  "does": "Compares contents, not names, and always keeps at least one copy",
+  "notes": "Finding is Read. Moving copies to the Trash or Recycle Bin is Change. Skips cloud-only files",
+  "macos": "Folder chosen in an open panel. Group by size, then by BLAKE3 hash, then compare byte by byte just before removing. Remove with FileManager.trashItem, which reports the new location for Undo. Turn off cloud downloads on every scanning and hashing thread, as in action 48. Automation is not needed.",
+  "windows": "The same comparison code. Remove with IFileOperation and FOFX_RECYCLEONDELETE, one operation per file. In PreDeleteItem return E_ABORT when TSF_DELETE_RECYCLE_IF_POSSIBLE is missing. Count a file as recycled only if PostDeleteItem succeeds and returns the new item. Do not use the trash crate, which is now marked unmaintained.",
+  "edgeCases": [
+    "If a file cannot go to the trash, as on some network or removable drives, refuse. Never delete permanently",
+    "Report each file as removed, refused, or not attempted. Microsoft says an error in PreDeleteItem cancels everything still waiting in that operation, so use one operation per file",
+    "Block selecting every copy in a group",
+    "Hard links to one file are not duplicates. Compare the drive and file id",
+    "Leave out empty files, because they all match each other",
+    "Compare again right before removing, and refuse if either file changed",
+    "Do not look inside apps, photo libraries, .git, or system folders",
+    "Do not promise a space saving. Copies on a Mac can already share storage",
+    "Files with equal contents can still differ in tags or dates. Show the dates",
+    "List unreadable files as not checked",
+    "The AI must ask every time, for the scan as well, because file names are private"
+  ],
+  "test": "Input: one.txt and two.txt both containing 'hello', three.txt containing 'hellp', two empty files, and a hard link to one.txt. Expected: exactly 1 group, holding one.txt and two.txt, with the hard link shown as the same file as one.txt. Selecting both for removal is blocked. Removing two.txt moves it to the Trash or Recycle Bin, one.txt stays, and Undo puts two.txt back. If two.txt is edited after the scan, removal is refused with 'This file has changed'.",
+  "unverified": "Which drives on the user's computers have no trash. Whether a synced folder also removes the file on other devices, so say that it may."
+}

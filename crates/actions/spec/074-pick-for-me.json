@@ -1,0 +1,29 @@
+{
+  "number": 74,
+  "id": "pick-for-me",
+  "title": "Pick for me",
+  "group": "games",
+  "kind": "funny",
+  "milestone": "1",
+  "does": "Chooses from a list you type or save, with one regret-fueled retry",
+  "notes": "Picking is Read. Saving or editing a list is Change. Saved lists skip their last three picks, or fewer when the list is short",
+  "macos": "Shared Rust code. Saved lists and their recent picks go in the launcher's own encrypted database. No permission. Keep Tauri's standard Undo, Cut, Copy, Paste and Select All menu items, or Cmd+V stops working in the field.",
+  "windows": "Same code and database. No permission.",
+  "edgeCases": [
+    "If the list has line breaks, split on line breaks only, so \"Paris, Texas\" stays one item. Otherwise split on commas.",
+    "Trim items and drop blanks. Merge items that match when case is ignored, and say so, or the odds are silently uneven.",
+    "At most 1,000 items.",
+    "An empty list asks for items and picks nothing. One item is picked with no retry offered.",
+    "The retry leaves out the first pick. With two items it always gives the other one.",
+    "The retry stays used if the window closes and reopens in the same round. Editing the list starts a new round.",
+    "A typed list is never written to disk unless you save it.",
+    "Saved lists skip 0 picks for one or two items, 1 for three, 2 for four and 3 for five or more. At least two choices always remain, except in a one-item list.",
+    "A saved list of pizza, soup, curry, salad and tacos whose last picks were soup, curry and tacos can only give pizza or salad.",
+    "A retry replaces that round's pick in the history. Two fast Enter presses must not read the same history.",
+    "Store saved items by id, so renaming one keeps its history. Deleting a list can be undone.",
+    "The AI may pick from a list it supplies, but never saves, edits or uses up a saved list.",
+    "Show items as plain text, and never read the selection or clipboard."
+  ],
+  "test": "Input: \"tea, coffee, water\" with scripted positions 2 and then 1, pressing Retry once. Expected: \"coffee\", then \"tea\" (position 1 of the remaining tea and water). The Retry button is then gone, and none of the three words is in the database or logs.",
+  "unverified": "The 1,000-item limit is a design choice, not a sourced fact."
+}

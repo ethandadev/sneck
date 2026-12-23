@@ -1,0 +1,26 @@
+{
+  "number": 59,
+  "id": "track-time-on-a-task",
+  "title": "Track time on a task",
+  "group": "time",
+  "kind": "useful",
+  "milestone": "2a",
+  "does": "Times one task at a time, with daily totals and a one-key interruption count",
+  "notes": "Change. Viewing totals is Read. Time asleep is left out. Saved in the launcher, with CSV export",
+  "macos": "Rust owns the running task and saves each stretch of work in the encrypted database. Time awake comes from CLOCK_UPTIME_RAW, which stops during sleep, and time asleep is the difference from CLOCK_MONOTONIC_RAW. No permission needed. CSV export uses the system save panel.",
+  "windows": "Same Rust code. Register for suspend and resume as in action 51, read QueryPerformanceCounter at each event, and leave out the gap. Do not rely on QueryUnbiasedInterruptTime alone: Microsoft documents it for sleep and hibernation but does not mention Modern Standby. No permission needed. CSV export uses the system save dialog.",
+  "edgeCases": [
+    "One task runs at a time: starting another stops the first and says so",
+    "On wake, show how long was left out, with one key to add it back",
+    "Work past midnight is split between the two days, using local midnight",
+    "A clock change on a daylight saving day must not add or remove an hour: 01:30 to 03:30 on March 14, 2027 in New York is 1 hour",
+    "Changing the system clock or time zone must not change the tracked time",
+    "After a crash, stop at the last saved minute and ask, never count the gap silently",
+    "An interruption belongs to the day and task it was counted on, and can be undone",
+    "Forgotten timer: if one task runs over 10 hours, ask before adding it to the total (my number)",
+    "CSV export never overwrites a file. Quote names that contain commas, quotes or line breaks",
+    "A task name that starts with =, +, - or @ can run as a formula in a spreadsheet: put an apostrophe before it in the CSV and say so"
+  ],
+  "test": "Fake clock, America/New_York. Start \"Write report\" on December 23, 2026 at 23:30, count 2 interruptions at 23:40, stop on December 24 at 00:45. Start it again on December 24 at 10:00, sleep from 10:30 to 11:15, stop at 11:45. Expected: December 23 total 0:30:00 with 2 interruptions, December 24 total 1:45:00 with 0. Expected CSV lines: \"date,task,seconds,interruptions\", \"2026-12-23,Write report,1800,2\", \"2026-12-24,Write report,6300,0\".",
+  "unverified": "Whether QueryUnbiasedInterruptTime keeps counting in Modern Standby, and whether suspend events match the real time asleep there. Test on a Modern Standby laptop."
+}

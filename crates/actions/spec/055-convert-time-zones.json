@@ -1,0 +1,25 @@
+{
+  "number": 55,
+  "id": "convert-time-zones",
+  "title": "Convert time zones",
+  "group": "time",
+  "kind": "useful",
+  "milestone": "1",
+  "does": "Shows a time in one city as the local time in others",
+  "notes": "Works offline and handles daylight saving. Zone rules update with the app",
+  "macos": "Pure Rust with jiff 1.1.1 or later, the tzdb-bundle-always feature and TimeZoneDatabase::bundled(). Never use the system zone files, which can lag. City list from GeoNames cities15000, which gives an IANA zone for each city (CC BY 4.0, so show the credit). No permission needed.",
+  "windows": "Same code, data and results. Do not calculate with Windows ICU or the web view's Intl. No permission needed.",
+  "edgeCases": [
+    "If no date is given, use today's date in the source city and always show it. \"9am in Tokyo\" can fall on the previous day in New York",
+    "Cities that share a name (Portland, London, Birmingham): list region and country and let the user pick",
+    "CST, IST and BST each mean several zones: ask, never guess",
+    "Show the weekday and date whenever it differs from the source city",
+    "Half-hour and 45-minute offsets, such as Kolkata +5:30 and Kathmandu +5:45",
+    "A time that daylight saving skips: say it does not exist that day and show the adjusted time",
+    "A time that happens twice: show both answers",
+    "Show the UTC offset beside abbreviations: Vancouver, Edmonton and Winnipeg now use MST, CST and EST for their permanent offsets",
+    "A test must find every GeoNames zone name in the bundled data, and the build fails if the data is older than the newest IANA release"
+  ],
+  "test": "Input: December 23, 2026, 09:00 in Vancouver, shown in New York, Winnipeg, Havana, London and Kolkata. Expected: 11:00, 11:00, 12:00, 16:00 and 21:30, all on Wednesday, December 23. Second case: clock at December 23, 2026, 20:00 in New York, input \"9am in Tokyo\". Expected: 9:00 AM Thursday, December 24 in Tokyo is 7:00 PM Wednesday, December 23 in New York.",
+  "unverified": "Whether every GeoNames zone name is in the bundled data. The listed test settles it."
+}

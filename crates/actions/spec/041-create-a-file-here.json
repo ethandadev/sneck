@@ -1,0 +1,24 @@
+{
+  "number": 41,
+  "id": "create-a-file-here",
+  "title": "Create a file here",
+  "group": "files",
+  "kind": "useful",
+  "milestone": "2c",
+  "does": "Adds an empty file you name to the front Finder or File Explorer folder",
+  "notes": "Change. Uses the desktop if no folder window is open. Never overwrites. macOS: Automation (Finder)",
+  "macos": "Ask Finder by Apple event for the target of its front window and convert it to a POSIX path. With no window, use the desktop. Needs NSAppleEventsUsageDescription, the com.apple.security.automation.apple-events entitlement when the hardened runtime is on, and the user's Automation approval for Finder. Opening the launcher must never trigger that prompt. Only running the action may. If refused, offer a folder picker. Create with open(O_CREAT|O_EXCL), which is Rust OpenOptions::create_new. A Files and Folders prompt can appear for Desktop, Documents, or Downloads.",
+  "windows": "Match the front Explorer window in IShellWindows, and compare IShellBrowser::GetWindow with the first ShellTabWindowClass child to find the active tab. Read the folder with SIGDN_FILESYSPATH. With no window, use the known-folder path of the desktop, which may point into OneDrive. Create with CREATE_NEW (Rust create_new). No permission prompt.",
+  "edgeCases": [
+    "The launcher checks the name itself before calling the system, because Windows does not reliably refuse bad names. A trailing period or space is silently removed, a colon opens a hidden stream inside an existing file, and Windows 11 no longer always treats CON.txt as a device",
+    "Refuse on both systems: an empty name, . or .., slash, colon, and control characters. Refuse also on Windows: < > \" \\ | ? *, a trailing space or period, and device names (CON, PRN, AUX, NUL, COM1 to COM9, LPT1 to LPT9) with or without an extension",
+    "Capture the front folder when the launcher opens and check it again before creating. The full path is on screen before Enter",
+    "A front window with no real folder is refused with a reason, and never falls back to the desktop: Recents, AirDrop, This PC, Home, search results, or the inside of a zip",
+    "Creation is one atomic step, so a file that appears in between is never overwritten",
+    "Undo moves the file to the trash only if it is unchanged since creation",
+    "Folders such as Program Files refuse without administrator rights. Say so, and never ask for those rights",
+    "The AI may create plain text file types only"
+  ],
+  "test": "Input: the front folder holds notes.txt containing 'keep'. On Windows, use two tabs with this folder in the visible one. Type 'notes.txt', then 'notes 2.txt'. On Windows also type 'CON.txt', 'notes.txt.', and 'notes.txt:x'. Expected: 'notes.txt' is refused with 'notes.txt already exists'. 'notes 2.txt' appears in that folder with 0 bytes. The three Windows names are refused by the launcher with a reason. The folder then holds exactly 2 files, and notes.txt still contains 'keep' and has no extra stream.",
+  "unverified": "The Explorer tab lookup follows Microsoft's PowerToys source, not formal documentation. What CreateFile itself does with CON.txt on the user's Windows 11 build. Whether a Files and Folders prompt appears when Automation is already granted."
+}

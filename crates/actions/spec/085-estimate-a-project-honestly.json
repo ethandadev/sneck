@@ -1,0 +1,24 @@
+{
+  "number": 85,
+  "id": "estimate-a-project-honestly",
+  "title": "Estimate a project honestly",
+  "group": "office",
+  "kind": "funny",
+  "milestone": "1",
+  "does": "Multiplies your estimate by pi and rounds up to a whole number",
+  "notes": "Accepts \"3 days\" or \"1h 30m\", and rounds up in the smallest unit you typed. Shows its work",
+  "macos": "Plain arithmetic. No system API and no permission. Decimal mark follows the system region.",
+  "windows": "Same as macOS. No system API and no permission.",
+  "edgeCases": [
+    "Accept minutes, hours, days, weeks, or months alone, or a bare number. Mix only hours and minutes.",
+    "Refuse mixtures such as \"1 day 4h\" with an example that works, because a day may mean 8 or 24 hours and the answers differ (38 or 88 hours).",
+    "\"m\" means minutes. Months must be written out.",
+    "Calculate with full-precision pi and show the word pi, not 3.14159. With 3.14159 the answer for 3044 would be 9563 instead of 9564.",
+    "If two decimals would look like a whole number, show more. 14457 x pi shows as about 45418.005, rounded up to 45419.",
+    "Reject zero, negative values, and ranges such as \"3-5 days\", with a message.",
+    "Allow two decimals and at most 100,000. Every value in that range was checked and rounds correctly.",
+    "Use the right singular: 0.1 days gives 1 day."
+  ],
+  "test": "Input \"3 days\" gives \"10 days\" with \"3 x pi = about 9.42, rounded up to 10\". Input \"1h 30m\" gives \"283 minutes (4h 43m)\" with \"90 x pi = about 282.74, rounded up to 283\". Input \"3044\" gives \"9564\". Input \"1 day 4h\" gives a message and no result. Input \"0 days\" asks for more than zero.",
+  "unverified": ""
+}

@@ -1,0 +1,23 @@
+{
+  "number": 29,
+  "id": "turn-dark-mode-on-or-off",
+  "title": "Turn dark mode on or off",
+  "group": "system",
+  "kind": "useful",
+  "milestone": "2b",
+  "does": "Switches apps and the system between light and dark together",
+  "notes": "Change. macOS: Automation (System Events). Some apps keep their own theme, and a schedule such as Auto can switch it again later",
+  "macos": "Apple event to System Events: read 'dark mode' in appearance preferences, then set an explicit true or false. Start System Events in the background first, then call AEDeterminePermissionToAutomateTarget off the main thread. Needs NSAppleEventsUsageDescription and the com.apple.security.automation.apple-events entitlement.",
+  "windows": "Write AppsUseLightTheme and SystemUsesLightTheme (0 dark, 1 light) under HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize. Then send WM_SETTINGCHANGE with the UTF-16 text 'ImmersiveColorSet', then WM_THEMECHANGED, with SendMessageTimeoutW and SMTO_ABORTIFHUNG. No permission.",
+  "edgeCases": [
+    "Windows apps and taskbar can start in different modes. Decide the direction from the app setting, set both, and have Undo restore both.",
+    "A missing registry value counts as light. Record that it was missing, so Undo removes it again.",
+    "PowerToys resets ColorPrevalence to 0 when it sets the system to light. Leave that value alone, or restore it on Undo.",
+    "System Events not running gives procNotFound. Start it and retry. Only errAEEventNotPermitted means the user refused.",
+    "Automation refused: open the right settings page and change nothing.",
+    "Windows contrast themes control colors themselves. Say so instead of reporting success.",
+    "Read the state each time and never cache it, because a schedule can change it."
+  ],
+  "test": "Fake Windows with AppsUseLightTheme 1 and SystemUsesLightTheme 0. Run the action. Expected: both values are 0, exactly one 'ImmersiveColorSet' broadcast is sent, and the launcher shows 'Dark mode is on'. Choose Undo. Expected: the values are 1 and 0 again and a second broadcast is sent.",
+  "unverified": "Microsoft documents no function that sets the theme. On macOS, whether setting dark mode while Appearance is Auto turns Auto off or lasts only until the next switch. Test on 26.5 and 27, then word the message to match."
+}

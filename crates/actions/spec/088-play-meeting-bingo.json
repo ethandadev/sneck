@@ -1,0 +1,24 @@
+{
+  "number": 88,
+  "id": "play-meeting-bingo",
+  "title": "Play meeting bingo",
+  "group": "office",
+  "kind": "funny",
+  "milestone": "1",
+  "does": "Deals a five-by-five card of office phrases to mark as you hear them",
+  "notes": "No repeats on a card. Keeps the card until you deal a new one or quit. Saves nothing",
+  "macos": "Nothing system-specific and no permission. Runs inside the launcher window.",
+  "windows": "Same as macOS. Runs inside the launcher window.",
+  "edgeCases": [
+    "Keep the card in the Rust core, because the launcher window is cleared when it hides and you will hide it during a meeting.",
+    "Five in a row, a column, or a diagonal wins, 12 lines in all. There is no free square.",
+    "Marking a square again clears it, and a line that is broken no longer counts.",
+    "Announce each new line once, in text, with no sound, because you may be in a meeting.",
+    "Arrow keys move, Space marks. Screen readers hear the phrase, its row and column, and whether it is marked.",
+    "Ask before dealing over a card with marks on it.",
+    "Write at least 60 phrases from scratch, with no company, product, or person names, and test that all fit their squares at 200% zoom.",
+    "The AI is never offered this one."
+  ],
+  "test": "Test list of exactly 25 phrases. Expected: the card shows each phrase once. Mark the four squares at row and column 1-1, 2-2, 3-3, and 4-4. Expected: \"4 marked, 0 lines\". Mark 5-5. Expected: \"5 marked, 1 line\" and one Bingo message. Clear 3-3. Expected: \"4 marked, 0 lines\". Mark all 25. Expected: \"25 marked, 12 lines\". Hide and reopen the launcher. Expected: the same card and marks.",
+  "unverified": "The name is in wide generic use for this kind of game. A web search found no trademark on it, but no trademark register was searched."
+}

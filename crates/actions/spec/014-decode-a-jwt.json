@@ -1,0 +1,25 @@
+{
+  "number": 14,
+  "id": "decode-a-jwt",
+  "title": "Decode a JWT",
+  "group": "developer",
+  "kind": "useful",
+  "milestone": "1",
+  "does": "Shows the header, the claims, and the expiration time if there is one",
+  "notes": "States that the signature was not checked. Encrypted tokens show only the header",
+  "macos": "Rust: unpadded URL-safe Base64 and the reader from action 11. No network and no permission for the decoding. Input and Paste as in action 11.",
+  "windows": "Same Rust code, no permission. Input and Paste as in action 11.",
+  "edgeCases": [
+    "Treat the token as a live password: no history, logs or recent items, and the AI asks every time",
+    "No exp claim: show \"No expiration set\". Never use the word \"valid\"",
+    "Expired means the current time is at or after exp. The result depends on this computer's clock",
+    "exp, nbf and iat are seconds and may have a fraction. A 13-digit value is flagged as probably milliseconds, not fixed silently",
+    "Repeated claim: warn first and list every value. If exp repeats, give no single verdict, because RFC 7519 lets apps reject the token or use the last value",
+    "\"alg\": \"none\" is shown prominently as no signature",
+    "Five parts, or \"enc\" in the header, means encrypted",
+    "Contents that are not JSON, or that hold another token, are shown as text with a note",
+    "A leading \"Bearer \", quotes, spaces and line breaks are removed and mentioned"
+  ],
+  "test": "With the computer set to New York, the example token in RFC 7519 section 3.1 shows typ JWT, alg HS256, iss joe, exp 1300819380, http://example.com/is_root true, and \"Expired\" at 2011-03-22 14:43:00 (UTC-04:00), 2011-03-22 18:43:00 UTC. \"Signature not checked\" is visible. The five-part token in RFC 7519 appendix A.1 shows alg RSA1_5, enc A128CBC-HS256 and \"Contents are encrypted\", with no claims.",
+  "unverified": "None"
+}

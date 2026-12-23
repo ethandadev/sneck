@@ -1,0 +1,25 @@
+{
+  "number": 71,
+  "id": "flip-a-coin",
+  "title": "Flip a coin",
+  "group": "games",
+  "kind": "funny",
+  "milestone": "1",
+  "does": "Heads or tails, with a running count that proves nothing",
+  "notes": "The count resets when the launcher restarts",
+  "macos": "Shared Rust code in the launcher window. rand 0.10 random_bool(0.5) on rand::rng(), seeded by the system through CCRandomGenerateBytes. No permission.",
+  "windows": "Same code, seeded by the system through ProcessPrng. No permission.",
+  "edgeCases": [
+    "Draw the result before the animation starts. Enter during the animation must not start a second flip or change the result.",
+    "Ignore keydown events where repeat is true, so holding Enter flips once.",
+    "With reduced motion on, show the result at once with no spin.",
+    "The count is kept in memory only. It survives closing and reopening the window, but not a restart.",
+    "Each flip is independent at 50/50. A streak never changes the odds.",
+    "A flip run by the AI returns the result and leaves your count alone.",
+    "It has no input and never reads the selection or clipboard.",
+    "Shared rule for 71 to 80: randomness sits behind a small interface that returns outcomes (heads, a die face, a list position). Exact tests script those outcomes. A seeded ChaCha8Rng (rand's chacha feature, off by default) is used only for range and distribution checks, in test builds only.",
+    "Shared rule for 71 to 80: the coin, dice, hands and plant are drawn for this project, and always shown with words as well as pictures."
+  ],
+  "test": "Input: scripted outcomes heads, tails, heads and three separate Enter presses. Expected: the third result reads \"Heads\" and the count reads \"Heads 2, Tails 1\". After an app restart the count reads \"Heads 0, Tails 0\", and no coin result or count is in the launcher's database, settings or logs.",
+  "unverified": ""
+}

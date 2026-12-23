@@ -1,0 +1,24 @@
+{
+  "number": 73,
+  "id": "ask-the-oracle",
+  "title": "Ask the oracle",
+  "group": "games",
+  "kind": "funny",
+  "milestone": "1",
+  "does": "Answers yes-or-no questions with unearned confidence",
+  "notes": "Questions you type are not saved",
+  "macos": "Shared Rust code: a bundled reply list and a random pick. Typed input needs no permission.",
+  "windows": "Same code. No permission.",
+  "edgeCases": [
+    "Empty or space-only input asks for a question and gives no reply.",
+    "Accept any other text. Do not try to detect whether it is really a yes-or-no question.",
+    "Never show the same reply twice in a row. A build test checks that the list has at least two replies.",
+    "Every reply must make clear that it is made up, and still read acceptably after a medical, legal or upsetting question. None gives instructions.",
+    "All replies are written from scratch. Avoid the number 8, a black ball, a triangular window and any known toy's stock replies.",
+    "The description the AI sees says the reply is random and for fun, so it is never repeated as fact.",
+    "Do not fill the question from the selection or clipboard.",
+    "Shared rule for every field that submits on Enter: ignore Enter if isComposing is true or keyCode is 229. WebKit can report isComposing as false while a Japanese or Chinese word is being confirmed."
+  ],
+  "test": "Input: \"Will it rain tomorrow?\" with a scripted pick of a test reply whose text is \"Yes. I have checked nothing.\" Expected: exactly \"Yes. I have checked nothing.\" appears, no network request is made, and the question is not in the database or logs.",
+  "unverified": "I found no earlier use of the sample reply in one web search, which is not a full originality check."
+}

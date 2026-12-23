@@ -1,0 +1,25 @@
+{
+  "number": 39,
+  "id": "show-network-details",
+  "title": "Show network details",
+  "group": "system",
+  "kind": "useful",
+  "milestone": "2b",
+  "does": "Shows this computer's local addresses, router, and DNS servers",
+  "notes": "Stays on this computer. Does not show the public address or the Wi-Fi name",
+  "macos": "getifaddrs for addresses, SCNetworkInterfaceCopyAll for readable names, and SCDynamicStoreCopyValue for State:/Network/Global/IPv4, State:/Network/Global/IPv6, and State:/Network/Global/DNS. No permission: nothing is sent, and Apple's local network check applies to traffic.",
+  "windows": "GetAdaptersAddresses(AF_UNSPEC) with GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_MULTICAST, and GAA_FLAG_INCLUDE_GATEWAYS. Start with a 15 KB buffer and retry on ERROR_BUFFER_OVERFLOW. Keep adapters whose status is Up. No permission.",
+  "edgeCases": [
+    "Several connections, such as Wi-Fi, Ethernet, and a VPN: name each one and list the one in use first.",
+    "A VPN can set its own DNS servers. Show them under that connection.",
+    "Put link-local addresses (169.254.x.x and fe80::) under 'More', and explain that 169.254 usually means no address was assigned.",
+    "Leave out loopback and disconnected adapters.",
+    "No connection: 'Not connected to a network'.",
+    "No router or no DNS server: say 'None', not a blank.",
+    "Each value has its own Copy button that copies only the value.",
+    "Never look up the public address, because that would go online.",
+    "Private: the AI asks every time before reading this."
+  ],
+  "test": "Fake computer with Wi-Fi up at 192.0.2.23 and fe80::1, router 192.0.2.1, DNS servers 198.51.100.53 and 203.0.113.53, a disconnected Ethernet adapter, and loopback 127.0.0.1. Run the action. Expected: 'Wi-Fi 192.0.2.23', 'Router 192.0.2.1', and 'DNS 198.51.100.53, 203.0.113.53', with fe80::1 only under 'More'. Ethernet and 127.0.0.1 do not appear. Copy on the first row puts exactly '192.0.2.23' on the clipboard. The network log shows zero connections.",
+  "unverified": "The State:/Network key names come from general knowledge of macOS and were not checked against an Apple page here. Test with a VPN on both systems. Leaving out the Wi-Fi name avoids a possible Location prompt, which I did not confirm."
+}

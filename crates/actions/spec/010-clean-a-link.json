@@ -1,0 +1,27 @@
+{
+  "number": 10,
+  "id": "clean-a-link",
+  "title": "Clean a link",
+  "group": "text",
+  "kind": "useful",
+  "milestone": "1",
+  "does": "Removes known tracking tags from a web address and lists what it removed",
+  "notes": "Never opens the link. Keeps unknown tags",
+  "macos": "Rust only, with a fixed list of tag names and no network. Edit the original text of the query instead of rebuilding it. Permission is needed only for the selection and Paste (see action 1).",
+  "windows": "Same Rust code. No permission prompt.",
+  "edgeCases": [
+    "The first list holds the nine utm_ names Google documents (utm_id, utm_source, utm_medium, utm_campaign, utm_source_platform, utm_term, utm_content, utm_creative_format, utm_marketing_tactic) plus gclid, dclid, gbraid, wbraid, msclkid and fbclid",
+    "Match the whole tag name, ignoring letter case. ref, source and id stay, because sites use them for real content",
+    "Do not rebuild the query with the url crate's query_pairs_mut, because its form encoding can change what is left",
+    "Keep the order, the encoding and everything after # exactly as they were",
+    "If every tag goes, remove the ? too. A tag that appears twice is removed twice",
+    "No known tags: say \"No known tracking tags found\" and leave the text alone",
+    "Leave an address inside another address alone, such as next=https%3A%2F%2F",
+    "Short links and redirect links can still track you, and the action does not follow them",
+    "Several links, one per line: clean each line. Refuse anything that is not http or https",
+    "Keep the original visible, because a site may reject a changed link",
+    "Running it on a clean link changes nothing"
+  ],
+  "test": "Input \"https://example.com/a%20b?q=red+shoes&utm_source=mail&ref=home&fbclid=AbC123&size=9#reviews\" gives \"https://example.com/a%20b?q=red+shoes&ref=home&size=9#reviews\" and lists utm_source and fbclid. Input \"https://example.com/?gclid=1\" gives \"https://example.com/\". Input \"https://example.com/?page=2\" is unchanged and says \"No known tracking tags found\". No network request is made.",
+  "unverified": "Whether any site gives these names a different meaning. Tags from other services are kept until their maker documents them."
+}

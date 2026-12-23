@@ -1,0 +1,23 @@
+{
+  "number": 95,
+  "id": "curse-this-text",
+  "title": "Curse this text",
+  "group": "silly",
+  "kind": "funny",
+  "milestone": "1",
+  "does": "Adds stacked accents until it looks haunted",
+  "notes": "At most 8 accents per letter and 2,000 characters at a time",
+  "macos": "Random choice of accents in Rust, seeded only in tests. Converting needs no permission. Selection and paste as in 91.",
+  "windows": "Same code, no permission. Apps may draw or cut off the stacked accents differently from macOS, but the text is identical.",
+  "edgeCases": [
+    "The limit is a total. Split the letter (NFD), count its accents and add only the difference: ế already has 2, so it gets at most 6 more",
+    "A letter that arrives with 8 or more is left unchanged, never trimmed",
+    "Use only the 85 marks in U+0300 to U+036F with combining class 230 or 220, without U+0340 to U+0344",
+    "Add accents right after the letter and its own accents, always before U+200C or U+200D",
+    "Letters only. Skip emoji, digits, spaces and punctuation",
+    "Over 2,000 characters: refuse with a message, never cut the text",
+    "Previews and clipboard rows need a fixed, clipped height"
+  ],
+  "test": "Strongest setting, with a test picker that always returns U+0301. Input: Boo! Expected: B, o and o each followed by eight U+0301, then a bare !, which is 28 code points and 52 UTF-8 bytes. Running it again changes nothing. A letter that already has 15 accents comes back unchanged.",
+  "unverified": "How each app draws the result. Apple confirmed a crash on iOS 26.0 from U+200C followed by combining marks. Whether macOS was affected is not stated."
+}

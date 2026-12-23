@@ -1,0 +1,24 @@
+{
+  "number": 97,
+  "id": "hold-a-tiny-parade",
+  "title": "Hold a tiny parade",
+  "group": "silly",
+  "kind": "funny",
+  "milestone": "2c",
+  "does": "Sends small marching shapes across the screen for three seconds",
+  "notes": "Clicks pass through. Reduced motion shows a still card",
+  "macos": "Non-activating NSPanel with ignoresMouseEvents, shown with orderFrontRegardless. Use canJoinAllSpaces and canJoinAllApplications so it can appear over full-screen apps. Read accessibilityDisplayShouldReduceMotion. No permission.",
+  "windows": "Topmost window with WS_EX_TRANSPARENT, WS_EX_LAYERED, WS_EX_NOACTIVATE and WS_EX_TOOLWINDOW, shown with SW_SHOWNOACTIVATE. A native layered window stays invisible until SetLayeredWindowAttributes or UpdateLayeredWindow is called. Read SPI_GETCLIENTAREAANIMATION. No permission.",
+  "edgeCases": [
+    "The screen is the one where the launcher was showing, even if the pointer is on another",
+    "Hide the launcher and return focus to the previous app before the first frame",
+    "Running it again restarts the three seconds and never stacks windows",
+    "A timer closes the window even if drawing fails",
+    "The still card also passes clicks through and leaves after three seconds",
+    "Skip it when Windows reports an exclusive full-screen game",
+    "It shows in screen sharing and recordings",
+    "If an extension opens raycast://confetti or raycast://extensions/raycast/raycast/confetti, the extension layer runs this instead"
+  ],
+  "test": "Input: with the cursor in a text editor, run it, type abc and click a toolbar button during the parade. Expected: abc lands in the document, the button responds, the editor stays the active app, and the window is gone 3.0 seconds after it appeared, plus or minus 0.2. With reduced motion on, a still card shows for the same time and nothing moves.",
+  "unverified": "That clicks pass through a web-based window on both systems. Prototype this first, and draw it natively if it fails. My search found no desktop toy with this name, but that is not a trademark clearance."
+}

@@ -1,0 +1,25 @@
+{
+  "number": 64,
+  "id": "read-text-aloud",
+  "title": "Read text aloud",
+  "group": "everyday",
+  "kind": "useful",
+  "milestone": "2b",
+  "does": "Speaks your text with a voice on this computer. Pause or stop anytime",
+  "notes": "Works offline. Uses your computer's own voices",
+  "macos": "AVSpeechSynthesizer (macOS 10.14 and later) with speak, pauseSpeaking, continueSpeaking, and stopSpeaking. Keep the object alive until speech ends, because Apple says the system does not. No permission for ordinary voices. Leave out Personal Voice, which needs its own prompt.",
+  "windows": "The older SAPI SpVoice, through the windows crate, with Speak, Pause, and Resume. Pass the async and \"is not XML\" flags. Do not use WinRT SpeechSynthesizer, which Microsoft lists as needing package identity. No permission.",
+  "edgeCases": [
+    "Windows treats text as markup if it starts with <, unless the \"is not XML\" flag is set. Without it, such text can be misread.",
+    "Speech runs in the background. The launcher must never freeze while speaking.",
+    "Speech continues after the launcher hides. The tray or menu bar icon shows Stop while it is speaking.",
+    "Only one thing speaks at a time. A new request stops the last one, and it never overlaps actions 94 or 99.",
+    "If the sound is muted or there is no output device, say so instead of seeming to work.",
+    "No voice for the text's language: say which voice will be used, or how to add one. Never go silent.",
+    "Split very long text by sentence and show the position. Empty text shows a hint.",
+    "Pause on Windows stops at the next boundary, so allow a short delay. Test pause, then stop, then speak again.",
+    "Read level. The AI asks every time, because it makes sound."
+  ],
+  "test": "Input: <b>Stop</b> at 5 & 6 (20 characters). Expected on both systems: the speech engine receives exactly those 20 characters as plain text, with the \"is not XML\" flag on Windows. Pressing Pause, Resume, and letting it end shows Speaking, Paused, Speaking, Finished. No word events arrive while paused, and there is no network request.",
+  "unverified": "Which voices SAPI lists on the user's PC, and whether it includes the newer natural ones. Exact pause delay on either system."
+}

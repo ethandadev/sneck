@@ -1,0 +1,27 @@
+{
+  "number": 46,
+  "id": "convert-images",
+  "title": "Convert images",
+  "group": "files",
+  "kind": "useful",
+  "milestone": "2c",
+  "does": "Saves copies as PNG, JPEG, or WebP",
+  "notes": "Change. Never overwrites. Clear areas turn white in JPEG. Copies leave out location and camera details. Refuses animated images. macOS: Automation (Finder)",
+  "macos": "Finder selection by Apple event, or a file picker. PNG and JPEG use the image crate. Lossy WebP uses the webp crate, which includes libwebp. Do not depend on Apple's image services for writing WebP.",
+  "windows": "Explorer selection in view order as in action 42, then the same Rust code. Do not use the Windows image codecs for WebP, because that codec is a separate Store extension. No permission needed.",
+  "edgeCases": [
+    "Blend clear and partly clear pixels onto white before writing JPEG, or they can turn black",
+    "photo.png and photo.jpg in one batch both become photo.webp, so the second becomes 'photo 2.webp'",
+    "WebP allows at most 16383 pixels a side and JPEG 65535. State the limit in the message",
+    "Apply the Exif orientation to the pixels, then leave the tag out",
+    "Keep the color profile. For WebP, add it to the file after encoding, or convert to sRGB first",
+    "16-bit PNG becomes 8-bit in JPEG and WebP. Say so",
+    "Detect the format from the contents, because the extension can be wrong",
+    "Skip a file already in the chosen format instead of compressing it again",
+    "Refuse CMYK JPEGs with a clear message",
+    "A quality slider appears for JPEG and WebP, starting at 90",
+    "Skip cloud-only files, say how many, and offer to download them"
+  ],
+  "test": "Input: logo.png, 100 by 100 pixels, every pixel fully clear black, RGBA (0, 0, 0, 0), in a folder that already has logo.jpg. Convert to JPEG at quality 90. Expected: a new 'logo 2.jpg' of 100 by 100 pixels where every pixel decodes to RGB (255, 255, 255). logo.png and logo.jpg are unchanged. Then convert an animated WebP. Expected: a refusal that names the file, and no new file.",
+  "unverified": "Adding a color profile to the webp crate's output through img-parts. Test it with a Display P3 photo."
+}

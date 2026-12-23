@@ -1,0 +1,22 @@
+{
+  "number": 96,
+  "id": "ask-the-rubber-duck",
+  "title": "Ask the rubber duck",
+  "group": "silly",
+  "kind": "funny",
+  "milestone": "1",
+  "does": "The duck asks debugging questions until you solve it. It takes the credit",
+  "notes": "Fixed questions, no AI. Your answers are never saved",
+  "macos": "Launcher view with a fixed list of original questions and an original duck drawing. Answers live only in the Rust core's memory. No permission. Tauri's autofill switch does nothing here, so prove by test that nothing is stored.",
+  "windows": "Same view, no permission. Build the launcher window with general_autofill_enabled(false), because WebView2 autofill covers arbitrary typed input and is on by default.",
+  "edgeCases": [
+    "Hiding the launcher keeps the chat in memory, because people switch to their code between answers. The window itself is still cleared and is refilled on return",
+    "Solved it, Esc in the duck view and quitting all clear the chat",
+    "Answers stay out of search history, ranking, logs, crash reports and the AI. The AI is not offered this action",
+    "An empty answer moves on without an error",
+    "When the questions run out, start again in a new order without repeating the last one",
+    "Text the person copies themselves still enters clipboard history"
+  ],
+  "test": "Input: answer three questions with zebra-7431, hide the launcher, reopen it, then choose Solved it. Expected: all three answers are still shown on reopening, then the message \"Solved. The duck takes the credit.\" After quitting, a search of the app data, logs and web view folders finds zebra-7431 0 times, and the duck opens with an empty chat.",
+  "unverified": "Whether turning autofill off stops every trace in the WebView2 profile folder. The search in the test settles it."
+}

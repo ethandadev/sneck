@@ -1,0 +1,24 @@
+{
+  "number": 84,
+  "id": "price-this-meeting",
+  "title": "Price this meeting",
+  "group": "office",
+  "kind": "funny",
+  "milestone": "1",
+  "does": "Enter people and their average hourly rate, then watch the cost climb",
+  "notes": "Keeps counting while hidden or asleep, until you stop it or quit. Uses your region's currency unless you change it. Saves nothing",
+  "macos": "Clock: CLOCK_MONOTONIC_RAW or mach_continuous_time, which count sleep. Not Rust's Instant, which uses CLOCK_UPTIME_RAW and stops during sleep. Currency: NSLocale currencyCode, which can be empty. No permission.",
+  "windows": "Clock: QueryPerformanceCounter, which counts sleep and hibernation. Currency: the first three characters of LOCALE_SINTLSYMBOL, because Windows adds a separator after the code. No permission.",
+  "edgeCases": [
+    "Work out people x rate x time since the start on every redraw. Never add a slice per tick, because timers slow down in hidden windows.",
+    "Keep the meter in the Rust core, because the launcher window is cleared when it hides. Refresh before showing it again.",
+    "Calculate in whole minor units and round once for display. Yen shows no decimals.",
+    "Accept the currency only if it is three letters A to Z. Otherwise ask. \"USD \" with a trailing space makes the browser formatter fail.",
+    "Accept 37.50 or 37,50 by region and show the number as understood.",
+    "People must be a whole number from 1 to 10,000. Reject zero, negative, and empty values with a message.",
+    "Warn before quitting while it runs.",
+    "Never convert currency, so it stays offline."
+  ],
+  "test": "US region, fake clock that includes sleep. 6 people, 75.00 EUR per hour, 10 minutes passed, 4 of them asleep with the launcher hidden. Expected on first redraw: \"75.00 EUR\". Second case: 3 people, 4000 JPY, 1 minute. Expected: \"200 JPY\". Third case: Windows returns \"USD \". Expected currency: USD, with no error.",
+  "unverified": "Real sleep on both computers. A fake clock cannot catch the wrong system clock, so add one manual check: 6 people at 75.00, sleep 4 minutes, and the cost should rise by about 30.00."
+}

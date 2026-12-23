@@ -1,0 +1,26 @@
+{
+  "number": 22,
+  "id": "convert-number-bases",
+  "title": "Convert number bases",
+  "group": "developer",
+  "kind": "useful",
+  "milestone": "1",
+  "does": "Converts whole numbers between binary, octal, decimal, and hexadecimal",
+  "notes": "Shows the starting base it assumed, and you can change it. Up to 10,000 decimal digits",
+  "macos": "Shared Rust code with num-bigint 0.5.1, off the interface thread. No permission. Input and Paste as in action 11.",
+  "windows": "Same shared code, no permission.",
+  "edgeCases": [
+    "The limit is on the value, not the text length: 10,000 decimal digits is up to 33,220 binary, 11,074 octal or 8,305 hexadecimal digits, so every result can be converted back",
+    "0b, 0o and 0x set the base. Without one, the number is decimal, because 10 is valid in all four",
+    "A base chosen by hand wins over a prefix: with hexadecimal chosen, 0b1 is 177 in decimal",
+    "Read in order: sign, prefix, then digits. 0x-ff and 0x+ff are refused, -0xff is -255",
+    "A digit that does not fit is an error that names it and its position. ff without a prefix offers hexadecimal as a one-key switch",
+    "017 is decimal 17 here. Mention that some languages read it as octal",
+    "Negative numbers show a minus sign. An optional 8, 16, 32 or 64-bit view shows two's complement and refuses values that do not fit",
+    "1.5 is refused, not cut to 1. 1e3 is refused and explained",
+    "Underscores and spaces are allowed as separators. Commas only in decimal",
+    "Group long binary on screen, but copy it without separators"
+  ],
+  "test": "18446744073709551616 (2^64) shows \"Read as decimal\", hexadecimal 0x10000000000000000, octal 0o2000000000000000000000, and binary 0b1 followed by exactly 64 zeros. Converting each one back gives 18446744073709551616. -0xff gives -255. 0x-ff is refused. -1 in the 8-bit view gives 11111111.",
+  "unverified": "The 10,000 digit limit is a proposal."
+}

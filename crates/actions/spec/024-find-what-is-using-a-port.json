@@ -1,0 +1,27 @@
+{
+  "number": 24,
+  "id": "find-what-is-using-a-port",
+  "title": "Find what is using a port",
+  "group": "developer",
+  "kind": "useful",
+  "milestone": "2b",
+  "does": "Shows the app and process, with a button to stop that process",
+  "notes": "Finding is Read. Stopping is Destroy. Says so when the system hides the owner",
+  "macos": "No privacy permission. Your own processes: libproc (proc_listpids, proc_pidinfo, proc_pidfdinfo). Other users' and system processes return a permission error there, so also read /usr/sbin/netstat -anv for tcp and udp. Find the process id by pattern, not by column, because names can contain spaces, then get the full path with proc_pidpath. Stop apps with NSRunningApplication terminate and other processes with SIGTERM. Force stop (SIGKILL) is a second hold to confirm.",
+  "windows": "No elevation to look. GetExtendedTcpTable (listeners) and GetExtendedUdpTable, for IPv4 and IPv6. Convert the port with ntohs, or 8123 never matches. To stop, open one handle with PROCESS_TERMINATE, SYNCHRONIZE and PROCESS_QUERY_LIMITED_INFORMATION. Programs with a window get WM_CLOSE first, with Force stop as a second hold. Others are ended at once, and the confirmation says so. Wait on the handle with a time limit. Access denied is reported, never bypassed.",
+  "edgeCases": [
+    "One registry entry with two operations, find and stop, so the count stays at 100. The AI asks every time for both, because the list is private",
+    "Owner hidden: say \"In use by a process this app cannot identify\", never \"free\"",
+    "Check process id, start time and port again just before stopping, and stop with a message if anything changed",
+    "List only listeners on this computer's own port. A browser connected to port 443 elsewhere does not count",
+    "TCP and UDP are separate. Several processes can share one port, and IPv4 and IPv6 rows of one process are merged",
+    "No stop button for system processes, Windows process 4, svchost, the launcher or its helpers",
+    "Docker or WSL: the owner is a shared helper. Warn that stopping it can take down every container",
+    "macOS ports 5000 and 7000 are often AirPlay Receiver. Point to that setting",
+    "Windows, no owner found: check the ranges from netsh excludedportrange and say if Windows has reserved the port",
+    "Look again after stopping and report what is true now, because some services restart at once",
+    "Accept 3000, :3000 and localhost:3000. Refuse 0 and anything above 65535"
+  ],
+  "test": "Start a test program named \"Port Test (Local)\" as the same user, listening on TCP 127.0.0.1:8123. Enter 8123. Expected: exactly one row with that name, its process id, TCP and 127.0.0.1:8123. A tap on Enter does not stop it. After the hold, the program has ended within 3 seconds and the action says \"Nothing is using port 8123\". Run it on both real systems, not only on the fake.",
+  "unverified": "The netstat method and its layout on macOS 26.5 and 27.x were read in source code, not run. Whether netsh lists every range reserved for Hyper-V or containers."
+}

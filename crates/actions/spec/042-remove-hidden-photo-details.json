@@ -1,0 +1,28 @@
+{
+  "number": 42,
+  "id": "remove-hidden-photo-details",
+  "title": "Remove hidden photo details",
+  "group": "files",
+  "kind": "useful",
+  "milestone": "2c",
+  "does": "Saves copies of photos without the location, camera, and date stored inside",
+  "notes": "Change. JPEG, PNG, and WebP only. Never overwrites. macOS: Automation (Finder)",
+  "macos": "Finder selection by Apple event as in action 41, or a file picker. Shared Rust code filters the file's own segments, so the image is never compressed again. The img-parts crate can read the containers, but do not rely on set_exif(None). It removes only Exif. XMP and anything stored after the end of the JPEG stay in the file.",
+  "windows": "Explorer selection from the active tab, with IFolderView::Items and SVGIO_SELECTION | SVGIO_FLAG_VIEWORDER, or a file picker. Then the same Rust code. No permission needed. No system image codec is used.",
+  "edgeCases": [
+    "Work from a keep list, not a remove list. JPEG keeps JFIF, the ICC color profile, the Adobe marker, and the image data. It drops all other APP segments and comments, which covers Exif, XMP, extended XMP, captions, and embedded thumbnails",
+    "Cut the JPEG at the end of the main image. Phones can append a second image, a gain map, or a video that carries its own location",
+    "Progressive JPEGs hold more segments between scans, so walk the segments instead of searching for the first end marker",
+    "PNG drops eXIf, tEXt, zTXt, iTXt, tIME, and unknown extra chunks. WebP drops the EXIF, XMP, and unknown chunks and clears their flags in the VP8X header",
+    "Keep only the orientation tag, written into a new Exif block, or photos can turn sideways",
+    "Keep the color profile. Without it the colors can shift",
+    "HDR photos can lose their extra brightness, because the gain map data is removed. Say so",
+    "The file name and anything visible in the picture can still give away a place or date. Say so once",
+    "HEIC, a common iPhone format, is refused by name with a hint to convert it to JPEG first",
+    "Skip cloud-only files, say how many, and offer to download them",
+    "Name the copy 'photo without details.jpg', and 'photo without details 2.jpg' if that is taken",
+    "Reopen each copy and scan it before reporting success"
+  ],
+  "test": "Input: photo.jpg stored as 40 by 30 pixels, with Exif orientation 6, GPS position, maker 'TestCam', date '2026:12:01 10:00:00', an XMP packet with a GPS position, a comment 'home', and the text 'TRAILER' after the end of the image. Expected: a new 'photo without details.jpg' that displays as 30 by 40, with stored pixels identical to the original. Its only Exif tag is orientation 6. The bytes 'TestCam', '2026:12:01', 'xmpmeta', 'home', and 'TRAILER' appear nowhere in it. photo.jpg keeps the same SHA-256.",
+  "unverified": "How iPhone and Android HDR photos look after the gain map is removed. Whether every viewer reads an orientation tag from PNG and WebP."
+}

@@ -1,0 +1,25 @@
+{
+  "number": 16,
+  "id": "hash-text-or-a-file",
+  "title": "Hash text or a file",
+  "group": "developer",
+  "kind": "useful",
+  "milestone": "1",
+  "does": "Shows the SHA-256, SHA-512, SHA-1, or MD5 hash",
+  "notes": "Marks SHA-1 and MD5 as unsafe for security. Skips cloud-only files. macOS: Automation (Finder) for a selected file",
+  "macos": "Rust sha2, sha1 and md-5 crates, reading in chunks off the main thread. The Finder selection needs Automation, NSAppleEventsUsageDescription and the com.apple.security.automation.apple-events entitlement. Files and Folders consent can appear for protected folders. Before touching the path, turn downloading off for that thread with setiopolicy_np (IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD, OFF), then stat, check SF_DATALESS, open and read. Treat EDEADLK from any step as \"Download this file first\", then restore the old policy.",
+  "windows": "Same crates. File Explorer selection through the shell, using the same code as the file actions. Read attributes from a directory listing before opening, and stop if RECALL_ON_OPEN or RECALL_ON_DATA_ACCESS is set. No permission. Protected files fail with access denied, and the action never asks for administrator rights.",
+  "edgeCases": [
+    "Regular files only. Folders, pipes and devices are refused. A Mac app is a folder, so say that",
+    "Text is hashed as UTF-8. Never trim. Show the byte count and line ending type, and offer LF or CRLF",
+    "If the clipboard holds a file, hash the file and not its name",
+    "Very large files show progress and can be canceled. Never load the whole file",
+    "Compare size and modified time before and after, and report a file that changed while it was read",
+    "A file locked by another program on Windows: say it is in use",
+    "An empty file has a real hash. SHA-256 is e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "A compare field ignores letter case and outside spaces",
+    "For files, the AI asks every time, because contents are private"
+  ],
+  "test": "Text \"abc\" and a 3-byte file holding abc both give SHA-256 ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad, SHA-512 ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f, SHA-1 a9993e364706816aba3e25717850c26c9cd0d89d and MD5 900150983cd24fb0d6963f7d28e17f72, with the last two marked unsafe for security. A file stored only in iCloud Drive or OneDrive shows \"Download this file first\" and is still not downloaded afterward, also when its folder is stored only online.",
+  "unverified": "How the online-only check behaves with real iCloud Drive and OneDrive files. Whether Finder also puts the file name on the clipboard as text."
+}

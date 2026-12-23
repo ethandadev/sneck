@@ -1,0 +1,25 @@
+{
+  "number": 65,
+  "id": "make-a-qr-code",
+  "title": "Make a QR code",
+  "group": "everyday",
+  "kind": "useful",
+  "milestone": "1",
+  "does": "Turns text or a link into a code you can save as PNG or SVG",
+  "notes": "Saving is Change and never overwrites. Fits about 2,300 letters, fewer with accents or emoji",
+  "macos": "Rust crate qrcodegen draws the code. Save through the system save panel. No permission.",
+  "windows": "Same crate. Save through the system save dialog. No permission.",
+  "edgeCases": [
+    "Show the code first. Showing is Read, saving is Change.",
+    "The limit is 2,331 bytes at Medium error correction and 2,953 only at Low. Always use at least Medium, count UTF-8 bytes, show what is left, and refuse text that does not fit. Test 2,331 and 2,332 bytes.",
+    "The crate does not draw the blank border. Add 4 modules on every side and test for it.",
+    "Always dark on light, including in dark mode. Scale by whole pixels with no smoothing.",
+    "Encode the text exactly as typed. Never add https:// or trim characters.",
+    "Keep the typed text out of the SVG file, or escape it.",
+    "The crate does not mark text as UTF-8. Test accents, Hindi, Chinese, and emoji with action 66 and a phone. Add the UTF-8 marker only if a test fails.",
+    "Pick a free file name if one exists. Handle a full or read-only disk.",
+    "Credits screen: \"QR Code is a registered trademark of DENSO WAVE INCORPORATED\"."
+  ],
+  "test": "Input: https://example.com/?q=1&r=2 (28 bytes) at Medium, 10 pixels per module. Expected: version 3, 29 x 29 modules, 37 x 37 with the border, so a 370 x 370 pixel PNG. A different QR library reads exactly the same 28 bytes from the PNG and the SVG. Saving twice leaves two files, and the first is unchanged.",
+  "unverified": "Which phone cameras guess UTF-8 correctly without the marker. The QR standard owner's site did not load, so the 4 module border rests on the earlier review."
+}

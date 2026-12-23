@@ -1,0 +1,27 @@
+{
+  "number": 18,
+  "id": "test-a-regular-expression",
+  "title": "Test a regular expression",
+  "group": "developer",
+  "kind": "useful",
+  "milestone": "1",
+  "does": "Highlights matches and groups as you type",
+  "notes": "Same rules as action 8. No look-around or backreferences. Stops after one second",
+  "macos": "Rust regex crate 1.13.2, the same engine and settings as 8 and 43, off the interface thread. No permission. Selected text fills the test text, never the pattern.",
+  "windows": "Same crate and settings, so the same results. No permission. Never use the web view's own engine, which differs between the two systems.",
+  "edgeCases": [
+    "Each key press cancels the previous run, and a late result for an older pattern is dropped",
+    "One search is always fast, but listing every match can still grow with the square of the text length. Check the clock between matches and stop at 1 second",
+    "A stopped run says \"Stopped: this pattern takes too long\" with the matches found so far, never \"No matches\"",
+    "Set a compiled size limit. (\\w{1000}){1000} shows \"This pattern is too large\"",
+    "Look-around and backreferences get a plain message that names the feature",
+    "Accept abc or /abc/i. The flags i, m, s and x apply, g is ignored because every match is listed, and other flags are explained",
+    "\\d, \\w and \\s include letters and digits from other languages. Offer an \"English only\" switch",
+    "Convert CRLF to LF before matching, as in action 8",
+    "Patterns that match nothing, such as x*, show markers and always move forward",
+    "A group that took no part shows \"not matched\", which is different from empty. In (?:(a)|b)* on \"ab\", this engine reports group 1 as \"a\"",
+    "Show at most 1,000 matches and give the total, or say that counting stopped"
+  ],
+  "test": "Pattern (?<year>\\d{4})-(\\d{2}) on \"😀 2026-12 and 1999-01\" shows 2 matches: 2026-12 at characters 3 to 9 (year 2026, group 2 is 12) and 1999-01 at characters 15 to 21 (year 1999, group 2 is 01). ^(a+)+$ on 40 letters a followed by ! shows \"No matches\" without delay. (?=a)b shows that look-around is not supported. .*[^A-Z]|[A-Z] on 100,000 letters A shows the stopped message within 1.5 seconds, and typing stays responsive.",
+  "unverified": "I ran the patterns through ripgrep 14.1.0, which uses an older version of the same crate, on Linux. There the last pattern took 6.4 seconds on 80,000 letters without a limit. Timing on macOS and Windows is not measured. If the user wants look-around, fancy-regex 0.22.0 adds it with a backtrack limit, and 8 and 43 must change too."
+}

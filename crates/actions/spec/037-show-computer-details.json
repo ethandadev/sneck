@@ -1,0 +1,23 @@
+{
+  "number": 37,
+  "id": "show-computer-details",
+  "title": "Show computer details",
+  "group": "system",
+  "kind": "useful",
+  "milestone": "2b",
+  "does": "Shows the processor, memory, storage, battery, and system version",
+  "notes": "Leaves out serial numbers, names, and network addresses",
+  "macos": "sysctl machdep.cpu.brand_string and hw.memsize, ProcessInfo.operatingSystemVersion, volumeAvailableCapacityForImportantUsage with total capacity, and IOPSCopyPowerSourcesInfo for the battery. No permission.",
+  "windows": "Processor name from the registry, GetPhysicallyInstalledSystemMemory (GlobalMemoryStatusEx if it fails), GetDiskFreeSpaceExW, GetSystemPowerStatus, and CurrentBuildNumber, where 22000 or higher means Windows 11. No permission.",
+  "edgeCases": [
+    "The Windows registry can still say 'Windows 10' on Windows 11. Correct it from the build number.",
+    "BatteryFlag combines bits. Check for exactly 255 first ('Battery status unknown'), then bit 128 ('No battery'), then bit 8 (charging).",
+    "BatteryLifePercent 255 means unknown and must never show as 255%.",
+    "Memory uses 1,073,741,824 bytes per GB on both systems. Storage uses 1,000,000,000 on macOS and 1,073,741,824 on Windows, to match each system's own screens.",
+    "Label free space 'available', because macOS can clear some space when needed.",
+    "Name each drive and battery when there are several.",
+    "Private: the AI asks every time before reading this."
+  ],
+  "test": "Fake Windows: ProductName 'Windows 10 Pro', CurrentBuildNumber 26100, installed memory 16,777,216 KB, drive C with 1,000,204,886,016 bytes in total and 500,102,443,008 free, BatteryFlag 9, BatteryLifePercent 73. Expected: 'Windows 11 Pro (build 26100)', '16 GB', '466 GB available of 932 GB', and '73%, charging'. Change only the flag and percent. 8 with 50 gives '50%, charging'. 14 with 3 gives '3%, charging'. 0 with 50 gives '50%'. 128 with 255 gives 'No battery'. 255 with 255 gives 'Battery status unknown'.",
+  "unverified": "Compare the figures with About This Mac and Settings > System > About on the real computers. An Intel build running on an Arm computer may report an emulated processor."
+}

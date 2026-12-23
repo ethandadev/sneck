@@ -1,0 +1,23 @@
+{
+  "number": 93,
+  "id": "rewrite-as-a-pirate",
+  "title": "Rewrite as a pirate",
+  "group": "silly",
+  "kind": "funny",
+  "milestone": "1",
+  "does": "Swaps everyday words for pirate ones, such as friend for matey",
+  "notes": "English only. Fixed word list, no AI",
+  "macos": "Original word list and a whole-word matcher in Rust. Converting needs no permission. Selection and paste as in 91.",
+  "windows": "Same code and list, no permission. Selection and paste as in 91.",
+  "edgeCases": [
+    "Whole words only: 'my' does not match inside 'mythical'",
+    "Longest phrase first, and one pass, so a replaced word is never replaced again",
+    "Keep the case pattern: Hello gives Ahoy, HELLO gives AHOY",
+    "A one-letter capital such as I counts as a normal capitalized word, not as all capitals",
+    "Straight and curly apostrophes both match",
+    "Leave links, email addresses and code untouched",
+    "No matches gives \"Nothing to translate\""
+  ],
+  "test": "With hello=ahoy, my=me, friend=matey, is=be, your=yer, money=doubloons. Input: Hello, my friend. Where is your mythical money? Expected: Ahoy, me matey. Where be yer mythical doubloons?",
+  "unverified": "Whether the event name is a registered trademark. This does not matter after the rename."
+}

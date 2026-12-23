@@ -1,0 +1,24 @@
+{
+  "number": 75,
+  "id": "play-rock-paper-scissors",
+  "title": "Play rock, paper, scissors",
+  "group": "games",
+  "kind": "funny",
+  "milestone": "1",
+  "does": "Plays best of three, picks before you do, and never peeks",
+  "notes": "Ties are replayed",
+  "macos": "Shared Rust code with random_range(0..3). The game needs keyboard focus in the launcher window. No permission.",
+  "windows": "Same code. No permission.",
+  "edgeCases": [
+    "Each round, the choice is drawn and stored in Rust before the buttons are enabled. It is sent to the window only after you choose.",
+    "The choice must not appear early in the page, screen reader labels or logs.",
+    "A tie draws a new choice and does not change the score, so the winner always has two wins.",
+    "Ignore repeated keydown events. A held key is one choice.",
+    "A choice made after the match ends adds no point.",
+    "If the launcher closes mid-match, drop the match. It never reopens itself.",
+    "Each option is equally likely, and the game never adapts to the player.",
+    "Not offered to the AI."
+  ],
+  "test": "Input: scripted computer choices rock, paper, scissors. You play paper, paper, rock. Expected: win (1-0), tie (still 1-0), win (2-0), then the match ends. The log of events shows each computer choice stored before the buttons were enabled.",
+  "unverified": ""
+}

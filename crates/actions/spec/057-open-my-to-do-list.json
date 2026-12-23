@@ -1,0 +1,26 @@
+{
+  "number": 57,
+  "id": "open-my-to-do-list",
+  "title": "Open my to-do list",
+  "group": "time",
+  "kind": "useful",
+  "milestone": "1",
+  "does": "Add, check off, edit, or remove tasks",
+  "notes": "Viewing is Read. Edits are Change, with Undo. Does not set reminders",
+  "macos": "Stored in the launcher's encrypted SQLite database under Tauri app_local_data_dir, with synchronous=FULL and fullfsync on. No permission needed. Does not touch Apple Reminders.",
+  "windows": "Same database under Tauri app_local_data_dir, which is Local AppData and does not roam to other computers, with synchronous=FULL. No permission needed. Does not touch Microsoft To Do.",
+  "edgeCases": [
+    "Typing \"todo buy milk\" adds the task directly, and \"add a to-do\" is a search keyword",
+    "Empty or whitespace-only text is not saved",
+    "The same text twice: keep both, they may be separate tasks",
+    "\"Pay rent Friday\" is saved as plain text: do not imply a reminder was set, but offer action 54",
+    "Pasted text with several lines: ask whether it is one task or several",
+    "Say \"Added\" only after the database has saved it",
+    "Undo reverses only the last edit and never touches other tasks",
+    "Emoji, right-to-left text and very long text come back unchanged",
+    "Disk full or database locked: keep the typed text on screen and show the error",
+    "The list is private: a cloud AI model asks before reading it"
+  ],
+  "test": "Add \"Acheter du café\". Expected: 1 open. Force-quit and restart. Expected: 1 open with identical text. Check it off. Expected: 0 open, 1 done. Undo. Expected: 1 open. Remove it, then Undo. Expected: 1 open with the same text and created time.",
+  "unverified": ""
+}

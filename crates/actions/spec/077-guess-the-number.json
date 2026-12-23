@@ -1,0 +1,25 @@
+{
+  "number": 77,
+  "id": "guess-the-number",
+  "title": "Guess the number",
+  "group": "games",
+  "kind": "funny",
+  "milestone": "1",
+  "does": "Picks from 1 to 100, with higher or lower hints that get more judgmental",
+  "notes": "Seven guesses are enough if you halve the range each time. There is no guess limit",
+  "macos": "Shared Rust code with random_range(1..=100). Needs keyboard focus in the launcher window. No permission.",
+  "windows": "Same code. No permission.",
+  "edgeCases": [
+    "Both 1 and 100 must be possible.",
+    "Every hint states the direction in plain words first, such as \"It is lower than 50\", and only then the joke.",
+    "0, 101, -5, 12.5, blank and words are refused and do not count as a guess.",
+    "A repeated number from 1 to 100 counts, and the reply says you already tried it.",
+    "A guess that earlier hints already ruled out is still accepted and counted.",
+    "\"Give up\" shows the number and ends the game.",
+    "Judge the guess, never the person.",
+    "The number stays in Rust until the game ends. It is not in the page or logs.",
+    "Not offered to the AI."
+  ],
+  "test": "Input: secret number 37, guesses 50, 50, 101, 25, 37. Expected: lower, lower with \"already tried\", a range message that does not count, higher, then a win in 4 guesses.",
+  "unverified": ""
+}

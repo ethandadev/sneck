@@ -1,0 +1,23 @@
+{
+  "number": 52,
+  "id": "start-a-stopwatch",
+  "title": "Start a stopwatch",
+  "group": "time",
+  "kind": "useful",
+  "milestone": "2a",
+  "does": "Shows laps and a total, and keeps running while the launcher is hidden",
+  "notes": "Change. Time asleep counts",
+  "macos": "clock_gettime(CLOCK_MONOTONIC_RAW), which keeps counting during sleep. Do not use Rust's Instant, which stops during sleep on macOS. State lives in Rust and the web view only draws it. No permission needed.",
+  "windows": "QueryPerformanceCounter, which counts sleep, hibernate and connected standby and ignores clock changes. No permission needed.",
+  "edgeCases": [
+    "Cut each cumulative time to hundredths once, when the key is pressed, and show each lap as the difference between cut values, so laps always add up to the total",
+    "Record a lap when the key is pressed, not when the screen redraws",
+    "Hiding or closing the launcher must not pause or reset it",
+    "Changing the clock, time zone or daylight saving must not affect it",
+    "A computer restart resets the monotonic clock: restore from the saved UTC start and mark the time as approximate",
+    "Runs over 24 hours keep adding hours and never wrap around",
+    "Reset can lose laps, so offer Undo"
+  ],
+  "test": "Fake clock. Start at 0, lap at 61.25 s, lap at 125.50 s, hide the launcher, simulate 600 s asleep, stop at 725.50 s. Expected on both systems: laps 1:01.25 and 1:04.25, last split 10:00.00, total 12:05.50. Second case: lap at 1.006 s, stop at 2.012 s. Expected: laps 0:01.00 and 0:01.01, total 0:02.01.",
+  "unverified": ""
+}
