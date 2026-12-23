@@ -26,17 +26,18 @@ const view: View = {
     { test: "programs", name: "Bundled programs", verdict: "pass" },
     { test: "browser", name: "Paste, browser", verdict: null },
   ],
+  open: true,
   current: "browser",
   card,
 };
 
 const calls: [string, unknown][] = [];
 
-function open(card: Partial<Card> = {}) {
+function open(card: Partial<Card> = {}, choose = true) {
   mockIPC(
     (command, payload) => {
       calls.push([command, payload]);
-      if (command === "view") return { ...view, card: { ...view.card, ...card } };
+      if (command === "view") return { ...view, open: choose, card: { ...view.card, ...card } };
       if (command === "copy_exact") return true;
       return undefined;
     },
@@ -72,6 +73,19 @@ test("the list says in words how each test went and lets you choose one", async 
   expect(calls).toContainEqual(["answer", { answer: { test: "programs" } }]);
 });
 
+test("during a test the list is closed and says why", async () => {
+  open({}, false);
+  const other = await screen.findByRole("button", { name: "Bundled programs, Passed" });
+  expect(other).toHaveProperty("disabled", true);
+  screen.getByText("You can choose another test when this one is over.");
+});
+
+test("a question has no answer that Enter would give", async () => {
+  open({ buttons: [{ press: "yes", label: "Yes" }, { press: "no", label: "No" }] });
+  const title = await screen.findByRole("heading", { name: card.title });
+  expect(document.activeElement).toBe(title);
+});
+
 test("without a button the title has the focus", async () => {
   open({ buttons: [], progress: [18, 50] });
   const title = await screen.findByRole("heading", { name: card.title });
@@ -81,6 +95,8 @@ test("without a button the title has the focus", async () => {
 
 test("the result can be copied, and the page says that it was", async () => {
   open({ exact: "Sneck visit, build 0.0.1" });
-  fireEvent.click(await screen.findByRole("button", { name: "Copy" }));
+  const copy = await screen.findByRole("button", { name: "Copy" });
+  expect(document.activeElement).toBe(copy);
+  fireEvent.click(copy);
   await screen.findByText("Copied");
 });

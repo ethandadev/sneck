@@ -1,7 +1,7 @@
 import {
   Check, CircleDashed, Copy, Info, type LucideIcon, SkipForward, TriangleAlert, X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type Ref, useEffect, useRef, useState } from "react";
 
 import { app, type Card, on, type Verdict, type View } from "./bridge";
 
@@ -18,6 +18,8 @@ const tones = {
   warning: { icon: TriangleAlert, word: "Look here" },
   danger: { icon: X, word: "Measured" },
 };
+
+const goesOn = new Set(["start", "again", "next", "openSettings"]);
 
 export function Guide() {
   const [view, setView] = useState<View | null>(null);
@@ -46,6 +48,7 @@ export function Guide() {
                   className="test"
                   aria-label={`${name}, ${word}`}
                   aria-current={test === view.current ? "step" : undefined}
+                  disabled={!view.open}
                   onClick={() => app.choose(test)}
                 >
                   <Icon aria-hidden className={`icon ${verdict ?? "open"}`} />
@@ -56,7 +59,8 @@ export function Guide() {
             );
           })}
         </ul>
-        <p className="build">Test build {view.build}</p>
+        {!view.open && <p className="aside">You can choose another test when this one is over.</p>}
+        <p className="aside">Test build {view.build}</p>
       </nav>
     </div>
   );
@@ -66,10 +70,12 @@ function CardPage({ card }: { card: Card }) {
   const title = useRef<HTMLHeadingElement>(null);
   const main = useRef<HTMLButtonElement>(null);
 
-  // Enter does what the first button says. Without a button, the title gets the
-  // focus so that a screen reader reads the new page.
+  // Enter copies the text if there is one, or goes on. A question and a page
+  // that waits have no such button, so that a stray Enter answers and stops
+  // nothing. The title gets the focus there.
   useEffect(() => (main.current ?? title.current)?.focus(), []);
 
+  const leads = !card.exact && goesOn.has(card.buttons[0]?.press ?? "");
   const Tone = card.note && tones[card.note.tone];
   return (
     <main aria-labelledby="title">
@@ -95,7 +101,7 @@ function CardPage({ card }: { card: Card }) {
             ))}
           </ol>
         )}
-        {card.exact && <Exact text={card.exact} />}
+        {card.exact && <Exact text={card.exact} button={main} />}
         {card.progress && (
           <p className="progress">
             <progress aria-label={card.title} value={card.progress[0]} max={card.progress[1]} />
@@ -113,9 +119,9 @@ function CardPage({ card }: { card: Card }) {
           {card.buttons.map(({ press, label }, place) => (
             <button
               key={press}
-              ref={place === 0 ? main : undefined}
+              ref={place === 0 && leads ? main : undefined}
               type="button"
-              className={place === 0 ? "button main" : "button"}
+              className={place === 0 && leads ? "button main" : "button"}
               onClick={() => app.press(press)}
             >
               {label}
@@ -127,7 +133,7 @@ function CardPage({ card }: { card: Card }) {
   );
 }
 
-function Exact({ text }: { text: string }) {
+function Exact({ text, button }: { text: string; button: Ref<HTMLButtonElement> }) {
   const [copied, setCopied] = useState<boolean | null>(null);
   return (
     <div className="exact">
@@ -135,8 +141,9 @@ function Exact({ text }: { text: string }) {
         {text}
       </pre>
       <button
+        ref={button}
         type="button"
-        className="button"
+        className="button main"
         onClick={() => void app.copyExact().then(setCopied, () => setCopied(false))}
       >
         <Copy aria-hidden className="icon" />

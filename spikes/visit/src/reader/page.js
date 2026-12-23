@@ -6,12 +6,6 @@ let queue = Promise.resolve();
 function send(path, body) {
   queue = queue
     .then(() => fetch(path, { method: "POST", body }))
-    .then((answer) => answer.text())
-    .then((answer) => {
-      if (answer !== "clear") return;
-      field.value = "";
-      send("text", "");
-    })
     .catch(() => {
       state.textContent = "The test app is closed. You can close this page.";
     });

@@ -20,6 +20,7 @@ export interface View {
   system: "macos" | "windows" | "other";
   build: string;
   tests: { test: string; name: string; verdict: Verdict | null }[];
+  open: boolean;
   current: string | null;
   card: Card;
 }

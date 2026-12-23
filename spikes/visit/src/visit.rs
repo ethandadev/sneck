@@ -24,12 +24,6 @@ pub fn run(mut desk: Desk) {
 
     let mut cleaned = None;
     let mut test = next(&desk.saved, None);
-    // The first card has to be there before the window asks for it.
-    desk.set_current(test);
-    desk.show(match test {
-        Some(test) => cards::intro(System::HERE, test, updated(&desk)),
-        None => finish_card(&desk, cleaned),
-    });
     desk.show_guide();
 
     loop {
@@ -70,7 +64,7 @@ fn try_out(desk: &mut Desk, test: Test) -> Option<Test> {
         );
         desk.saved.outcomes.insert(test, outcome.clone());
         save(desk);
-        if good || desk.ask_button(&cards::problem(test, &outcome)) != Press::Again {
+        if good || desk.ask_button(cards::problem(test, &outcome)) != Press::Again {
             return next(&desk.saved, Some(test));
         }
     }

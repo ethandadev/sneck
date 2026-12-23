@@ -6,7 +6,7 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -28,8 +28,8 @@ const JUST_NOW: Duration = Duration::from_secs(1);
 #[derive(Default)]
 struct Held {
     text: String,
-    /// The next answer tells the reader to empty its field.
-    clear: bool,
+    /// What was there before the run and does not count.
+    before: String,
     connected: bool,
     focused: bool,
     blurred: Option<Instant>,
@@ -37,25 +37,33 @@ struct Held {
 
 pub struct Reader {
     address: SocketAddr,
+    page: String,
     secret: String,
     held: Mutex<Held>,
     changed: Condvar,
     open: AtomicUsize,
+    stopped: AtomicBool,
 }
 
 impl Reader {
-    pub fn start(random: [u8; 16]) -> std::io::Result<Arc<Self>> {
+    /// `heading` is a text of ours, without characters that mean something in HTML.
+    pub fn start(random: [u8; 16], heading: &str) -> std::io::Result<Arc<Self>> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
         let reader = Arc::new(Self {
             address: listener.local_addr()?,
+            page: PAGE.replace("{heading}", heading),
             secret: random.iter().map(|byte| format!("{byte:02x}")).collect(),
             held: Mutex::default(),
             changed: Condvar::new(),
             open: AtomicUsize::new(0),
+            stopped: AtomicBool::new(false),
         });
         let shared = Arc::clone(&reader);
         thread::spawn(move || {
             for connection in listener.incoming().flatten() {
+                if shared.stopped.load(Ordering::SeqCst) {
+                    break;
+                }
                 if shared.open.fetch_add(1, Ordering::SeqCst) < MOST_CONNECTIONS {
                     let shared = Arc::clone(&shared);
                     thread::spawn(move || {
@@ -81,13 +89,18 @@ impl Reader {
             .unwrap_or_else(|broken| broken.into_inner())
     }
 
-    /// Forgets the text and waits for a reader to say something new.
+    /// Ends the server. The page and the terminal notice it and say so.
+    pub fn stop(&self) {
+        self.stopped.store(true, Ordering::SeqCst);
+        // The server waits for a connection, so it gets one. If that fails, it
+        // has ended already.
+        let _ = TcpStream::connect(self.address);
+    }
+
+    /// From now on only new text counts, not what the owner typed before.
     pub fn begin(&self) {
         let mut held = self.held();
-        *held = Held {
-            clear: true,
-            ..Held::default()
-        };
+        held.before = std::mem::take(&mut held.text);
     }
 
     pub fn text(&self) -> String {
@@ -130,18 +143,13 @@ impl Reader {
             return respond(&stream, "404 Not Found", "text/plain", "");
         };
         match (request.method.as_str(), path) {
-            ("GET", "") => respond(&stream, "200 OK", "text/html", PAGE),
+            ("GET", "") => respond(&stream, "200 OK", "text/html", &self.page),
             ("GET", "page.js") => respond(&stream, "200 OK", "text/javascript", SCRIPT),
             ("GET", "page.css") => respond(&stream, "200 OK", "text/css", STYLE),
             ("GET", "here") => respond(&stream, "200 OK", "text/plain", "yes"),
             ("POST", "text") => {
-                let clear = self.take_text(request.body);
-                respond(
-                    &stream,
-                    "200 OK",
-                    "text/plain",
-                    if clear { "clear" } else { "" },
-                )
+                self.take_text(&request.body);
+                respond(&stream, "200 OK", "text/plain", "")
             }
             ("POST", "focus") => {
                 let mut held = self.held();
@@ -157,17 +165,11 @@ impl Reader {
         }
     }
 
-    /// Returns whether the reader has to empty its field first.
-    fn take_text(&self, text: String) -> bool {
+    fn take_text(&self, text: &str) {
         let mut held = self.held();
         held.connected = true;
-        if held.clear && !text.is_empty() {
-            return true;
-        }
-        held.clear = false;
-        held.text = text;
+        held.text = text.strip_prefix(&held.before).unwrap_or(text).to_owned();
         self.changed.notify_all();
-        false
     }
 }
 
@@ -267,21 +269,35 @@ mod tests {
     }
 
     #[test]
-    fn a_new_run_empties_the_field_before_it_counts() {
-        let reader = Reader::start([7; 16]).unwrap();
-        reader.begin();
+    fn what_was_there_before_the_run_does_not_count() {
+        let reader = Reader::start([7; 16], "Click here").unwrap();
         assert!(!reader.connected());
-        assert_eq!(post(&reader, "text", "from an earlier run"), "clear");
-        assert_eq!(reader.text(), "");
-        assert_eq!(post(&reader, "text", ""), "");
-        assert_eq!(post(&reader, "text", "new"), "");
-        assert_eq!(reader.text(), "new");
+        post(&reader, "text", "typed by accident");
         assert!(reader.connected());
+        reader.begin();
+        assert_eq!(reader.text(), "");
+        post(&reader, "text", "typed by accident, new");
+        assert_eq!(reader.text(), ", new");
+        // If the owner changed it meanwhile, everything counts, so it is seen.
+        post(&reader, "text", "changed");
+        assert_eq!(reader.text(), "changed");
+    }
+
+    #[test]
+    fn nobody_answers_after_the_end() {
+        let reader = Reader::start([6; 16], "Click here").unwrap();
+        post(&reader, "text", "");
+        reader.stop();
+        let start = Instant::now();
+        while TcpStream::connect(reader.address).is_ok() {
+            assert!(start.elapsed() < PATIENCE);
+            thread::sleep(Duration::from_millis(5));
+        }
     }
 
     #[test]
     fn waiting_ends_when_the_text_arrives_and_not_later_than_asked() {
-        let reader = Reader::start([8; 16]).unwrap();
+        let reader = Reader::start([8; 16], "Click here").unwrap();
         let other = Arc::clone(&reader);
         let sender = thread::spawn(move || post(&other, "text", "mark"));
         assert!(reader.wait(PATIENCE, |text| text.contains("mark")));
@@ -291,7 +307,7 @@ mod tests {
 
     #[test]
     fn the_field_counts_as_focused_for_a_moment_after_it_lost_the_keyboard() {
-        let reader = Reader::start([9; 16]).unwrap();
+        let reader = Reader::start([9; 16], "Click here").unwrap();
         assert!(!reader.has_keyboard());
         post(&reader, "focus", "yes");
         assert!(reader.has_keyboard());
@@ -303,7 +319,7 @@ mod tests {
 
     #[test]
     fn only_the_secret_address_under_its_own_name_answers() {
-        let reader = Reader::start([10; 16]).unwrap();
+        let reader = Reader::start([10; 16], "Click here").unwrap();
         let host = reader.address.to_string();
         let page = format!("/{}/", reader.secret);
         assert!(send(&reader, "GET", &page, &host, "").contains("<textarea"));
@@ -320,7 +336,7 @@ mod tests {
 
     #[test]
     fn a_text_that_is_too_long_is_refused() {
-        let reader = Reader::start([11; 16]).unwrap();
+        let reader = Reader::start([11; 16], "Click here").unwrap();
         let mut stream = TcpStream::connect(reader.address).unwrap();
         let path = format!("/{}/text", reader.secret);
         write!(

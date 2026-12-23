@@ -15,6 +15,8 @@ use std::time::Duration;
 pub const KEEP: &str = "--keep-clipboard";
 
 const PATIENCE: Duration = Duration::from_secs(15);
+/// macOS may ask the owner whether we may read the clipboard.
+const ANSWER: Duration = Duration::from_secs(60);
 
 pub trait Clipboard {
     /// Remembers everything on the clipboard. False if a part of it could not be
@@ -85,7 +87,7 @@ impl Keeper {
             ask,
             answers,
         };
-        if keeper.answers.recv_timeout(PATIENCE).as_deref() == Ok("kept") {
+        if keeper.answers.recv_timeout(ANSWER).as_deref() == Ok("kept") {
             return Some(keeper);
         }
         // Nothing was written to the clipboard yet, so nothing is lost.

@@ -47,8 +47,13 @@ pub fn run(desk: &mut Desk, test: Test) -> Outcome {
     let Some(spare) = desk.on_main(move || super::hotkey::register(&app)) else {
         return Outcome::stopped("both hotkeys are taken");
     };
-    let outcome = match Reader::start(desk.random()) {
-        Ok(reader) => with_reader(desk, test, spare, reader),
+    let heading = cards::heading(System::HERE, test, spare);
+    let outcome = match Reader::start(desk.random(), &heading) {
+        Ok(reader) => {
+            let outcome = with_reader(desk, test, spare, Arc::clone(&reader), &heading);
+            reader.stop();
+            outcome
+        }
         Err(_) => Outcome::stopped("no local address"),
     };
     desk.shared().arm(None);
@@ -98,22 +103,28 @@ fn set_background(desk: &Desk, background: bool) {
     let _ = (desk, background);
 }
 
-fn with_reader(desk: &Desk, test: Test, spare: bool, reader: Arc<Reader>) -> Outcome {
+fn with_reader(
+    desk: &Desk,
+    test: Test,
+    spare: bool,
+    reader: Arc<Reader>,
+    heading: &str,
+) -> Outcome {
     let keeper = loop {
+        desk.show(cards::keeping(System::HERE));
         match Keeper::start() {
             Some(keeper) => break keeper,
-            None if desk.ask_button(&cards::clipboard_not_kept()) == Press::Again => {}
+            None if desk.ask_button(cards::clipboard_not_kept()) == Press::Again => {}
             None => return Outcome::stopped("clipboard could not be kept"),
         }
     };
-    reader.begin();
     let mut terminal = None;
     let opened = match test {
         Test::Browser | Test::FullScreen => {
             let page = reader.url();
             desk.on_main(move || system::open(&page))
         }
-        Test::Terminal => match Terminal::open(desk, &reader.url()) {
+        Test::Terminal => match Terminal::open(desk, &reader.url(), heading) {
             Some(window) => {
                 terminal = Some(window);
                 true
@@ -151,6 +162,8 @@ fn with_reader(desk: &Desk, test: Test, spare: bool, reader: Arc<Reader>) -> Out
         Outcome::stopped("the target did not open")
     };
     drop(terminal);
+    #[cfg(target_os = "macos")]
+    let outcome = outcome.with("clipboard reading", clipboard::access());
     outcome.with(
         "clipboard",
         match keeper.restore() {
@@ -228,10 +241,13 @@ impl Real<'_> {
             self.hide();
             let problem = self.problem(front);
             if problem.is_none() && first.is_some() {
+                self.reader.begin();
                 self.desk.shared().arm(Some(0));
                 return first;
             }
             self.desk.show(card(problem));
+            // The other window may cover the reason.
+            self.desk.show_guide();
         }
     }
 
@@ -244,6 +260,8 @@ impl Real<'_> {
         if self.test == Test::Electron {
             return if front.is_electron() == Some(false) {
                 Some(cards::NOT_ELECTRON)
+            } else if !self.returned() {
+                Some(cards::LET_GO)
             } else {
                 (!self.is_empty()).then_some(cards::NOT_EMPTY)
             };
@@ -425,7 +443,7 @@ struct Terminal {
 }
 
 impl Terminal {
-    fn open(desk: &Desk, address: &str) -> Option<Self> {
+    fn open(desk: &Desk, address: &str, heading: &str) -> Option<Self> {
         let folder = desk.store.folder().ok()?;
         let here = std::env::current_exe().ok()?;
         let node = crate::programs::Programs::beside(&here)?.node;
@@ -441,10 +459,11 @@ impl Terminal {
             let quoted = |text: &str| format!("'{}'", text.replace('\'', r"'\''"));
             let start = folder.join("Sneck test.command");
             let line = format!(
-                "#!/bin/sh\nexec {} {} {}\n",
+                "#!/bin/sh\nexec {} {} {} {}\n",
                 quoted(node.to_str()?),
                 quoted(script.to_str()?),
-                quoted(address)
+                quoted(address),
+                quoted(heading)
             );
             std::fs::write(&start, line).ok()?;
             terminal.files.push(start.clone());
@@ -463,7 +482,7 @@ impl Terminal {
             use windows::Win32::System::Threading::CREATE_NEW_CONSOLE;
             let started = std::process::Command::new(node)
                 .arg(&script)
-                .arg(address)
+                .args([address, heading])
                 .creation_flags(CREATE_NEW_CONSOLE.0)
                 .spawn();
             terminal.process = Some(started.ok()?);

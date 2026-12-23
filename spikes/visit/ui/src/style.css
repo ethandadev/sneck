@@ -84,7 +84,7 @@ h1:focus-visible {
   width: 100%;
 }
 
-.test:hover {
+.test:enabled:hover {
   background: var(--sneck-ground-hover);
 }
 
@@ -98,7 +98,7 @@ h1:focus-visible {
 
 .test .word,
 .test .icon,
-.build {
+.aside {
   color: var(--sneck-text-secondary);
 }
 
@@ -129,7 +129,7 @@ h1:focus-visible {
   outline-offset: -4px;
 }
 
-.build {
+.aside {
   font-size: var(--sneck-size-small);
   line-height: var(--sneck-size-small-line);
   padding: var(--sneck-space-3) var(--sneck-space-2) 0;

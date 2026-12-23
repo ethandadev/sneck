@@ -61,7 +61,6 @@ pub struct Card {
     pub note: Option<Note>,
     /// A command or the result, shown as it is and with a button to copy it.
     pub exact: Option<String>,
-    /// The first one is what Enter does.
     pub buttons: Vec<Button>,
     /// How many rounds are done, and of how many.
     pub progress: Option<(u32, u32)>,
@@ -126,6 +125,8 @@ pub struct View {
     pub system: System,
     pub build: String,
     pub tests: Vec<Row>,
+    /// Whether the owner can choose a test from the list now.
+    pub open: bool,
     pub current: Option<Test>,
     pub card: Card,
 }

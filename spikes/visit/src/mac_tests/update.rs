@@ -53,7 +53,7 @@ pub fn run(desk: &mut Desk, updated: bool) -> Outcome {
     }
     // The install script closes this app, and the new build goes on from the
     // saved state. So the only way back here is the button.
-    desk.ask_button(&cards::update());
+    desk.ask_button(cards::update());
     Outcome::new(Verdict::Skipped)
 }
 
@@ -67,7 +67,7 @@ fn look(desk: &Desk) -> Outcome {
     let key = read
         .as_ref()
         .is_ok_and(|key| Some(key) == before.key.as_ref());
-    let asked = desk.ask_button(&cards::seen_question()) == Press::Yes;
+    let asked = desk.ask_button(cards::seen_question()) == Press::Yes;
     let kept = accessibility == before.accessibility
         && automation == before.automation
         && key == before.key.is_some();

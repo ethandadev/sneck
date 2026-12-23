@@ -1,6 +1,6 @@
 // Runs in a terminal and sends everything that is typed or pasted there to the
 // test app, one message after the other. Control+C ends it.
-const [address] = process.argv.slice(2);
+const [address, heading] = process.argv.slice(2);
 let held = "";
 let queue = Promise.resolve();
 
@@ -16,19 +16,11 @@ function send() {
   const text = held;
   queue = queue
     .then(() => fetch(`${address}text`, { method: "POST", body: text }))
-    .then((answer) => answer.text())
-    .then((answer) => {
-      if (answer === "clear") {
-        held = "";
-        send();
-      }
-    })
     .catch(closed);
 }
 
 process.stdout.write(
-  "Sneck test terminal.\r\n\r\n" +
-    "Click into this window, then press the hotkey.\r\n" +
+  `Sneck test terminal.\r\n\r\n${heading}.\r\n` +
     "If the terminal asks whether to paste, choose to paste. The text is harmless.\r\n\r\n",
 );
 process.stdin.setRawMode(true);
@@ -41,5 +33,5 @@ process.stdin.on("data", (text) => {
 });
 send();
 setInterval(() => {
-  fetch(`${address}here`).then((answer) => answer.ok || closed(), closed);
+  fetch(`${address}here`).catch(closed);
 }, 2000);

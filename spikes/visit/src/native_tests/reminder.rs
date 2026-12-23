@@ -45,7 +45,7 @@ pub fn run(desk: &Desk) -> Outcome {
     // Right after waking, the time is up at once, so it gets a little longer.
     sleep(LATE);
     let listed = reminder::shown();
-    let seen = desk.ask_button(&cards::seen_notification());
+    let seen = desk.ask_button(cards::seen_notification());
     reminder::remove();
 
     let slept = i64::try_from(slept.as_secs()).unwrap_or(i64::MAX);

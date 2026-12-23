@@ -3,8 +3,8 @@
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_app_kit::{
-    NSPasteboard, NSPasteboardContentsOptions, NSPasteboardItem, NSPasteboardTypeString,
-    NSPasteboardWriting,
+    NSPasteboard, NSPasteboardAccessBehavior, NSPasteboardContentsOptions, NSPasteboardItem,
+    NSPasteboardTypeString, NSPasteboardWriting,
 };
 use objc2_foundation::{NSArray, NSData, NSString};
 
@@ -22,6 +22,17 @@ const MOST_BYTES: usize = 256 * 1024 * 1024;
 /// Counts up whenever anybody changes the clipboard.
 pub fn changes() -> i64 {
     NSPasteboard::generalPasteboard().changeCount() as i64
+}
+
+/// What macOS does when Sneck reads the clipboard by itself.
+pub fn access() -> &'static str {
+    match NSPasteboard::generalPasteboard().accessBehavior() {
+        NSPasteboardAccessBehavior::Default => "not decided",
+        NSPasteboardAccessBehavior::Ask => "asks",
+        NSPasteboardAccessBehavior::AlwaysAllow => "allowed",
+        NSPasteboardAccessBehavior::AlwaysDeny => "denied",
+        _ => "unknown",
+    }
 }
 
 fn put(items: &[Retained<NSPasteboardItem>]) -> bool {

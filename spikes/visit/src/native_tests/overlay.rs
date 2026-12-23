@@ -47,7 +47,7 @@ pub fn run(desk: &Desk) -> Outcome {
         return Outcome::stopped("the windows did not open");
     };
     let measured = measure(desk, &pairs);
-    let seen = desk.ask_button(&cards::seen_circles(measured.screens)) == Press::Yes;
+    let seen = desk.ask_button(cards::seen_circles(measured.screens)) == Press::Yes;
     close(desk, pairs);
     let passed = measured.passed() && seen;
     let mut outcome = Outcome::passed_if(passed);

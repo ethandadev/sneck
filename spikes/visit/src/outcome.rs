@@ -32,8 +32,8 @@ impl fmt::Display for Verdict {
     }
 }
 
-/// A system or program version. Everything but digits, letters and dots is
-/// dropped, and it is cut after 24 characters.
+/// A system or program version. Everything but digits, letters, dots and
+/// underscores is dropped, and it is cut after 24 characters.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Version(String);
 
@@ -43,7 +43,7 @@ impl Version {
             .trim()
             .trim_start_matches('v')
             .chars()
-            .filter(|character| character.is_ascii_alphanumeric() || *character == '.')
+            .filter(|character| character.is_ascii_alphanumeric() || "._".contains(*character))
             .take(24)
             .collect();
         Self(kept)

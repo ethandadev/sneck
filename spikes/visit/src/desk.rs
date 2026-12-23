@@ -75,6 +75,10 @@ impl Desk {
 
     /// Shows a card and goes on.
     pub fn show(&self, card: Card) {
+        self.show_with(card, false);
+    }
+
+    fn show_with(&self, card: Card, open: bool) {
         let view = View {
             system: System::HERE,
             build: self.build(),
@@ -87,6 +91,7 @@ impl Desk {
                     verdict: self.saved.outcomes.get(test).map(|outcome| outcome.verdict),
                 })
                 .collect(),
+            open,
             current: self.current,
             card,
         };
@@ -97,18 +102,24 @@ impl Desk {
     /// Shows a card and waits for a click on one of its buttons or on a test.
     pub fn ask(&self, card: Card) -> Answer {
         self.forget_answers();
-        self.show(card);
-        // The sender lives as long as the app, so this ends only with a click.
-        self.answers.recv().expect("the app is running")
+        self.show_with(card, true);
+        self.next_answer()
     }
 
-    /// Like `ask`, for cards where only a button makes sense.
-    pub fn ask_button(&self, card: &Card) -> Press {
+    /// Shows a card and waits for a click on one of its buttons.
+    pub fn ask_button(&self, card: Card) -> Press {
+        self.forget_answers();
+        self.show(card);
         loop {
-            if let Answer::Button(press) = self.ask(card.clone()) {
+            if let Answer::Button(press) = self.next_answer() {
                 return press;
             }
         }
+    }
+
+    fn next_answer(&self) -> Answer {
+        // The sender lives as long as the app, so this ends only with a click.
+        self.answers.recv().expect("the app is running")
     }
 
     pub fn forget_answers(&self) {
@@ -170,11 +181,6 @@ impl Desk {
             let _ = guide.show();
             let _ = guide.set_focus();
         }
-    }
-
-    pub fn finish_test(&mut self, test: Test, outcome: Outcome) -> io::Result<()> {
-        self.saved.outcomes.insert(test, outcome);
-        self.save()
     }
 
     pub fn save(&self) -> io::Result<()> {
