@@ -31,7 +31,7 @@ export function fakeProgram() {
   return program;
 }
 
-// releases: { "0.2.0": { name, file, cut, wrongSum, noSum } }
+// releases: { "0.2.0": { name, file, cut, wrongSum, noSum, noRecord } }
 export async function startServer(releases) {
   const requests = [];
   const server = createServer((request, response) => {
@@ -47,6 +47,8 @@ export async function startServer(releases) {
       const sum = createHash("sha256").update(readFileSync(release.file)).digest("hex");
       const shown = release.wrongSum ? "0".repeat(64) : sum;
       response.end(`${"1".repeat(64)}  another-file\n${release.noSum ? "" : `${shown}  ${release.name}\n`}`);
+    } else if (release && !release.noRecord && file === `sneck-${version}.sigstore.json`) {
+      response.end("{}");
     } else if (release && file === release.name) {
       const content = readFileSync(release.file);
       response.writeHead(200, { "content-length": content.length });
@@ -80,6 +82,14 @@ export function start(command, args, options) {
     }, 50));
   });
   return { child, ended };
+}
+
+export async function until(check) {
+  const end = Date.now() + 60_000;
+  while (!check()) {
+    if (Date.now() > end) throw new Error(`This never came true: ${check}`);
+    await new Promise((done) => setTimeout(done, 20));
+  }
 }
 
 export function stateFolder(folder) {

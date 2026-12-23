@@ -38,11 +38,6 @@ jobs:
           TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
           version=$(node scripts/release/version.mjs "$TAG")
-          # A release uses an existing tag as it is, even if that is another commit.
-          if [ -z "$TAG" ] && [ -n "$(git ls-remote origin "refs/tags/v$version")" ]; then
-            echo "::error::v$version exists already. Raise the version in Cargo.toml first."
-            exit 1
-          fi
           echo "version=$version" >>"$GITHUB_OUTPUT"
 
   build:
@@ -95,11 +90,11 @@ jobs:
           work=$RUNNER_TEMP/package
           mkdir "$work"
           tar -xzf "release/sneck-$VERSION-macos-arm64.tar.gz" -C "$work"
-          sign_app "$work/Sneck.app" "$work/signing"
+          sign_app "$work/Sneck.app"
           codesign --display --verbose=2 --entitlements - "$work/Sneck.app"
           codesign --display --verbose=2 --entitlements - "$work/Sneck.app/Contents/Helpers/node"
           plutil -p "$work/Sneck.app/Contents/Info.plist"
-          try_copy "$work/Sneck.app" "$VERSION"
+          can_run "$work/Sneck.app" "$VERSION" || stop "The package does not start."
       - name: Start the package
         if: matrix.system == 'windows'
         shell: powershell
@@ -141,8 +136,22 @@ jobs:
           sha256sum "sneck-$VERSION-macos-arm64.tar.gz" "sneck-$VERSION-windows-x64.zip" >SHA256SUMS
           cat SHA256SUMS
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        id: attest
         with:
           subject-path: release/*
+      # The install scripts download this record and check it with the same
+      # command, so a release that they would refuse is never published.
+      - name: Check the record of who built it
+        env:
+          RECORD: ${{ steps.attest.outputs.bundle-path }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cp "$RECORD" "release/sneck-$VERSION.sigstore.json"
+          for file in release/*.tar.gz release/*.zip; do
+            gh attestation verify "$file" --hostname github.com --repo "$GH_REPO" \
+              --signer-workflow "$GH_REPO/.github/workflows/release.yml" \
+              --bundle "release/sneck-$VERSION.sigstore.json"
+          done
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}

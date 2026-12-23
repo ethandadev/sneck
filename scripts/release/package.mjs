@@ -1,4 +1,4 @@
-// Puts the built app, Node and what the install script needs into one file.
+// Puts the built app and Node into one file.
 //
 // Usage: node scripts/release/package.mjs macos path/to/Sneck.app folder
 //        node scripts/release/package.mjs windows path/to/sneck.exe folder
@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { fetchNode } from "./fetch-node.mjs";
-import { appVersion, isMain, root, run, system } from "./lib.mjs";
+import { appVersion, isMain, run, system } from "./lib.mjs";
 
 function addNode(node, program, licenses) {
   copyFileSync(join(node, program.endsWith(".exe") ? "node.exe" : "node"), program);
@@ -28,12 +28,11 @@ function packageMac(built, stage, output, version, node) {
 
   mkdirSync(join(app, "Contents/Helpers"));
   addNode(node, join(app, "Contents/Helpers/node"), join(app, "Contents/Resources/licenses"));
-  cpSync(join(root, "apps/desktop/src-tauri/signing"), join(stage, "signing"), { recursive: true });
 
   const file = join(output, `sneck-${version}-macos-arm64.tar.gz`);
   // Without this, tar on macOS adds a hidden ._ file next to files with attributes.
   const env = { ...process.env, COPYFILE_DISABLE: "1" };
-  run("tar", ["--no-xattrs", "-czf", file, "-C", stage, "Sneck.app", "signing"], { env });
+  run("tar", ["--no-xattrs", "-czf", file, "-C", stage, "Sneck.app"], { env });
   return file;
 }
 

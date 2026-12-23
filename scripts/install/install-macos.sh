@@ -6,12 +6,15 @@
 #   bash install-macos.sh --version 0.2.0    one release
 #   bash install-macos.sh --back             the previous version
 #   bash install-macos.sh --identity NAME    sign with this certificate
+#   --skip-origin-check                      do not check who built the download
 #
 # It downloads and checks a release, signs it with a certificate that is already
 # on this Mac, and proves that it starts. Only then does it close Sneck and put
 # the new copy in place. It never needs an administrator and never touches your
 # data. The certificate, its name and your team id are not stored or sent, except
 # that Apple sees them when it adds a timestamp or notarizes.
+#
+# It can be stopped at any point. The next run finishes or undoes what is left.
 #
 # This works with the bash 3.2 that macOS has. Everything is a function that the
 # last line starts, so a script that arrived only in part does nothing, and the
@@ -23,6 +26,7 @@ release_list="https://api.github.com/repos/$repository/releases?per_page=100"
 release_files="https://github.com/$repository/releases/download"
 protocols='=https'
 tools=/usr/bin:/bin:/usr/sbin:/sbin
+github_folders=/opt/homebrew/bin:/usr/local/bin
 identifier=sneck.launcher
 notary_profile=sneck-notary
 timestamp=--timestamp
@@ -41,7 +45,7 @@ stop() {
 }
 
 usage() {
-  sed -n '2,8s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+  sed -n '2,9s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
 }
 
 # Runs a command, but ends it after a number of seconds.
@@ -91,30 +95,43 @@ check_mac() {
     stop "Sneck needs macOS 26 or later. This Mac has $system."
 }
 
-# When a process started, which tells two processes with the same number apart.
+# Prints a process number and when that process started, such as
+# 812-Wed-Dec-23-09-30-00-2026, or nothing if there is no such process. Without
+# the fixed language and time zone, two runs could see different times.
 started() {
-  ps -o lstart= -p "$1" 2>/dev/null || true
+  LC_ALL=C TZ=UTC0 ps -o lstart= -p "$1" 2>/dev/null |
+    awk -v process="$1" 'NF { gsub(/[^A-Za-z0-9]+/, "-"); print process "-" $0 }' || true
 }
 
-take_lock() {
-  local holder
-  if ! mkdir "$kept/lock" 2>/dev/null; then
-    [ -s "$kept/lock/holder" ] || sleep 1
-    holder=$(cat "$kept/lock/holder" 2>/dev/null || true)
-    if [ -n "$holder" ] && [ "$(started "${holder%% *}")" = "${holder#* }" ]; then
-      stop "Another installation is still running. Wait for it, then run this again."
+# Each run works in a folder of its own, which is named after the run. A folder
+# whose run is gone was left by one that was killed. Two runs never both go on:
+# the one that made its folder later sees the other. If they start at the same
+# moment, both may stop.
+take_turn() {
+  local mine folder run
+  mine=$(started "$$")
+  [ -n "$mine" ] || stop "The ps tool does not work here, and this script needs it. Nothing was changed."
+  work=$kept/work-$mine
+  trap 'rm -rf "$work"' EXIT
+  mkdir "$work"
+  for folder in "$kept"/work-*; do
+    run=${folder#"$kept"/work-}
+    if [ "$run" = "$mine" ]; then
+      continue
     fi
-    rm -rf "$kept/lock"
-    mkdir "$kept/lock" 2>/dev/null ||
-      stop "Another installation has just started. Wait for it, then run this again."
-  fi
-  trap 'rm -rf "$kept/work" "$kept/lock"' EXIT
-  printf '%s %s\n' "$$" "$(started "$$")" >"$kept/lock/holder"
+    if [ "$(started "${run%%-*}")" = "$run" ]; then
+      stop "Another installation is still running, or has just started. Wait for it, then run this again."
+    fi
+    rm -rf "$folder" || true
+  done
 }
 
+# Prints the version of a copy, or nothing if there is none.
 version_of() {
-  if [ -e "$1" ]; then
-    plutil -extract CFBundleShortVersionString raw -o - "$1/Contents/Info.plist" 2>/dev/null || true
+  local version
+  version=$(plutil -extract CFBundleShortVersionString raw -o - "$1/Contents/Info.plist" 2>/dev/null) || true
+  if is_version "$version"; then
+    printf '%s\n' "$version"
   fi
 }
 
@@ -126,23 +143,60 @@ rename() {
   mv "$1" "$2"
 }
 
-# Finishes or undoes a replacement that stopped halfway, whatever the step was.
-# Replacing is three renames: previous to aside, app to previous, new to app.
-# Going back is: app to aside, previous to app, aside to previous.
+# Puts a copy in place with three renames: previous to aside, app to previous,
+# the new copy to app. Going back is the same, with aside as the new copy.
+#
+# The mark is written while there is no app, and removed when the new copy was
+# seen to stay open. So a mark next to an app always means that nobody has seen
+# this app stay open yet.
+move_in() {
+  local kind=$1 new=$2
+  if [ -e "$previous" ]; then
+    rename "$previous" "$aside" || return 1
+  fi
+  if [ -e "$app" ]; then
+    rename "$app" "$previous" || return 1
+  fi
+  printf '%s\n' "$kind" >"$unconfirmed" || return 1
+  rename "$new" "$app"
+}
+
+# Undoes the renames of a replacement that did not reach the last one, and those
+# of one that did after its app was taken away.
 repair() {
-  if [ ! -e "$app" ] && [ -e "$previous" ]; then
-    rename "$previous" "$app" || true
-  fi
-  if [ ! -e "$app" ] && [ -e "$aside" ]; then
-    rename "$aside" "$app" || true
-  fi
-  if [ -e "$aside" ]; then
+  if [ ! -e "$app" ]; then
+    rm -f "$unconfirmed" || return 1
     if [ -e "$previous" ]; then
-      rm -rf "$aside"
-    else
-      rename "$aside" "$previous"
+      rename "$previous" "$app" || return 1
     fi
   fi
+  if [ -e "$aside" ] && [ ! -e "$previous" ]; then
+    rename "$aside" "$previous" || return 1
+  fi
+  # Only a copy that was replaced for good is left, or one that is still needed
+  # in case the new copy does not stay open.
+  if [ ! -e "$unconfirmed" ]; then
+    rm -rf "$aside" || true
+  fi
+}
+
+# Moves the installed copy to $1 and puts the one before it in its place.
+take_out() {
+  rename "$app" "$1" && repair
+}
+
+confirm() {
+  rm -f "$unconfirmed"
+  rm -rf "$aside" || true
+}
+
+# Runs a step that Ctrl+C must not cut in half.
+uninterrupted() {
+  local result=0
+  trap '' INT TERM HUP
+  "$@" || result=$?
+  trap - INT TERM HUP
+  return "$result"
 }
 
 # Prints the process ids of everything that runs from the installed app.
@@ -155,13 +209,14 @@ running() {
     }'
 }
 
+# The copy $1 passes the request on, by default the installed one. Any copy can.
 close_sneck() {
-  local waited=0
+  local waited=0 copy=${1:-$app}
   if [ -z "$(running)" ]; then
     return
   fi
   say "Closing Sneck."
-  within 30 "$app/Contents/MacOS/sneck" --quit >/dev/null 2>&1 || true
+  within 30 "$copy/Contents/MacOS/sneck" --quit >/dev/null 2>&1 || true
   while [ -n "$(running)" ]; do
     if [ "$waited" -ge $((seconds_to_close * 5)) ]; then
       stop "Sneck, or something it started, is still running, so it was not replaced." \
@@ -175,6 +230,7 @@ close_sneck() {
 # Starts the installed app. True if it is still running after a few seconds.
 start_sneck() {
   local waited=0
+  say "Starting Sneck $(version_of "$app"). This takes a few seconds."
   open "$app" || return 1
   while [ -z "$(running)" ]; do
     if [ "$waited" -ge $((seconds_to_appear * 5)) ]; then
@@ -187,26 +243,30 @@ start_sneck() {
   [ -n "$(running)" ]
 }
 
-# Proves that a copy can run here, before it replaces anything.
-try_copy() {
+# True if a copy runs here: it says that it is version $2, and its Node compiles
+# a loop and a WebAssembly module, which need the memory rights it is signed with.
+can_run() {
   local copy=$1 version=$2 printed
   printed=$(within 60 "$copy/Contents/MacOS/sneck" --version 2>/dev/null) || true
-  [ "$printed" = "$version" ] ||
-    stop "Sneck $version does not start on this Mac. Nothing was changed."
-  # A loop that gets compiled and a WebAssembly module, because both need the
-  # memory rights that the signature grants.
+  [ -n "$version" ] && [ "$printed" = "$version" ] || return 1
   printed=$(within 60 "$copy/Contents/Helpers/node" --eval '
     let sum = 0;
     for (let i = 0; i < 1e6; i += 1) sum += i % 7;
     new WebAssembly.Module(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]));
     console.log(sum);
   ' 2>/dev/null) || true
-  [ "$printed" = 2999997 ] ||
-    stop "The Node that Sneck $version brings does not start on this Mac. Nothing was changed."
+  [ "$printed" = 2999997 ]
 }
 
+# True if an installed copy is complete, unchanged since it was signed, and runs.
+is_whole() {
+  codesign --verify --deep --strict "$1" 2>/dev/null && can_run "$1" "$(version_of "$1")"
+}
+
+# --disable must come first. It ignores a .curlrc, which may turn off the check of
+# the certificate.
 fetch() {
-  curl --proto "$protocols" --tlsv1.2 --fail --silent --show-error --location \
+  curl --disable --proto "$protocols" --tlsv1.2 --fail --silent --show-error --location \
     --connect-timeout 20 --speed-limit 1000 --speed-time 60 --retry 2 \
     --output "$2" "$1"
 }
@@ -238,7 +298,7 @@ download() {
   actual=$(shasum -a 256 <"$work/$name")
   [ "${actual%% *}" = "$expected" ] ||
     stop "The download does not match its checksum, so it was thrown away. Nothing was changed."
-  check_origin "$work/$name"
+  check_origin "$version" "$work/$name"
   mkdir "$work/new"
   tar -xzf "$work/$name" -C "$work/new" || stop "The download could not be unpacked. Nothing was changed."
   if [ ! -x "$work/new/Sneck.app/Contents/MacOS/sneck" ] ||
@@ -248,18 +308,37 @@ download() {
   fi
 }
 
-# The checksum proves that the download is complete. Who built it is proved by
-# GitHub's attestation, and only GitHub's own tool can check that.
+# The checksum comes from the same place as the download, so it proves only that
+# the download is complete. Who built it is proved by a record that GitHub's
+# release workflow signed, and GitHub's own tool can check that.
+need_github_tool() {
+  if [ -z "$github_tool" ] && [ "$skip_origin_check" = no ]; then
+    stop "GitHub's gh tool is missing, so this script cannot check who built Sneck. Nothing was changed." \
+      "Install it from https://cli.github.com, then run this again. It works without signing in." \
+      "To go on without this check, add --skip-origin-check. A checksum alone does not" \
+      "notice if someone replaced the files of a release."
+  fi
+}
+
 check_origin() {
-  if [ -z "$github_tool" ] || ! "$github_tool" auth status >/dev/null 2>&1; then
-    say "The checksum is right. To also check who built it, install GitHub's gh tool and sign in."
+  local version=$1 file=$2 record=$work/origin.sigstore.json
+  if [ "$skip_origin_check" = yes ]; then
+    say "The checksum is right. Who built this download was not checked."
     return
   fi
-  "$github_tool" attestation verify "$1" --repo "$repository" \
-    --signer-workflow "$repository/.github/workflows/release.yml" >"$work/attestation.txt" 2>&1 ||
-    stop "GitHub does not confirm that its workflow built this download. Nothing was changed." \
-      "$(cat "$work/attestation.txt")"
-  say "The checksum is right, and GitHub confirms that the release workflow built it."
+  fetch "$release_files/v$version/sneck-$version.sigstore.json" "$record" ||
+    stop "The record of who built Sneck $version could not be downloaded. Nothing was changed." \
+      "Check that you are online, then run this again."
+  within 300 "$github_tool" attestation trusted-root --hostname github.com --verify-only >"$work/gh.txt" 2>&1 ||
+    stop "Who built this download could not be checked, because gh did not get the keys for that." \
+      "Nothing was changed. Check that you are online and that gh is up to date, then run this again." \
+      "$(cat "$work/gh.txt")"
+  within 300 "$github_tool" attestation verify "$file" --hostname github.com --repo "$repository" \
+    --signer-workflow "$repository/.github/workflows/release.yml" --bundle "$record" >"$work/gh.txt" 2>&1 ||
+    stop "This download was not built by the release workflow of $repository, or it was changed" \
+      "afterward. Do not use it. Nothing was changed." \
+      "$(cat "$work/gh.txt")"
+  say "The checksum is right, and the release workflow of $repository built this download."
 }
 
 # Prints "fingerprint name" for each valid signing certificate whose name, or
@@ -345,9 +424,18 @@ nested_code() {
   done | awk -F/ '{ print NF "\t" $0 }' | sort -rn | cut -f 2-
 }
 
+# Prints a list of rights in the form that codesign reads.
+rights() {
+  printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' \
+    '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
+    '<plist version="1.0">' '<dict>'
+  printf '\t<key>%s</key>\n\t<true/>\n' "$@"
+  printf '%s\n' '</dict>' '</plist>'
+}
+
 sign_file() {
-  local file=$1 name=$2 rights=$3
-  if [ -f "$rights" ]; then
+  local file=$1 name=$2 rights=${3:-}
+  if [ -n "$rights" ]; then
     codesign --force --sign "$certificate" "$timestamp" --options runtime \
       --identifier "$name" --entitlements "$rights" "$file"
   else
@@ -357,14 +445,24 @@ sign_file() {
 }
 
 # Signs from the inside out: each nested program first, then the app around it.
+# The rights are written here and never taken from the download. Sneck may control
+# other apps after you allow it. Its Node may compile JavaScript while it runs and
+# load modules that others signed.
 sign_app() {
-  local new=$1 rights=$2 file name
+  local new=$1 file name
+  rights com.apple.security.automation.apple-events >"$work/sneck.entitlements"
+  rights com.apple.security.cs.allow-jit com.apple.security.cs.disable-library-validation \
+    >"$work/node.entitlements"
   xattr -cr "$new"
   while IFS= read -r file; do
-    name=$(basename "$file")
-    sign_file "$file" "$identifier.$name" "$rights/$name.entitlements" || return 1
+    name=$identifier.$(basename "$file")
+    if [ "$file" = "$new/Contents/Helpers/node" ]; then
+      sign_file "$file" "$name" "$work/node.entitlements" || return 1
+    else
+      sign_file "$file" "$name" || return 1
+    fi
   done < <(nested_code "$new")
-  sign_file "$new" "$identifier" "$rights/sneck.entitlements" || return 1
+  sign_file "$new" "$identifier" "$work/sneck.entitlements" || return 1
   codesign --verify --deep --strict "$new"
 }
 
@@ -390,7 +488,7 @@ is_same_app() {
 prepare_signature() {
   local new=$work/new/Sneck.app
   say "Signing it on this Mac. If macOS asks to use your signing key, choose Always Allow."
-  sign_app "$new" "$work/new/signing" ||
+  sign_app "$new" ||
     stop "Sneck could not be signed. Nothing was changed. The lines above say why."
   if is_developer_id; then
     notarize "$new"
@@ -403,96 +501,106 @@ prepare_signature() {
   fi
 }
 
-explain_refusal() {
-  repair
+move_in_or_repair() {
+  move_in "$@" || {
+    repair || true
+    return 1
+  }
+}
+
+# Closes Sneck and puts another copy in place. Nothing changes if macOS refuses.
+replace() {
+  local was_running=no
+  if [ -n "$(running)" ]; then
+    was_running=yes
+  fi
+  close_sneck
+  if uninterrupted move_in_or_repair "$@"; then
+    return
+  fi
   if [ -e "$app" ] && [ "$was_running" = yes ]; then
     start_sneck || true
   fi
-  stop "macOS did not let this script replace Sneck. Nothing was changed." \
+  stop "macOS did not let this script put the new copy in place. The one from before is still there." \
     "Open System Settings, then Privacy & Security, then App Management, and allow" \
     "the app you run this in, for example Terminal. Then run this again."
 }
 
-# If a rename is refused, the installed version must be the same as before.
-# For an update repair does that. Going back has to undo its own steps.
-move_in() {
-  if [ -e "$previous" ]; then
-    rename "$previous" "$aside" || return 1
+# After a new copy did not stay open. A copy that was just installed is thrown
+# away. After going back, the two copies change places again.
+put_back() {
+  local failed installed place=$work/failed
+  failed=$(version_of "$app")
+  if [ "$(cat "$unconfirmed" 2>/dev/null)" = back ]; then
+    place=$aside
   fi
-  if [ -e "$app" ]; then
-    rename "$app" "$previous" || return 1
+  close_sneck
+  uninterrupted take_out "$place" ||
+    stop "Sneck $failed did not stay open, and macOS did not let this script take it away." "Run this again."
+  installed=$(version_of "$app")
+  [ -n "$installed" ] || stop "Sneck $failed did not stay open, so it was removed again."
+  if start_sneck; then
+    stop "Sneck $failed did not stay open, so version $installed was put back." \
+      "If $failed changed how your data is stored, $installed says so and leaves it alone."
   fi
-  rename "$1" "$app"
+  stop "Sneck $failed did not stay open, so version $installed was put back. That one did not stay open either."
 }
 
-move_back() {
-  rename "$app" "$aside" || return 1
-  if ! rename "$previous" "$app"; then
-    rename "$aside" "$app"
-    return 1
-  fi
-  if ! rename "$aside" "$previous"; then
-    rename "$app" "$previous" && rename "$aside" "$app"
-    return 1
-  fi
-}
-
-# Stopping the script here must not leave the Mac without the app.
-swap() {
-  trap '' INT TERM HUP
-  "$@" || explain_refusal
-  trap - INT TERM HUP
-}
-
-remember_if_running() {
-  was_running=no
-  if [ -n "$(running)" ]; then
-    was_running=yes
-  fi
+# If the run before was stopped while it waited, nobody knows whether the new
+# copy works. Find out first, because an update would keep it as the previous one.
+finish_last_run() {
+  say "The last run was stopped before it had seen Sneck stay open."
+  start_sneck || put_back
+  confirm
 }
 
 update() {
-  local installed version
+  local installed version newest='' result
   installed=$(version_of "$app")
   version=$wanted_version
   if [ -z "$version" ]; then
-    version=$(newest_release)
-    if [ -n "$installed" ] && is_newer "$installed" "$version"; then
-      say "Sneck $installed is installed, and the newest release is $version. Nothing to do."
-      return
-    fi
+    newest=$(newest_release)
+    version=$newest
+  fi
+  result="Sneck $version is already installed."
+  if [ -n "$newest" ] && [ -n "$installed" ] && is_newer "$installed" "$newest"; then
+    result="Sneck $installed is installed, and the newest release is $newest."
+    version=$installed
   fi
   if [ "$installed" = "$version" ] && [ -z "$wanted_identity" ]; then
-    say "Sneck $version is already installed. Nothing to do."
-    return
+    if is_whole "$app"; then
+      if [ -z "$(running)" ] && ! start_sneck; then
+        stop "Sneck $version is installed, but it does not stay open." \
+          "To go back to the version before, if there is one, run this again with --back."
+      fi
+      say "$result Nothing to do."
+      return
+    fi
+    say "The installed copy of Sneck $version is damaged, so it is installed again."
   fi
 
+  need_github_tool
   choose_certificate
   check_notary
   download "$version"
   prepare_signature
-  try_copy "$work/new/Sneck.app" "$version"
+  can_run "$work/new/Sneck.app" "$version" ||
+    stop "Sneck $version, or the Node in it, does not start on this Mac. Nothing was changed."
 
-  remember_if_running
-  close_sneck
-  swap move_in "$work/new/Sneck.app"
-  if start_sneck; then
-    rm -rf "$aside"
-    say "Sneck $version is installed and running."
-    if [ -n "$installed" ]; then
-      say "Version $installed was kept. To go back to it, run this again with --back."
-    fi
-    return
+  # A damaged copy must not push out the previous one, which may be the last that
+  # works.
+  if [ -e "$app" ] && ! is_whole "$app"; then
+    close_sneck "$work/new/Sneck.app"
+    uninterrupted take_out "$work/damaged" || stop "The damaged copy could not be taken away. Run this again."
+    installed=$(version_of "$app")
   fi
-
-  close_sneck
-  rename "$app" "$work/failed"
-  repair
-  if [ -z "$installed" ]; then
-    stop "Sneck $version did not stay open, so it was removed again."
+  replace update "$work/new/Sneck.app"
+  start_sneck || put_back
+  confirm
+  say "Sneck $version is installed and running."
+  if [ -n "$installed" ]; then
+    say "Version $installed was kept. To go back to it, run this again with --back."
   fi
-  start_sneck || true
-  stop "Sneck $version did not stay open, so version $installed was put back."
 }
 
 go_back() {
@@ -500,33 +608,32 @@ go_back() {
   [ -e "$previous" ] || stop "There is no previous version to go back to. Nothing was changed."
   installed=$(version_of "$app")
   older=$(version_of "$previous")
-  codesign --verify --deep --strict "$previous" 2>/dev/null ||
-    stop "The previous version is damaged. Nothing was changed."
-  try_copy "$previous" "$older"
-  close_sneck_and_swap
-  if start_sneck; then
-    say "Sneck $older is running again. Version $installed was kept, and --back returns to it."
-    say "If $installed changed how your data is stored, $older says so and leaves it alone."
-    return
-  fi
-  close_sneck_and_swap
-  start_sneck || true
-  stop "Sneck $older did not stay open, so version $installed was put back."
+  is_whole "$previous" ||
+    stop "The previous version is damaged or does not start on this Mac. Nothing was changed."
+  replace back "$aside"
+  start_sneck || put_back
+  confirm
+  say "Sneck $older is running again. Version $installed was kept, and --back returns to it."
+  say "If $installed changed how your data is stored, $older says so and leaves it alone."
 }
 
-close_sneck_and_swap() {
-  remember_if_running
-  close_sneck
-  swap move_back
+# Runs when this script ends in any way but a kill.
+clean_up() {
+  rm -rf "$work"
+  if [ -e "$unconfirmed" ]; then
+    say "" "This stopped before it had seen Sneck stay open. Run it again to finish."
+  fi
 }
 
 main() {
   local back=no
   wanted_version=
   wanted_identity=
+  skip_origin_check=no
   while [ "$#" -gt 0 ]; do
     case $1 in
       --back) back=yes ;;
+      --skip-origin-check) skip_origin_check=yes ;;
       --version | --identity)
         [ -n "${2:-}" ] || stop "$1 needs a value."
         if [ "$1" = --version ]; then
@@ -546,7 +653,8 @@ main() {
     shift
   done
 
-  github_tool=$(command -v gh || true)
+  # Homebrew's folder is on the PATH of a terminal, but not of an app.
+  github_tool=$(PATH=$PATH:$github_folders && command -v gh || true)
   PATH=$tools
   export PATH
   check_mac
@@ -557,12 +665,15 @@ main() {
   kept=$applications/.sneck
   previous=$kept/previous
   aside=$kept/aside
-  work=$kept/work
+  unconfirmed=$kept/unconfirmed
   mkdir -p "$kept"
-  take_lock
-  repair
-  rm -rf "$work"
-  mkdir "$work"
+  take_turn
+  trap clean_up EXIT
+  uninterrupted repair ||
+    stop "A replacement that was interrupted could not be repaired. Close Sneck, then run this again."
+  if [ -e "$unconfirmed" ]; then
+    finish_last_run
+  fi
 
   if [ "$back" = yes ]; then
     go_back
