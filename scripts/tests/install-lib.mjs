@@ -97,7 +97,8 @@ export function buildRecord({ digest, signer }) {
     mediaType: "application/vnd.dev.sigstore.bundle.v0.3+json",
     verificationMaterial: {
       certificate: { rawBytes: certificate.toString("base64") },
-      tlogEntries: [{ checkpoint: "\u2014 rekor.sigstore.dev", body: "ab".repeat(400) }],
+      // Real records also hold a character that is not ASCII, and repeat a lot.
+      tlogEntries: [{ checkpoint: "\u2192 rekor.sigstore.dev", body: "ab".repeat(400) }],
     },
     dsseEnvelope: {
       payload: Buffer.from(JSON.stringify(statement)).toString("base64"),
