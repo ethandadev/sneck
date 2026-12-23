@@ -69,6 +69,7 @@ export function LauncherPage({ launcher }: { launcher: Launcher }) {
               note={message}
               cover={confirm}
               onLeave={() => launcher.leaveView()}
+              onReopen={launcher.reopen}
               onUndo={() => launcher.undo()}
               openLink={(url) => launcher.openLink(url)}
               onAskPermission={(problem) => launcher.askPermission(problem)}

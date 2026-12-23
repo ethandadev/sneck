@@ -10,6 +10,10 @@
   position: relative;
 }
 
+.window-body[inert] {
+  visibility: hidden;
+}
+
 /* It covers both sides and leaves the line free. */
 .window-cover {
   position: absolute;
@@ -79,6 +83,12 @@
   gap: var(--sneck-space-3);
   min-height: var(--sneck-space-7);
   margin-block-start: var(--sneck-space-2);
+}
+
+/* Its words stand on the same line as the sentence. */
+.head-sentence .button {
+  flex: none;
+  margin-block: calc((var(--sneck-size-small-line) - var(--sneck-control-small)) / 2);
 }
 
 .sentence {
@@ -162,6 +172,11 @@
   outline-offset: calc(var(--sneck-stroke-ring) * -1);
 }
 
+/* The page got the keyboard by opening, and nobody went there. */
+.content-page[data-quiet]:focus-visible {
+  outline: none;
+}
+
 .foot {
   flex: none;
   padding-block-end: var(--sneck-space-5);
@@ -212,15 +227,18 @@
   overflow-wrap: anywhere;
 }
 
+/* Exactly one row high, so that it covers the last row and cuts none in half.
+   Its edge is a shadow, because a border would add to that. */
 .note {
+  position: relative;
   display: flex;
   flex: none;
   align-items: center;
   gap: var(--sneck-space-2);
   width: var(--inside);
-  min-height: var(--sneck-control-large);
+  min-height: var(--sneck-window-row);
   padding: var(--sneck-space-1) var(--sneck-space-4) var(--sneck-space-1) var(--sneck-space-5);
-  border-block-start: var(--sneck-stroke-thin) solid var(--sneck-border-control);
+  box-shadow: 0 calc(var(--sneck-stroke-thin) * -1) 0 var(--sneck-border-control);
 }
 
 .note-words {

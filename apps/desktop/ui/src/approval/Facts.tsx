@@ -55,7 +55,14 @@ export function Fact({ label, children }: { label: string; children: ReactNode }
 }
 
 /** Exactly what a call would do, to what, and what would leave. */
-export function CallFacts({ call }: { call: ResolvedCall }) {
+export function CallFacts({
+  call,
+  heading,
+}: {
+  call: ResolvedCall;
+  /** What stands above it already. */
+  heading?: string;
+}) {
   const inputs = Object.entries(call.input.values);
   const verb = { read: "Reads", change: "Changes", destroy: "Destroys" }[call.risk];
   return (
@@ -67,9 +74,11 @@ export function CallFacts({ call }: { call: ResolvedCall }) {
           ))}
         </Fact>
       )}
-      <Fact label="Does">
-        <p>{call.does}</p>
-      </Fact>
+      {call.does !== heading && (
+        <Fact label="Does">
+          <p>{call.does}</p>
+        </Fact>
+      )}
       {call.targets.length > 0 && (
         <Fact label={verb}>
           <ul className="call-targets" aria-label={`${verb} ${countOf(call.targets)}`}>
@@ -130,8 +139,8 @@ function TargetRow({ target }: { target: Target }) {
       : Object.entries(target.facts).map(([name, value]) => `${name} ${String(value)}`);
   return (
     <li className="call-target">
-      <Exact text={target.name} />
-      {target.id !== target.name && <Exact text={target.id} />}
+      {!target.id.endsWith(target.name) && <Exact text={target.name} />}
+      <Exact text={target.id} />
       {more.length > 0 && <span className="call-source">{more.join(", ")}</span>}
     </li>
   );

@@ -87,18 +87,10 @@ export function Choices({
   });
 
   return (
-    <div ref={box} className="choices" role="group" aria-label={label} tabIndex={-1}>
+    <div ref={box} className="choices" data-place={place} role="group" aria-label={label} tabIndex={-1}>
       {choices.map((choice) => {
         const isSelected = choice.id === selected;
         const off = isOff(choice);
-        const words = (
-          <span className="choice-words">
-            <span>{choice.title}</span>
-            {choice.disabledBecause && (
-              <span className="choice-note">{choice.disabledBecause}</span>
-            )}
-          </span>
-        );
         return (
           <button
             key={choice.id}
@@ -142,9 +134,12 @@ export function Choices({
               </span>
             )}
             <span className="choice-content" data-reach={choice.reach}>
-              {words}
+              <span className="choice-words">{choice.title}</span>
               <span className="choice-key">
-                {busy === choice.id ? "Working" : isSelected && !off ? enterWords(choice) : choice.key}
+                {busy === choice.id
+                  ? "Working"
+                  : (choice.disabledBecause ??
+                    (isSelected && !off ? enterWords(choice) : choice.key))}
               </span>
             </span>
             {(!isSelected || off) && (

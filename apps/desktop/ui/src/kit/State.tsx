@@ -1,5 +1,5 @@
 import type { Problem } from "@sneck/contracts";
-import { RotateCw, Settings2 } from "lucide-react";
+import { ArrowLeft, RotateCw, Settings2 } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import { explain } from "../core/problem";
 import { useSurroundings } from "../core/system";
@@ -29,11 +29,14 @@ export function EmptyState({
 export function FailedState({
   problem,
   onRetry,
+  onLeave,
   onAskPermission,
 }: {
   problem: Problem;
   /** Left out where nothing can be tried again. */
   onRetry?: (() => void) | undefined;
+  /** The way on where nothing can be tried again. */
+  onLeave?: (() => void) | undefined;
   onAskPermission?: ((problem: Extract<Problem, { code: "permission-missing" }>) => void) | undefined;
 }) {
   const { title, detail, mayRetry } = explain(problem, useSurroundings());
@@ -55,7 +58,40 @@ export function FailedState({
             Try again
           </Button>
         )}
+        {!(mayRetry && onRetry) && onLeave && (
+          <Button icon={ArrowLeft} onPress={onLeave}>
+            Go back
+          </Button>
+        )}
       </div>
+    </div>
+  );
+}
+
+/** The same in one line, for a page that has something to show all the same. */
+export function FailedLine({
+  problem,
+  onRetry,
+  onAskPermission,
+}: Parameters<typeof FailedState>[0]) {
+  const { title, detail, mayRetry } = explain(problem, useSurroundings());
+  return (
+    <div className="note" role="alert">
+      <ToneSign tone="danger" />
+      <p className="note-words">
+        {title}
+        {detail && <span className="note-detail">. {detail}</span>}
+      </p>
+      {problem.code === "permission-missing" && onAskPermission && (
+        <Button size="small" icon={Settings2} onPress={() => onAskPermission(problem)}>
+          Open system settings
+        </Button>
+      )}
+      {mayRetry && onRetry && (
+        <Button size="small" icon={RotateCw} onPress={onRetry}>
+          Try again
+        </Button>
+      )}
     </div>
   );
 }

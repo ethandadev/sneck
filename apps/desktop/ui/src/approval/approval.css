@@ -28,9 +28,18 @@
   outline-offset: calc(var(--sneck-stroke-ring) * -1);
 }
 
+.call,
 .card-facts dl {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sneck-space-3);
+}
+
+.call {
+  width: 100%;
+}
+
+.card-facts dl {
   width: var(--inside);
   padding: 0 var(--sneck-space-4) var(--sneck-space-4) var(--sneck-space-5);
 }
@@ -105,19 +114,17 @@
   position: relative;
 }
 
-/* On the other side of the line, beside the step it belongs to. */
+/* On the other side of the line, beside the step it belongs to. A scrollbar
+   can take the last pixels there. */
 .card-time {
   position: absolute;
   inset-block-start: 0;
-  inset-inline-end: calc(
-    (var(--sneck-window-outside) + var(--sneck-stroke-line) + var(--sneck-space-4)) * -1
+  inset-inline-start: calc(
+    100% + var(--sneck-space-4) + var(--sneck-stroke-line) + var(--sneck-stroke-ring)
   );
-  display: block;
-  width: var(--sneck-window-outside);
   color: var(--sneck-text-outside);
-  font-size: var(--sneck-size-small);
+  font-size: var(--sneck-size-note);
   line-height: var(--sneck-size-body-line);
-  text-align: center;
 }
 
 .card-answer:empty {

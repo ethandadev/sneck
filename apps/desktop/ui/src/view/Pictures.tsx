@@ -1,5 +1,5 @@
 import type { Picture, PictureSource, Tint } from "@sneck/contracts";
-import { File, Image, type LucideIcon, Square } from "lucide-react";
+import { Image, type LucideIcon, Square } from "lucide-react";
 import { createContext, type CSSProperties, use, useEffect, useState } from "react";
 import { isDark } from "../core/system";
 import { Icon } from "../kit/Icon";
@@ -105,15 +105,21 @@ type IconSet = Record<string, LucideIcon>;
 let icons: IconSet | undefined;
 let loading: Promise<IconSet> | undefined;
 
+/** Reads all icons. The window does it before anything needs one, so that no
+ * row waits for its icon. */
+export function loadIcons(): Promise<IconSet> {
+  loading ??= import("./allIcons").then((all) => (icons = all as unknown as IconSet));
+  return loading;
+}
+
 /** An icon that an action or an extension names. The names are those of Lucide,
  * such as `clock-3`. */
 function NamedIcon({ name }: { name: string }) {
   const [set, setSet] = useState(icons);
   useEffect(() => {
     if (set) return;
-    loading ??= import("./allIcons").then((all) => (icons = all.icons as unknown as IconSet));
     let isGone = false;
-    void loading.then((all) => {
+    void loadIcons().then((all) => {
       if (!isGone) setSet(all);
     });
     return () => {
@@ -121,7 +127,7 @@ function NamedIcon({ name }: { name: string }) {
     };
   }, [set]);
   if (!set) return <span className="icon" />;
-  return <Icon of={set[pascal(name)] ?? (name === "file" ? File : Square)} />;
+  return <Icon of={set[`Lucide${pascal(name)}`] ?? Square} />;
 }
 
 function pascal(name: string): string {

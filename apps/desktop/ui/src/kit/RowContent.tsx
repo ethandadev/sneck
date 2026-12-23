@@ -49,7 +49,7 @@ export function RowContent({
       data-tone={tone}
     >
       <span className="row-main">
-        <span className="row-picture">{picture}</span>
+        {picture !== undefined && <span className="row-picture">{picture}</span>}
         <span className="row-title" title={hint ?? undefined}>
           {marked(title, matches)}
         </span>

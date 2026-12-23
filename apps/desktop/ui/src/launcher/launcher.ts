@@ -44,6 +44,8 @@ export class Launcher {
   readonly pictures: Link["picture"];
   readonly #peer: Peer;
   readonly #views = new Map<ViewId, ViewModel>();
+  /** The row that opened a view. */
+  readonly #openedBy = new Map<ViewId, Row>();
   /** Messages of commands whose view has closed. Their buttons go on working. */
   readonly #toasts = new Map<ViewId, Toast>();
   /** The open views, the last one on top. */
@@ -119,7 +121,11 @@ export class Launcher {
       generation,
       revision,
     });
-    await this.#finish(request, () => void this.run(this.search.selectedRow ?? row));
+    request.then(
+      (started) => started.kind === "opened" && this.#openedBy.set(started.view, row),
+      () => {},
+    );
+    await this.#finish(request, () => void this.run(row));
     this.starting = undefined;
     this.#changed();
   }
@@ -193,6 +199,17 @@ export class Launcher {
   leaveView(): void {
     const { view } = this;
     if (view) this.#peer.notify("view.leave", { kept: view.kept() });
+  }
+
+  /** Leaves the open view and starts what opened it once more. Nothing where
+   * the window did not open it. */
+  get reopen(): (() => void) | undefined {
+    const row = this.view && this.#openedBy.get(this.view.id);
+    if (!row) return undefined;
+    return () => {
+      this.leaveView();
+      void this.run(row);
+    };
   }
 
   openLink(url: string): void {
@@ -269,6 +286,7 @@ export class Launcher {
     peer.answer("window.clear", () => {
       const kept = this.view?.kept() ?? null;
       this.#views.clear();
+      this.#openedBy.clear();
       this.#toasts.clear();
       this.#open = [];
       this.asking = undefined;
@@ -329,6 +347,7 @@ export class Launcher {
   #close(id: ViewId): void {
     this.#keepToast(id, this.#views.get(id)?.toast);
     this.#views.delete(id);
+    this.#openedBy.delete(id);
     this.#open = this.#open.filter((one) => one !== id);
     this.shown += 1;
     this.#changed();

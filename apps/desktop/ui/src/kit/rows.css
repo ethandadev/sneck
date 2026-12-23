@@ -9,6 +9,23 @@
   user-select: none;
 }
 
+/* The selected row is the sign of the focus. */
+.rows[data-marked]:focus-visible {
+  outline: none;
+}
+
+.rows:focus-visible {
+  outline-offset: calc(var(--sneck-stroke-ring) * -1);
+}
+
+.rows-outline {
+  position: absolute;
+  inset: 0;
+  border: var(--sneck-stroke-ring) solid var(--sneck-line);
+  border-radius: var(--sneck-radius-control);
+  background: var(--sneck-ground-hover);
+}
+
 .rows-all {
   position: relative;
   height: calc(var(--rows) * var(--sneck-window-row));
@@ -80,7 +97,7 @@
 .row-enter {
   display: flex;
   flex: none;
-  max-width: 40%;
+  max-width: 30%;
   font-size: var(--sneck-size-small);
   line-height: var(--sneck-size-small-line);
   white-space: pre;
@@ -116,7 +133,7 @@
 .row-outside {
   position: absolute;
   inset-block: 0;
-  inset-inline-end: 0;
+  inset-inline-start: calc(var(--inside) + var(--sneck-stroke-line));
   display: grid;
   place-items: center;
   width: var(--sneck-window-outside);
@@ -124,13 +141,17 @@
 
 .row-number {
   position: absolute;
-  inset-inline-end: calc(var(--sneck-window-outside) + var(--sneck-stroke-line));
+  inset-inline-start: 0;
   display: grid;
   place-items: center;
   width: var(--sneck-space-5);
   height: 100%;
   color: var(--sneck-text-secondary);
   font-size: var(--sneck-size-small);
+}
+
+.row-content[data-selected]:not([data-reach="none"]) .row-number {
+  color: var(--sneck-text-on-ink);
 }
 
 .row-heading {

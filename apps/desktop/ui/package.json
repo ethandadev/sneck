@@ -5,6 +5,7 @@
   "scripts": {
     "build": "vite build",
     "build:fake": "vite build --mode fake",
+    "preview:fake": "vite preview --mode fake",
     "dev": "vite",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json"

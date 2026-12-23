@@ -47,6 +47,8 @@ interface Props {
   total?: number;
   selected?: number | undefined;
   reach?: Reach | undefined;
+  /** Enter does not run the selected row, so it gets an outline and no bar. */
+  quiet?: boolean;
   /** The selection came from a single arrow press, so its bar may ease. */
   eases?: boolean;
   /** Changes when the list has to start at its top again. */
@@ -77,6 +79,7 @@ export function Rows({
   total = count,
   selected,
   reach = "computer",
+  quiet = false,
   eases = false,
   restart,
   moved,
@@ -123,7 +126,8 @@ export function Rows({
     // The heading of the first item comes along.
     const first = selected > 0 && row(selected - 1).heading ? selected - 1 : selected;
     const start = first * ROW_HEIGHT;
-    const end = (selected + 1) * ROW_HEIGHT;
+    // What stands below the last item comes along too, such as what is missing.
+    const end = (position(selected) === total ? count : selected + 1) * ROW_HEIGHT;
     if (start < element.scrollTop) scrollTo(start);
     else if (end > element.scrollTop + element.clientHeight) scrollTo(end - element.clientHeight);
     // Only a move of the person scrolls, and not every new list.
@@ -149,6 +153,7 @@ export function Rows({
       ref={box}
       id={id}
       className="rows"
+      data-marked={selected !== undefined || undefined}
       role="listbox"
       aria-label={label}
       aria-busy={busy || undefined}
@@ -165,11 +170,15 @@ export function Rows({
       <div className="rows-all" style={{ "--rows": count } as CSSProperties}>
         {selected !== undefined && (
           <div className="rows-bar" style={{ "--at": selected } as CSSProperties}>
-            <Bar
-              reach={reach}
-              eases={eases}
-              state={pressing !== undefined && pressing === selectedKey ? "pressed" : undefined}
-            />
+            {quiet ? (
+              <span className="rows-outline" aria-hidden />
+            ) : (
+              <Bar
+                reach={reach}
+                eases={eases}
+                state={pressing !== undefined && pressing === selectedKey ? "pressed" : undefined}
+              />
+            )}
           </div>
         )}
         {places.map((index) => {

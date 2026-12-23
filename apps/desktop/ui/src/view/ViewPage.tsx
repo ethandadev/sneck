@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSurroundings } from "../core/system";
 import { useKeys } from "../keys/desk";
 import { movePart } from "../keys/parts";
@@ -9,7 +9,7 @@ import { Button } from "../kit/Button";
 import { Frame, Head } from "../kit/Frame";
 import { Keys } from "../kit/Keys";
 import { Notice } from "../kit/Message";
-import { EmptyState, FailedState, Skeleton } from "../kit/State";
+import { EmptyState, FailedLine, FailedState, Skeleton } from "../kit/State";
 import { AlertPage } from "./AlertPage";
 import { type Primary, primaryOf } from "./actions";
 import { DetailPage, Part } from "./Details";
@@ -30,6 +30,8 @@ export interface ViewPageProps {
   onUndo: () => boolean;
   openLink: (url: string) => void;
   onAskPermission: Parameters<typeof FailedState>[0]["onAskPermission"];
+  /** Opens the view once more, where that is possible. */
+  onReopen?: (() => void) | undefined;
   /** What happened, at the bottom. */
   note?: ReactNode;
   /** A question that comes before anything else. */
@@ -49,7 +51,7 @@ export function ViewPage(props: ViewPageProps) {
   );
 }
 
-function Page({ onLeave, onUndo, onAskPermission, note, cover }: ViewPageProps) {
+function Page({ onLeave, onUndo, onAskPermission, onReopen, note, cover }: ViewPageProps) {
   const tools = useView();
   const { model } = tools;
   const { system } = useSurroundings();
@@ -115,7 +117,6 @@ function Page({ onLeave, onUndo, onAskPermission, note, cover }: ViewPageProps) 
 
   const title = (page && "title" in page && page.title) || model.title;
   const footed = !rowIsBar && primary !== undefined;
-  const mainKey = { held: [mainModifier(system)], key: page?.kind === "form" ? "enter" : "k" };
   return (
     <Frame
       dashed={model.isExtension}
@@ -174,7 +175,8 @@ function Page({ onLeave, onUndo, onAskPermission, note, cover }: ViewPageProps) 
         <StateLine
           isListed={list !== undefined && shown}
           hasContent={shown}
-          onRetry={primary && (() => runPrimary())}
+          onRetry={primary ? () => runPrimary() : onReopen}
+          onLeave={onLeave}
           onAskPermission={onAskPermission}
         />
         {panel && panelIn && (
@@ -194,7 +196,13 @@ function Page({ onLeave, onUndo, onAskPermission, note, cover }: ViewPageProps) 
         {footed && (
           <ActionBar
             title={primary.title}
-            keys={page?.kind === "form" ? <Keys combo={mainKey} /> : "Enter"}
+            keys={
+              page?.kind === "form" ? (
+                <Keys combo={{ held: [mainModifier(system)], key: "enter" }} />
+              ) : (
+                "Enter"
+              )
+            }
             reach={primary.reach}
             isDanger={primary.isDanger}
             isWorking={primary.isWorking}
@@ -276,7 +284,7 @@ function Body({
   onRun,
   footed,
 }: {
-  items: React.Ref<ItemsHandle>;
+  items: Ref<ItemsHandle>;
   onRun: () => void;
   footed: boolean;
 }) {
@@ -303,11 +311,20 @@ function Body({
   }
 }
 
+/** Gives something the keyboard without a ring around all of it, until the
+ * person leaves and comes back. */
+function focusQuietly(element: HTMLElement | null): void {
+  if (!element) return;
+  element.dataset.quiet = "";
+  element.addEventListener("blur", () => delete element.dataset.quiet, { once: true });
+  element.focus({ preventScroll: true });
+}
+
 /** A page that scrolls as a whole. It takes the keyboard where nothing in it
  * does, so the arrows and Page Down work at once. */
 function Scroller({ name, children }: { name: string; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => box.current?.focus({ preventScroll: true }), []);
+  useLayoutEffect(() => focusQuietly(box.current), []);
   return (
     <div ref={box} className="content-page" role="region" aria-label={name} tabIndex={0}>
       {children}
@@ -321,7 +338,7 @@ function FormPage({
   onRun,
 }: {
   node: NodeOf<"form">;
-  items: React.Ref<ItemsHandle>;
+  items: Ref<ItemsHandle>;
   onRun: () => void;
 }) {
   const { model, root } = useView();
@@ -332,7 +349,8 @@ function FormPage({
   useLayoutEffect(() => {
     if (model.focus) return;
     const first = box.current?.querySelector<HTMLElement>("input, textarea, button");
-    (first ?? box.current)?.focus({ preventScroll: true });
+    if (first) first.focus({ preventScroll: true });
+    else focusQuietly(box.current);
   }, [hasFields, model]);
   return (
     <form
@@ -374,7 +392,7 @@ function CollectionPage({
   footed,
 }: {
   node: Collection;
-  items: React.Ref<ItemsHandle>;
+  items: Ref<ItemsHandle>;
   onRun: () => void;
   footed: boolean;
 }) {
@@ -449,29 +467,40 @@ function StateLine({
   isListed,
   hasContent,
   onRetry,
+  onLeave,
   onAskPermission,
 }: {
   isListed: boolean;
   hasContent: boolean;
   onRetry: (() => void) | undefined;
+  onLeave: () => void;
   onAskPermission: ViewPageProps["onAskPermission"];
 }) {
   const { model } = useView();
   const surroundings = useSurroundings();
   const { state } = model;
   if (state.state === "failed") {
+    const Failed = hasContent ? FailedLine : FailedState;
     return (
-      <div className={hasContent ? "state-line" : undefined}>
-        <FailedState
-          problem={state.problem}
-          onRetry={onRetry}
-          onAskPermission={onAskPermission}
-        />
-      </div>
+      <Failed
+        problem={state.problem}
+        onRetry={onRetry}
+        onLeave={onLeave}
+        onAskPermission={onAskPermission}
+      />
     );
   }
   const status = statusOf(state);
-  if (!status || isListed || (state.state === "loading" && !hasContent)) return null;
+  // Gray shapes say it to everyone who can see them.
+  const hasShapes = !hasContent || (model.page?.kind === "detail" && model.page.loading);
+  if (state.state === "loading" && hasShapes) {
+    return (
+      <p className="unseen" role="status">
+        Loading
+      </p>
+    );
+  }
+  if (!status || isListed) return null;
   return (
     <div className="state-line" role="status">
       <Notice tone={status.tone === "warning" ? "warning" : "plain"}>

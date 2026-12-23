@@ -45,6 +45,7 @@
 }
 
 .menu-check {
+  display: grid;
   flex: none;
   width: var(--sneck-icon-size);
 }

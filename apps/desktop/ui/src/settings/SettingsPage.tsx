@@ -57,7 +57,7 @@ export function SettingsPage({ model }: { model: SettingsModel }) {
             <span className="unseen" role="status">
               Loading the settings
             </span>
-            <Skeleton shape="fields" count={2} />
+            <Skeleton shape="fields" count={open === "clipboard" ? 2 : 1} />
           </div>
         )}
         {model.state === "failed" && model.problem && (
@@ -205,7 +205,7 @@ function Setting({
   const failed = model.failed.get(of);
   const explained = failed && explain(failed.problem, surroundings);
   const error = explained
-    ? `Not saved. ${explained.title}. ${explained.detail ?? ""}`.trim()
+    ? `${explained.title}. ${explained.detail ?? "Nothing was saved."}`
     : model.problems[of];
   return (
     <div className="setting">

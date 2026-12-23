@@ -1,10 +1,10 @@
 import { ArrowLeft } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { Line } from "./Bar";
 import { Button } from "./Button";
 
 /** The window with its line. What covers it takes the keyboard away from the
- * rest, which stays where it is. */
+ * rest and gives it back in the end. */
 export function Frame({
   dashed = false,
   cover,
@@ -14,9 +14,20 @@ export function Frame({
   cover?: ReactNode;
   children: ReactNode;
 }) {
+  const last = useRef<HTMLElement>(undefined);
+  const isCovered = Boolean(cover);
+  useLayoutEffect(() => {
+    if (!isCovered) last.current?.focus({ preventScroll: true });
+  }, [isCovered]);
   return (
     <div className="window">
-      <div className="window-body" inert={cover ? true : undefined}>
+      <div
+        className="window-body"
+        inert={isCovered || undefined}
+        onFocus={(event) => {
+          last.current = event.target;
+        }}
+      >
         {children}
       </div>
       {cover && <div className="window-cover">{cover}</div>}

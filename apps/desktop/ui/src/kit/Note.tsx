@@ -41,10 +41,10 @@ export function Note({
   return (
     <div className="note" data-part {...hold}>
       <ToneSign tone={tone} />
-      <div className="note-words" role={isFailure ? "alert" : "status"}>
-        <p>{explained ? explained.title : (note.text ?? undo?.what)}</p>
-        {explained?.detail && <p className="note-detail">{explained.detail}</p>}
-      </div>
+      <p className="note-words" role={isFailure ? "alert" : "status"}>
+        {explained ? explained.title : (note.text ?? undo?.what)}
+        {explained?.detail && <span className="note-detail">. {explained.detail}</span>}
+      </p>
       {undo && (
         <Button size="small" icon={Undo2} loading={undoing} onPress={() => onUndo(undo)}>
           Undo

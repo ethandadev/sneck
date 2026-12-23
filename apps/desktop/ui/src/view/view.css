@@ -63,6 +63,12 @@
   color: inherit;
 }
 
+/* A tag brings its own ground there, because its color means something. */
+.row-content[data-selected]:not([data-reach="none"]) .tag {
+  background: var(--sneck-ground-inside);
+  color: var(--sneck-text);
+}
+
 /* Small things at the end of a row, and tags */
 
 .accessories {
@@ -78,11 +84,15 @@
   display: inline-flex;
   gap: var(--sneck-space-1);
   align-items: center;
-  overflow: hidden;
   min-width: 0;
   color: var(--sneck-text-secondary);
   font-size: var(--sneck-size-small);
   line-height: var(--sneck-size-small-line);
+}
+
+.accessory-words {
+  overflow: hidden;
+  min-width: 0;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -255,6 +265,16 @@
   padding-inline-end: var(--sneck-space-4);
 }
 
+/* There is no room for more than the title, and the detail says the rest. */
+.split-items .row-main > .row-subtitle {
+  display: none;
+}
+
+.split-items .accessories {
+  flex: none;
+  max-width: 60%;
+}
+
 .split-detail {
   min-width: 0;
   overflow: hidden auto;
@@ -392,6 +412,12 @@
   color: var(--sneck-danger);
 }
 
+.drawing > svg {
+  width: 100%;
+  max-width: var(--sneck-width-side);
+  height: auto;
+}
+
 .drawing {
   display: grid;
   gap: var(--sneck-space-3);
@@ -508,7 +534,8 @@
   flex: none;
 }
 
-.form-text {
+.form > :not(.form-items) {
+  width: 100%;
   max-width: var(--sneck-width-field);
 }
 
@@ -596,13 +623,20 @@
   flex-direction: column;
   width: calc(var(--sneck-width-menu) + var(--sneck-space-8));
   max-width: calc(100% - var(--sneck-window-outside) - var(--sneck-space-5));
-  height: 100%;
   max-height: calc(100% - var(--sneck-space-2));
   padding: var(--sneck-space-1);
   border: var(--sneck-stroke-thin) solid var(--sneck-border-control);
   border-radius: var(--sneck-radius-menu);
   background: var(--sneck-ground-menu);
   box-shadow: var(--sneck-shadow-middle);
+}
+
+/* As high as the whole menu, also while fewer actions fit what is typed. */
+.panel-lines {
+  display: flex;
+  flex: 0 1 calc(var(--lines) * var(--sneck-window-row));
+  flex-direction: column;
+  min-height: 0;
 }
 
 .panel .bar-ink {
@@ -615,7 +649,7 @@
 
 .panel-does {
   flex: none;
-  min-height: var(--sneck-control-small);
+  min-height: calc(var(--sneck-size-small-line) * 2 + var(--sneck-space-2) * 2);
   padding: var(--sneck-space-2) var(--sneck-space-3);
   border-block-start: var(--sneck-stroke-thin) solid var(--sneck-border-control);
   color: var(--sneck-text-secondary);
@@ -629,6 +663,7 @@
 }
 
 .menu-sign {
+  display: grid;
   flex: none;
   width: var(--sneck-icon-size);
 }
@@ -653,7 +688,7 @@
 }
 
 .state-line > .notice {
-  margin-inline: var(--sneck-space-5) var(--sneck-space-4);
+  margin: var(--sneck-space-2) var(--sneck-space-4) var(--sneck-space-2) var(--sneck-space-5);
 }
 
 .question {
@@ -665,7 +700,7 @@
 
 .question-text {
   display: flex;
-  flex: 1;
+  flex: 0 1 auto;
   flex-direction: column;
   gap: var(--sneck-space-3);
   align-items: start;
@@ -674,6 +709,8 @@
   overflow: hidden auto;
   padding: var(--sneck-space-5) var(--sneck-space-4) var(--sneck-space-4) var(--sneck-space-5);
   overflow-wrap: anywhere;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sneck-text-secondary) transparent;
 }
 
 .question-text > .head-title {

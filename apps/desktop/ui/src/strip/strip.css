@@ -4,9 +4,12 @@
   max-width: var(--sneck-width-strip);
   height: 100%;
   overflow: hidden auto;
-  border: var(--sneck-stroke-thin) solid var(--sneck-border-control);
   border-radius: var(--sneck-radius-menu);
   background: var(--sneck-ground-menu);
+  /* A border would take room from the 48 px that the window has. */
+  box-shadow: inset 0 0 0 var(--sneck-stroke-thin) var(--sneck-border-control);
+  scrollbar-width: thin;
+  scrollbar-color: var(--sneck-text-secondary) transparent;
 }
 
 .strip-window:empty {

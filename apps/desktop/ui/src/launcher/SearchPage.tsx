@@ -1,6 +1,13 @@
 import type { Row } from "@sneck/contracts";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useSyncExternalStore } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { explain } from "../core/problem";
 import { useSurroundings } from "../core/system";
 import { useKeys } from "../keys/desk";
@@ -104,6 +111,8 @@ export function SearchPage({
     const one = rows[index];
     return one ? { kind: "row", row: one } : tail[index - rows.length];
   };
+  // A list without pictures keeps no room for them.
+  const noPicture = useMemo(() => (rows.some((one) => one.picture) ? null : undefined), [rows]);
   const hint = inside ? `What else to do with ${inside.title}` : "Search actions, apps and files";
   const waitingWords = `Still looking in ${listWords(waitingFor)}`;
   const failedWords = (at: number) => {
@@ -204,7 +213,7 @@ export function SearchPage({
                 words: `${one.title}. ${one.does}`,
                 content: (
                   <RowContent
-                    picture={one.picture && <PictureView picture={one.picture} />}
+                    picture={one.picture ? <PictureView picture={one.picture} /> : noPicture}
                     title={one.title}
                     matches={one.matches}
                     subtitle={one.subtitle}

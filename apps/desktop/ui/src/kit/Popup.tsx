@@ -20,7 +20,7 @@ export function Popup({
   children,
 }: {
   anchor: RefObject<HTMLElement | null>;
-  /** Not narrower than a menu, however small the anchor is. */
+  /** Has a search field, so it needs the full width of a menu. */
   wide?: boolean;
   onClose: () => void;
   children: ReactNode;
@@ -39,8 +39,10 @@ export function Popup({
       const from = anchor.current?.getBoundingClientRect();
       if (!from) return;
       const most = window.innerWidth - 2 * edge;
-      const width = Math.min(most, Math.max(from.width, wide ? tokenPixels("--sneck-width-menu") : 0));
-      const left = Math.min(Math.max(edge, from.left), window.innerWidth - edge - width);
+      const least = tokenPixels(wide ? "--sneck-width-menu" : "--sneck-width-side");
+      const width = Math.min(most, Math.max(from.width, least));
+      const fits = from.left + width <= window.innerWidth - edge;
+      const left = Math.max(edge, fits ? from.left : from.right - width);
       const below = window.innerHeight - from.bottom - gap - edge;
       const above = from.top - gap - edge;
       setPlace(

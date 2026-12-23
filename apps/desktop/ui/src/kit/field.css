@@ -89,6 +89,7 @@
 .input-lines {
   display: block;
   padding-block: var(--sneck-space-2);
+  min-height: calc(var(--sneck-size-body-line) * 3 + var(--sneck-space-4));
   max-height: calc(var(--sneck-size-body-line) * 8 + var(--sneck-space-4));
   field-sizing: content;
   resize: none;

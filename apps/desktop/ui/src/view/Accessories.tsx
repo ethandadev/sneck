@@ -15,7 +15,7 @@ export function Accessories({ of }: { of: readonly Accessory[] }) {
           title={one.hint ?? (one.date != null ? moment(one.date) : undefined)}
         >
           {one.picture && <PictureView picture={one.picture} />}
-          {textOf(one)}
+          <span className="accessory-words">{textOf(one)}</span>
         </span>
       ))}
     </span>

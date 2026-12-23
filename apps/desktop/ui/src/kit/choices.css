@@ -2,6 +2,15 @@
   outline: none;
 }
 
+/* What scrolls above them ends here. */
+.choices[data-place="card"]::before,
+.choices[data-place="confirm"]::before {
+  content: "";
+  display: block;
+  width: var(--inside);
+  border-block-start: var(--sneck-stroke-thin) solid var(--sneck-border-control);
+}
+
 .choice {
   position: relative;
   display: block;
@@ -38,16 +47,9 @@
 }
 
 .choice-words {
-  display: grid;
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
-}
-
-.choice-note {
-  color: var(--sneck-text-secondary);
-  font-size: var(--sneck-size-small);
-  line-height: var(--sneck-size-small-line);
 }
 
 .choice-key {

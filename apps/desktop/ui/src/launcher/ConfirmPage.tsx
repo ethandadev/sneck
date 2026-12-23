@@ -33,12 +33,13 @@ export function ConfirmPage({
     // Once for each call.
   }, [prepared.id]);
 
+  const title = call.confirm ?? call.does;
   return (
-    <div className="question" role="dialog" aria-label={call.confirm ?? call.does}>
+    <div className="question" role="dialog" aria-label={title}>
       <div className="question-text">
-        <h2 className="head-title">{call.confirm ?? call.does}</h2>
+        <h2 className="head-title">{title}</h2>
         <dl className="call">
-          <CallFacts call={call} />
+          <CallFacts call={call} heading={title} />
         </dl>
         {problem && <Notice tone="warning">{explain(problem, surroundings).title}</Notice>}
       </div>

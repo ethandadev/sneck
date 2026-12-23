@@ -49,6 +49,11 @@ export function ListItems({
   const status = model.page === node ? statusOf(model.state) : undefined;
   const { lines, items } = useMemo(() => linesOf(groups, status !== undefined), [groups, status]);
   const selected = model.selected(node);
+  // A list without pictures keeps no room for them.
+  const noPicture = useMemo(
+    () => (items.some((item) => item.picture) ? null : undefined),
+    [items],
+  );
   const at = lines.findIndex((line) => line.kind === "item" && line.item.key === selected);
   const onMore = useMore(model, node, items.length);
 
@@ -78,7 +83,8 @@ export function ListItems({
         return line?.kind === "item" ? line.position + 1 : 0;
       }}
       selected={at === -1 ? undefined : at}
-      reach={narrow ? "computer" : reachOf(model, items, selected)}
+      reach={reachOf(model, items, selected)}
+      quiet={narrow}
       eases={eases}
       restart={model.text(node)}
       moved={moved}
@@ -137,15 +143,16 @@ export function ListItems({
             .join(". "),
           content: (
             <RowContent
-              picture={item.picture && <PictureView picture={item.picture} />}
+              picture={item.picture ? <PictureView picture={item.picture} /> : noPicture}
               title={item.title}
               hint={item.hint}
               subtitle={item.subtitle}
               end={<Accessories of={item.accessories} />}
               enter={narrow ? undefined : primary?.title}
               reach={narrow ? "computer" : (primary?.reach ?? "none")}
-              sign={!narrow}
-              selected={isSelected}
+              // The dashed line says it once for all of them.
+              sign={!narrow && !model.isExtension}
+              selected={isSelected && !narrow}
               working={isSelected && primary?.isWorking === true}
             />
           ),

@@ -1,5 +1,5 @@
 import { ChevronRight, Search } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { type CSSProperties, useMemo, useRef, useState } from "react";
 import { useKeys } from "../keys/desk";
 import { matches } from "../keys/press";
 import { ReachSign } from "../kit/Bar";
@@ -115,6 +115,7 @@ export function Panel({
   const id = `panel-${panel.id}`;
   const effect =
     active?.kind === "panel-action" ? effectOf(model, active.on_run).does : "Shows more actions.";
+  const everything = useMemo(() => panelLines(model.nodes, parent), [model.nodes, parent]);
   return (
     <div className="panel" role="dialog" aria-label={parent.title ?? "Actions"}>
       <label className="menu-search">
@@ -142,6 +143,10 @@ export function Panel({
           }}
         />
       </label>
+      <div
+        className="panel-lines"
+        style={{ "--lines": Math.max(1, everything.length) } as CSSProperties}
+      >
       {lines.length === 0 ? (
         <p className="menu-empty" role="status">
           {parent.kind === "panel-menu" && parent.loading
@@ -186,6 +191,7 @@ export function Panel({
           }}
         />
       )}
+      </div>
       <p className="panel-does">{effect}</p>
     </div>
   );
@@ -206,7 +212,7 @@ function EntryRow({ entry, selected }: { entry: Entry; selected: boolean }) {
       <span className="row-title">{entry.title}</span>
       <span className="row-space" />
       {entry.keys && <Keys combo={entry.keys} />}
-      {isAction ? (
+      {isAction && model.isExtension ? null : isAction ? (
         <span className="menu-sign">
           <ReachSign reach={effectOf(model, entry.on_run).reach} />
         </span>
