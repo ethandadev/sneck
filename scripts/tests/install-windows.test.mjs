@@ -254,6 +254,23 @@ test("Windows refusing the replacement leaves the installed copy running", { ski
   }
 });
 
+test("a folder that stays locked is named in plain words, and the next run goes on", { skip }, async () => {
+  const locked = "function Rename-Folder { throw 'in use' }; Install";
+  const place = setUp();
+  lay(place, { previous: "0.2.0" });
+  let result = await run(place, nowhere, locked);
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /could not be repaired\.\r?\nClose programs[^]*in use/);
+
+  lay(place, { app: "0.3.0 crashes", unconfirmed: "update" });
+  result = await run(place, nowhere, locked);
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /0\.3\.0 did not stay open, and Windows did not let this script take it away[^]*in use/);
+  result = await run(place, nowhere);
+  assert.match(result.output, /0\.3\.0 did not stay open, so version 0\.2\.0 was put back/);
+  wholeState(place, "0.2.0", undefined, result.output);
+});
+
 test("half a replacement is repaired, whatever the last step was", { skip }, async () => {
   // Each line is a state of app, previous, aside and the mark between two steps,
   // then what app and previous must be afterward.

@@ -80,17 +80,19 @@ Known security advisories are not part of `check.sh`, because a new one would fa
 
 ## Make a release
 
+Once, before the first release: on GitHub open Settings of the repository, scroll to Releases and select Enable release immutability. The files and the tag of a published release can then no longer be changed. It applies only to releases made afterward, and does not stop anyone who can write to the repository from publishing a new one.
+
 1. Raise `version` under `[workspace.package]` in `Cargo.toml`, run any cargo command so that `Cargo.lock` follows, and push to main.
 2. Wait until `checks.yml` is green.
 3. Start `release.yml` on main, or push the tag `v` followed by that version.
 
-It builds both packages without restoring a cache, signs the Mac app without a certificate to prove that the install script can sign it, starts both packages, and publishes a prerelease with `SHA256SUMS` and GitHub attestations. Only the last job can write, and it runs none of the built code. Started on another branch, it stops before publishing. `docs/install.md` covers the other side.
+It builds both packages without restoring a cache, signs the Mac app without a certificate to prove that the install script can sign it, and starts both packages. Then it stores GitHub's record of who built them, called an attestation, checks it with `gh`, and publishes a prerelease with `SHA256SUMS`. Only the last job can write, and it runs none of the built code. Started on another branch, it stops before publishing. `docs/install.md` covers the other side.
 
 A release holds:
 
 | File | Contents |
 |---|---|
-| `sneck-VERSION-macos-arm64.tar.gz` | `Sneck.app` with Node in `Contents/Helpers`, and `signing`, the rights that the install script signs with |
+| `sneck-VERSION-macos-arm64.tar.gz` | `Sneck.app` with Node in `Contents/Helpers`. The rights it is signed with are in the install script, not here |
 | `sneck-VERSION-windows-x64.zip` | `sneck.exe`, `node.exe` and `licenses` |
 | `SHA256SUMS` | The checksums of both |
 
@@ -124,5 +126,7 @@ Two more values are fixed for the same reason:
 | `7edcf83a-caa6-4e5b-9c36-ed31d9be9f2a` | The class that Windows starts when a notification is clicked. The Start menu shortcut names it. The code that shows notifications still has to register it under `HKCU\Software\Classes\CLSID` and implement it |
 
 The install scripts depend on two options of the program: `--version` prints the version without opening a window, and `--quit` closes the running copy. Starting Sneck a second time shows the copy that already runs.
+
+An update starts the new version for real, and puts the old one back if the new one does not stay open for a few seconds. By then the new version may already have upgraded the database, which the old one refuses to open. So before storage ships, the old version has to say so and offer the backup made before the upgrade.
 
 `apps/desktop/src-tauri/Info.plist` holds the texts macOS shows when it asks for a permission. macOS has no such text for Accessibility and Screen Recording, so Sneck has to explain those two itself.

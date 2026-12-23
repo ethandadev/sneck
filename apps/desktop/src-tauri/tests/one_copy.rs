@@ -62,6 +62,13 @@ fn quit_closes_the_running_copy() {
 
     let mut first = start(&[]);
     assert_eq!(wait(&mut first, Duration::from_secs(8)), None);
+    // Programs that Sneck opens start in this folder, and Windows locks it then. So it
+    // must not be Sneck's own. Only Linux shows it without extra code.
+    #[cfg(target_os = "linux")]
+    assert_eq!(
+        std::fs::read_link(format!("/proc/{}/cwd", first.id())).unwrap(),
+        std::env::home_dir().unwrap().canonicalize().unwrap()
+    );
 
     let mut second = start(&[]);
     let ended = wait(&mut second, Duration::from_secs(30));

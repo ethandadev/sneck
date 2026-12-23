@@ -682,7 +682,12 @@ function Set-Shortcut($Place) {
 function Stop-AndPutBack($Place) {
     $failed = Get-CopyVersion $Place.App
     $null = Close-Sneck $Place
-    Undo-Replacement $Place
+    try {
+        Undo-Replacement $Place
+    } catch {
+        Stop-Here "Sneck $failed did not stay open, and Windows did not let this script take it away.",
+            'Close programs that may use its folder, then run this again.', $_.Exception.GetBaseException().Message
+    }
     $installed = Get-CopyVersion $Place.App
     if (-not $installed) { Stop-Here "Sneck $failed did not stay open, so it was removed again." }
     if (Start-Sneck $Place) {
@@ -792,7 +797,12 @@ function Install-Sneck([string]$Wanted, [bool]$GoBack) {
     try {
         foreach ($folder in [IO.Directory]::GetDirectories($base, 'work-*')) { Remove-Folder $folder }
         $null = New-Item -ItemType Directory -Path $Place.Work
-        Repair-Folders $Place
+        try {
+            Repair-Folders $Place
+        } catch {
+            Stop-Here 'A replacement that was interrupted could not be repaired.',
+                'Close programs that may use its folder, then run this again.', $_.Exception.GetBaseException().Message
+        }
         if (Test-Path -LiteralPath $Place.Unconfirmed) { Complete-LastRun $Place }
         if ($GoBack) { Restore-Previous $Place } else { Update-Sneck $Place $Wanted }
     } finally {
