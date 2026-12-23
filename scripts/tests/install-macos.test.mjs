@@ -45,7 +45,7 @@ case $* in
   "--display --verbose=2 "*) [ -f "$mark" ] && sed 's/^/Authority=/' "$mark" >&2 && echo 'Authority=Apple Root CA' >&2 ;;
   "--display --requirements - "*) [ -f "$mark" ] && rule | sed 's/^/designated => /' ;;
   "--verify -R="*) [ "$2" = "-R==$(rule)" ] || [ "$2" = "-R=$(rule)" ] ;;
-  "--verify --deep --strict "*) [ -f "$mark" ] && [ ! -e "$last/Contents/damaged" ] ;;
+  "--verify --deep --strict "*) [ -f "$mark" ] && [ ! -e "$last/Contents/damaged" ] && [ ! -e "$FAKES/check-fails" ] ;;
   "--force --sign "*)
     [ ! -e "$FAKES/signing-fails" ] || exit 1
     sed -n "s/^$3 \\"\\(.*\\)\\"$/\\1/p" "$FAKES/identities" >"$mark" ;;
@@ -356,17 +356,20 @@ test("a script that was killed during the download does not block the next", { s
 });
 
 test("macOS refusing the replacement leaves the installed copy running", { skip }, async () => {
+  const { place, releases, server } = await installed({}, ["0.1.0", "0.2.0"]);
+  releases["0.3.0"] = pack(place, "0.3.0");
   for (const failing of [1, 2, 3]) {
-    const { place, releases, server } = await installed({}, ["0.1.0", "0.2.0"]);
-    releases["0.3.0"] = pack(place, "0.3.0");
-    const body = `
-      moves=0
-      eval "real_$(declare -f rename)"
-      rename() { moves=$((moves + 1)); [ "$moves" != ${failing} ] && real_rename "$@"; }
-      main`;
-    await stopped(run(place, server.address, [], { body }), /App Management/, place, "0.2.0");
-    assert.equal(version(join(place.kept, "previous")), "0.1.0", `move ${failing}`);
-    assert.equal(readFileSync(join(place.state, "started"), "utf8"), "0.2.0");
+    for (const options of [[], ["--back"]]) {
+      rmSync(join(place.state, "started"));
+      const body = `
+        moves=0
+        eval "real_$(declare -f rename)"
+        rename() { moves=$((moves + 1)); [ "$moves" != ${failing} ] && real_rename "$@"; }
+        main "$@"`;
+      await stopped(run(place, server.address, options, { body }), /App Management/, place, "0.2.0");
+      assert.equal(version(join(place.kept, "previous")), "0.1.0", `${options} move ${failing}`);
+      assert.equal(readFileSync(join(place.state, "started"), "utf8"), "0.2.0");
+    }
   }
 });
 
@@ -466,8 +469,11 @@ test("two certificates that fit are not guessed between", { skip }, async () => 
 test("a signature that fails changes nothing", { skip }, async () => {
   const { place, releases, server } = await installed();
   releases["0.2.0"] = pack(place, "0.2.0");
-  writeFileSync(join(place.fakes, "signing-fails"), "");
-  await stopped(run(place, server.address), /could not be signed/, place, "0.1.0");
+  for (const failure of ["signing-fails", "check-fails"]) {
+    writeFileSync(join(place.fakes, failure), "");
+    await stopped(run(place, server.address), /could not be signed/, place, "0.1.0");
+    rmSync(join(place.fakes, failure));
+  }
 });
 
 test("GitHub's tool, if signed in, must confirm the origin", { skip }, async () => {
@@ -512,11 +518,15 @@ test("options are checked, and a script that arrived in part does nothing", { sk
   await stopped(run(place, "", ["--version"]), /needs a value/, place, undefined);
   await stopped(run(place, "", ["--version", "../../x"]), /A version looks like/, place, undefined);
 
-  const text = readFileSync(script, "utf8");
-  const half = join(place.folder, "half.sh");
-  for (const share of [0.3, 0.6, 0.9, 0.99]) {
-    writeFileSync(half, text.slice(0, Math.floor(text.length * share)));
-    spawnSync("/bin/bash", [half], { env: { HOME: place.folder, PATH: "/usr/bin:/bin" } });
-    assert.ok(!existsSync(place.applications), `${share}`);
-  }
+  // The start of the work is swapped for a mark, so that running it is visible.
+  const mark = join(place.folder, "started working");
+  const text = readFileSync(script, "utf8").replace('\n  main "$@"\n', `\n  : >"${mark}"\n`);
+  const cut = join(place.folder, "cut.sh");
+  const runs = (length) => {
+    writeFileSync(cut, text.slice(0, length));
+    spawnSync("/bin/bash", [cut], { env: { HOME: place.folder, PATH: "/usr/bin:/bin" } });
+    return existsSync(mark);
+  };
+  for (const missing of [2, 5, 12, 100, 3000, 12000]) assert.ok(!runs(text.length - missing), `${missing}`);
+  assert.ok(runs(text.length));
 });

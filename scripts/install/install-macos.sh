@@ -413,6 +413,8 @@ explain_refusal() {
     "the app you run this in, for example Terminal. Then run this again."
 }
 
+# If a rename is refused, the installed version must be the same as before.
+# For an update repair does that. Going back has to undo its own steps.
 move_in() {
   if [ -e "$previous" ]; then
     rename "$previous" "$aside" || return 1
@@ -424,7 +426,15 @@ move_in() {
 }
 
 move_back() {
-  rename "$app" "$aside" && rename "$previous" "$app" && rename "$aside" "$previous"
+  rename "$app" "$aside" || return 1
+  if ! rename "$previous" "$app"; then
+    rename "$aside" "$app"
+    return 1
+  fi
+  if ! rename "$aside" "$previous"; then
+    rename "$app" "$previous" && rename "$aside" "$app"
+    return 1
+  fi
 }
 
 # Stopping the script here must not leave the Mac without the app.

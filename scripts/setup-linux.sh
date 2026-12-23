@@ -6,6 +6,7 @@ set -euo pipefail
 packages=(
   build-essential
   curl
+  dbus-daemon # dbus-run-session, for the test that starts the app
   file
   libayatana-appindicator3-dev
   librsvg2-dev
