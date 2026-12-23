@@ -9,7 +9,7 @@ mod link;
 mod operation;
 mod target;
 
-pub use call::{Needs, Outgoing, ReadNote, ResolvedCall, UncheckedCall};
+pub use call::{CheckedCall, Needs, Outgoing, ReadNote, ResolvedCall, UncheckedCall};
 pub use handler::{
     ActionHandlers, AtStart, Caller, Context, Handler, Invocation, Outcome, Output, Recognize,
     Screen, ScreenCall, ScreenSink, Services, Takes, Trigger, Typed, calculate,

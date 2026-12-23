@@ -217,7 +217,11 @@ fn a_call_has_to_stay_within_its_entry() {
     let words = |name| vec![FieldName::fixed(name)];
     let host = || HostName::fixed("example.com");
     let sending = call.clone().send(host(), words("word"));
-    let check = |trigger, call: &ResolvedCall| send.check(&Caller::Person, trigger, call);
+    let check = |trigger, call: &ResolvedCall| {
+        let checked = send.check(&Caller::Person, trigger, call.clone())?;
+        assert_eq!(*checked, *call);
+        Ok::<_, String>(())
+    };
     assert_eq!(check(Trigger::Typing, &call), Ok(()));
     assert_eq!(check(Trigger::Enter, &sending), Ok(()));
 
@@ -251,7 +255,10 @@ fn a_call_has_to_stay_within_its_entry() {
     }
 
     let remove = operation("remove");
-    let check = |call: &ResolvedCall| remove.check(&Caller::Person, Trigger::Enter, call);
+    let check = |call: &ResolvedCall| {
+        let checked = remove.check(&Caller::Person, Trigger::Enter, call.clone());
+        checked.map(drop)
+    };
     let mut unnamed = call;
     assert!(check(&unnamed).is_err());
     unnamed.operation = remove.name().clone();

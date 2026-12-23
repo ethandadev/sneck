@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::{
-    ActionSpec, Caller, Input, InputField, LinkKind, Outgoing, ResolvedCall, TargetKind, Trigger,
+    ActionSpec, Caller, CheckedCall, Input, InputField, LinkKind, Outgoing, ResolvedCall,
+    TargetKind, Trigger,
 };
 use crate::names::{ActionId, Destination, ExtensionId, FieldName, HostName, OperationId};
 use crate::problem::Problem;
@@ -358,9 +359,19 @@ impl OperationSpec {
 }
 
 impl Operation {
-    /// Whether a resolved call stays within what the registry promises. The
-    /// launcher asks this for every call, before anything is shown or run.
+    /// Holds a resolved call to what the registry promises, or says how it goes
+    /// beyond that. No call is shown or runs without this.
     pub fn check(
+        &self,
+        caller: &Caller,
+        trigger: Trigger,
+        call: ResolvedCall,
+    ) -> Result<CheckedCall, String> {
+        self.stays_within(caller, trigger, &call)?;
+        Ok(CheckedCall::new(call, caller.clone(), trigger))
+    }
+
+    fn stays_within(
         &self,
         caller: &Caller,
         trigger: Trigger,

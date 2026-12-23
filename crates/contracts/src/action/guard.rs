@@ -64,9 +64,8 @@ impl<'a> Need<'a> {
 
 impl Guard<'_> {
     fn allows(&self, need: Need) -> bool {
-        // Whichever of the two promises less.
         let call = self.running.as_ref();
-        let risk = call.map(|call| call.risk.min(self.spec.risk));
+        let risk = call.map(|call| call.risk);
         match need {
             Need::Nothing => true,
             Need::Reads(source) => {

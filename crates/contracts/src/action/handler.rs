@@ -99,10 +99,11 @@ impl<'a> Context<'a> {
     pub fn to_execute(&self, call: &UncheckedCall) -> Self {
         Self {
             guard: Guard {
-                running: call.running(self.operation, self.trigger),
+                running: call.running(self.operation),
                 ..self.guard
             },
-            caller: self.caller.clone(),
+            caller: call.caller().clone(),
+            trigger: call.trigger(),
             front: self.front.clone(),
             cancel: self.cancel.clone(),
             ..*self

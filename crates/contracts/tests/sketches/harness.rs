@@ -9,17 +9,17 @@ use std::task::{Context as TaskContext, Poll, Waker};
 use std::time::Duration;
 
 use sneck_contracts::action::{
-    ActionHandlers, ActionSpec, Caller, Context, Input, Operation, Outcome, ResolvedCall, Services,
-    Trigger, UncheckedCall,
+    ActionHandlers, ActionSpec, Caller, CheckedCall, Context, Input, Operation, Outcome,
+    ResolvedCall, Services, Trigger, UncheckedCall,
 };
 use sneck_contracts::approval::{
-    ApprovalChoice, ApprovalQuestion, HOLD, PendingApproval, Press, Step,
+    Answered, Approval, ApprovalChoice, ApprovalQuestion, HOLD, PendingApproval, Press,
 };
 use sneck_contracts::capability::{
     Appearance, Apps, Clipboard, Files, Lock, Missing, Overlays, Paste, Platform, Trash,
 };
 use sneck_contracts::clock::{Clock, Moment};
-use sneck_contracts::names::{ApprovalId, OperationId, RecordId};
+use sneck_contracts::names::{ApprovalId, ConversationId, OperationId, RecordId, ToolCallId};
 use sneck_contracts::outbound::Outbound;
 use sneck_contracts::problem::Problem;
 use sneck_contracts::random::{Chance, RandomError, SecureRandom};
@@ -66,39 +66,25 @@ impl<'a> Bench<'a> {
     }
 
     /// Checks the input, resolves the call and checks that too.
-    pub fn prepare(&self, input: Input, context: &Context) -> Result<ResolvedCall, Problem> {
+    pub fn prepare(&self, input: Input, context: &Context) -> Result<CheckedCall, Problem> {
         let input = self.operation.spec().accept(input)?;
         let handler = &self.handlers.operations[&self.operation.name().operation];
         let call = wait_for(handler.prepare(input, context))?;
-        let checked = self
-            .operation
-            .check(&context.caller, context.trigger, &call);
-        assert_eq!(checked, Ok(()));
-        Ok(call)
+        Ok(self.check(call, context).unwrap())
+    }
+
+    pub fn check(&self, call: ResolvedCall, context: &Context) -> Result<CheckedCall, String> {
+        self.operation.check(&context.caller, context.trigger, call)
     }
 
     /// Runs a call after everything that has to come before: what the person
     /// presses, or a yes to a step of a model.
-    pub fn execute(&self, call: ResolvedCall, context: &Context) -> Result<Outcome, Problem> {
-        let allowed = match &context.caller {
-            Caller::Person => {
-                let shown = Some(after(1));
-                UncheckedCall::by_person(call, &context.caller, whole_hold(), shown).unwrap()
-            }
-            Caller::Assistant {
-                conversation,
-                tool_call,
-            } => {
-                let step = Step {
-                    conversation: conversation.clone(),
-                    tool_call: tool_call.clone(),
-                };
-                let mut card = card(call.clone(), &step);
-                let yes = card
-                    .answer(ApprovalChoice::RunAndSend, whole_hold())
-                    .unwrap();
-                yes.redeem(call, &step, after(10)).unwrap().call
-            }
+    pub fn execute(&self, call: CheckedCall, context: &Context) -> Result<Outcome, Problem> {
+        let allowed = if *call.caller() == Caller::Person {
+            UncheckedCall::by_person(call, whole_hold(), Some(after(1))).unwrap()
+        } else {
+            let yes = yes(card(&call).answer(ApprovalChoice::RunAndSend, whole_hold()));
+            yes.redeem(call, after(10)).unwrap().call
         };
         self.start(allowed, context)
     }
@@ -139,15 +125,30 @@ pub fn whole_hold() -> Press {
     })
 }
 
-/// A card for a local model that offers all four answers, on the screen.
-pub fn card(call: ResolvedCall, step: &Step) -> PendingApproval {
-    let question = ApprovalQuestion {
+/// A step of a model.
+pub fn model() -> Caller {
+    Caller::Assistant {
+        conversation: ConversationId::fixed("chat"),
+        tool_call: ToolCallId::fixed("one"),
+    }
+}
+
+/// The approval in an answer that has to be a yes.
+pub fn yes<E: std::fmt::Debug>(answer: Result<Answered, E>) -> Approval {
+    match answer {
+        Ok(Answered::Run(approval)) => approval,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// What a card for a local model asks, with all four answers.
+pub fn question() -> ApprovalQuestion {
+    ApprovalQuestion {
         asked: "Do it".to_owned(),
         model: "A local model".to_owned(),
         earlier: Vec::new(),
         step: 1,
         title: "Do it".to_owned(),
-        call,
         result_goes_to: None,
         choices: vec![
             ApprovalChoice::RunAndShow,
@@ -155,9 +156,17 @@ pub fn card(call: ResolvedCall, step: &Step) -> PendingApproval {
             ApprovalChoice::Skip,
             ApprovalChoice::Stop,
         ],
-    };
+    }
+}
+
+/// That card, on the screen.
+pub fn card(call: &CheckedCall) -> PendingApproval {
+    card_with(question(), call)
+}
+
+pub fn card_with(question: ApprovalQuestion, call: &CheckedCall) -> PendingApproval {
     let id = ApprovalId::fixed("card");
-    let mut card = PendingApproval::new(id, question, step.clone(), after(0));
+    let mut card = PendingApproval::new(id, question, call, after(0)).unwrap();
     card.shown(after(1));
     card
 }

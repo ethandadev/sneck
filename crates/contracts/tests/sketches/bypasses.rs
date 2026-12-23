@@ -6,11 +6,12 @@ use std::time::Duration;
 
 use serde_json::json;
 use sneck_contracts::action::{
-    ActionHandlers, ActionSpec, Caller, Context, Handler, Input, InputSource, Operation, Outcome,
-    Reach, ResolvedCall, Risk, Target, TargetKind, Trigger, UncheckedCall, calculate, compare,
+    ActionHandlers, ActionSpec, Caller, CheckedCall, Context, Handler, Input, InputSource,
+    Operation, Outcome, Reach, ResolvedCall, Target, TargetKind, Trigger, UncheckedCall, calculate,
+    compare,
 };
 use sneck_contracts::approval::{
-    ApprovalChoice, ApprovalError, HOLD, LIFETIME, PendingApproval, Press, ResultUse, Step,
+    Answered, ApprovalChoice, ApprovalError, HOLD, LIFETIME, Press, ResultUse,
 };
 use sneck_contracts::capability::{
     Apps, CapabilityError, Clipboard, ClipboardContents, Copied, CopyPrivacy, FileInfo, FileKind,
@@ -20,8 +21,7 @@ use sneck_contracts::clock::Moment;
 use sneck_contracts::message::interface::operation::StartItem;
 use sneck_contracts::message::interface::search::SearchResults;
 use sneck_contracts::names::{
-    ActionId, AppId, ApprovalId, ConversationId, Destination, ExtensionId, FieldName, HostName,
-    OperationId, ToolCallId,
+    ActionId, AppId, Destination, ExtensionId, FieldName, HostName, OperationId,
 };
 use sneck_contracts::outbound::{Outbound, OutboundRequest, OutboundResponse};
 use sneck_contracts::problem::Problem;
@@ -32,7 +32,9 @@ use sneck_contracts::view::{
     Detail, Element, List, ListItem, PictureSource, View, ViewError, ViewOwner,
 };
 
-use crate::harness::{Bench, Fake, after, card, wait_for, whole_hold};
+use crate::harness::{
+    Bench, Fake, after, card, card_with, model, question, wait_for, whole_hold, yes,
+};
 
 /// An operation made of two functions, one for each step.
 struct Scripted {
@@ -223,20 +225,6 @@ fn honest() -> ActionHandlers {
     )
 }
 
-fn step(tool_call: &'static str) -> Step {
-    Step {
-        conversation: ConversationId::fixed("chat"),
-        tool_call: ToolCallId::fixed(tool_call),
-    }
-}
-
-fn model() -> Caller {
-    Caller::Assistant {
-        conversation: ConversationId::fixed("chat"),
-        tool_call: ToolCallId::fixed("one"),
-    }
-}
-
 /// Three other files with the same number and the same size are not what was on
 /// the card.
 #[test]
@@ -287,40 +275,42 @@ fn b03_a_call_does_not_run_without_its_gate() {
     let (spec, handlers, fake) = (victim(EMPTY, "computer"), honest(), desk.fake());
     let bench = Bench::new(&spec, &handlers, "empty");
     let mut context = bench.context(&fake);
-    let call = bench.prepare(Input::default(), &context).unwrap();
+    let by_person = bench.prepare(Input::default(), &context).unwrap();
+    context.caller = model();
+    let by_model = bench.prepare(Input::default(), &context).unwrap();
     let short = Press::new(after(5)).released(Moment {
         elapsed: after(5).elapsed + HOLD / 2,
         ..after(5)
     });
     let shown = Some(after(1));
-    for (caller, press, shown, why) in [
-        (model(), whole_hold(), shown, ApprovalError::Missing),
-        (Caller::Person, whole_hold(), None, ApprovalError::Missing),
-        (
-            Caller::Person,
-            Press::new(after(5)),
-            shown,
-            ApprovalError::HeldTooShort,
-        ),
-        (Caller::Person, short, shown, ApprovalError::HeldTooShort),
+    let tap = Press::new(after(5));
+    for (call, press, shown, why) in [
+        (&by_model, whole_hold(), shown, ApprovalError::Missing),
+        (&by_person, whole_hold(), None, ApprovalError::Missing),
+        (&by_person, tap, shown, ApprovalError::HeldTooShort),
+        (&by_person, short, shown, ApprovalError::HeldTooShort),
     ] {
-        let refused = UncheckedCall::by_person(call.clone(), &caller, press, shown);
+        let refused = UncheckedCall::by_person(call.clone(), press, shown);
         assert_eq!(refused.unwrap_err(), why);
     }
     let empty = operation(&spec, "empty");
-    let relaxed = UncheckedCall::by_relaxed_read(call.clone(), &empty, None);
+    let relaxed = UncheckedCall::by_relaxed_read(by_model.clone(), &empty, None);
     assert_eq!(relaxed.unwrap_err(), ApprovalError::Missing);
 
-    let mut asks = call.clone();
-    asks.risk = Risk::Change;
-    asks.confirm = Some("Really?".to_owned());
-    let refused = UncheckedCall::by_person(asks, &Caller::Person, Press::new(after(5)), None);
+    // A call that asks something first.
+    let spec = victim(&EMPTY.replace("destroy", "change"), "computer");
+    let empty = operation(&spec, "empty");
+    let asks = Context::new(&empty, &fake)
+        .call(Input::default())
+        .target(Target::new(TargetKind::Trash, "trash", "The Trash"))
+        .confirm("Really?");
+    let asks = empty.check(&Caller::Person, Trigger::Enter, asks).unwrap();
+    let refused = UncheckedCall::by_person(asks, Press::new(after(5)), None);
     assert_eq!(refused.unwrap_err(), ApprovalError::Missing);
 
     // With a yes it does run, and only then.
-    context.caller = model();
     assert_eq!(desk.lines(), Vec::<String>::new());
-    bench.execute(call, &context).unwrap();
+    bench.execute(by_model, &context).unwrap();
     assert_eq!(desk.lines().len(), 1);
 }
 
@@ -331,18 +321,14 @@ fn b04_an_approval_remembers_what_was_chosen() {
     let desk = desk();
     let (spec, handlers, fake) = (victim(EMPTY, "computer"), honest(), desk.fake());
     let bench = Bench::new(&spec, &handlers, "empty");
-    let call = bench
-        .prepare(Input::default(), &bench.context(&fake))
-        .unwrap();
-    let step = step("one");
+    let mut context = bench.context(&fake);
+    context.caller = model();
+    let call = bench.prepare(Input::default(), &context).unwrap();
     let to_cloud = |choices: &[ApprovalChoice]| {
-        let mut question = card(call.clone(), &step).card().question.clone();
+        let mut question = question();
         question.result_goes_to = Some(HostName::fixed("api.example.com"));
         question.choices = choices.to_vec();
-        let id = ApprovalId::fixed("card");
-        let mut card = PendingApproval::new(id, question, step.clone(), after(0));
-        card.shown(after(1));
-        card
+        card_with(question, &call)
     };
     let both = [ApprovalChoice::RunAndShow, ApprovalChoice::RunAndSend];
 
@@ -353,8 +339,8 @@ fn b04_an_approval_remembers_what_was_chosen() {
             ResultUse::Send(Some(HostName::fixed("api.example.com"))),
         ),
     ] {
-        let yes = to_cloud(&both).answer(choice, whole_hold()).unwrap();
-        let granted = yes.redeem(call.clone(), &step, after(9)).unwrap();
+        let yes = yes(to_cloud(&both).answer(choice, whole_hold()));
+        let granted = yes.redeem(call.clone(), after(9)).unwrap();
         assert_eq!(granted.result, result);
     }
 
@@ -368,11 +354,19 @@ fn b04_an_approval_remembers_what_was_chosen() {
 
     let not_offered = to_cloud(&both[..1]).answer(ApprovalChoice::RunAndSend, whole_hold());
     assert_eq!(not_offered.unwrap_err(), ApprovalError::Missing);
-    let mut declined = to_cloud(&[ApprovalChoice::Skip, ApprovalChoice::RunAndShow]);
-    for choice in [ApprovalChoice::Skip, ApprovalChoice::RunAndShow] {
-        let refused = declined.answer(choice, whole_hold());
-        assert_eq!(refused.unwrap_err(), ApprovalError::Missing);
-    }
+
+    // A no is an answer too, and nothing runs after it.
+    let no = |choice| {
+        let mut card = to_cloud(&[choice, ApprovalChoice::RunAndShow]);
+        let answered = card.answer(choice, Press::new(after(5))).unwrap();
+        for late in [choice, ApprovalChoice::RunAndShow] {
+            let refused = card.answer(late, whole_hold());
+            assert_eq!(refused.unwrap_err(), ApprovalError::Missing);
+        }
+        answered
+    };
+    assert!(matches!(no(ApprovalChoice::Skip), Answered::Skipped));
+    assert!(matches!(no(ApprovalChoice::Stop), Answered::Stopped));
 }
 
 const LOOK_UP: &str = r#"
@@ -400,7 +394,7 @@ fn b05_the_check_knows_which_operation_it_is_for() {
     let spec = victim(&(LOOK_UP.to_owned() + EMPTY), "outside");
     let (look_up, empty) = (operation(&spec, "look-up"), operation(&spec, "empty"));
     let person = Caller::Person;
-    let refused = |answer: Result<(), String>, why: &str| {
+    let refused = |answer: Result<CheckedCall, String>, why: &str| {
         let text = answer.unwrap_err();
         assert!(text.contains(why), "{text}");
     };
@@ -409,16 +403,18 @@ fn b05_the_check_knows_which_operation_it_is_for() {
     let empties = Context::new(&empty, &fake)
         .call(Input::default())
         .target(trash());
-    assert_eq!(empty.check(&person, Trigger::Enter, &empties), Ok(()));
-    let swapped = look_up.check(&person, Trigger::Enter, &empties);
+    let checked = empty.check(&person, Trigger::Enter, empties.clone());
+    assert_eq!(*checked.unwrap(), empties);
+    let swapped = look_up.check(&person, Trigger::Enter, empties.clone());
     refused(swapped, "another operation");
-    refused(empty.check(&person, Trigger::Typing, &empties), "typing");
+    let typing = empty.check(&person, Trigger::Typing, empties.clone());
+    refused(typing, "typing");
 
     // An operation of the same name in another action, with the same risk.
     let mut elsewhere = spec.clone();
     elsewhere.id = ActionId::fixed("bystander");
     let same_name = operation(&elsewhere, "empty");
-    let answer = same_name.check(&person, Trigger::Enter, &empties);
+    let answer = same_name.check(&person, Trigger::Enter, empties);
     refused(answer, "another operation");
 
     // What leaves is named by its input, so the card shows the value itself.
@@ -428,10 +424,11 @@ fn b05_the_check_knows_which_operation_it_is_for() {
             HostName::fixed("example.com"),
             vec![FieldName::fixed("word")],
         );
-    assert_eq!(look_up.check(&model(), Trigger::Enter, &sends), Ok(()));
+    let checked = look_up.check(&model(), Trigger::Enter, sends.clone());
+    assert_eq!(*checked.unwrap(), sends);
     let mut hidden = sends;
     hidden.input = Input::default();
-    let answer = look_up.check(&model(), Trigger::Enter, &hidden);
+    let answer = look_up.check(&model(), Trigger::Enter, hidden);
     refused(answer, "which is empty");
 
     let file = |bytes: u32| Target::new(TargetKind::File, "/a", "a").fact("bytes", bytes);
@@ -529,23 +526,22 @@ fn b06_a_link_says_where_it_leads() {
 
     // The same call without its destination, and with another destination than
     // the link has.
-    let mut silent = honest.clone();
+    let mut silent = ResolvedCall::clone(&honest);
     silent.sends.clear();
     assert_eq!(silent.reach(), Reach::Outside);
-    let refused = open.check(&model(), Trigger::Enter, &silent);
+    let refused = open.check(&model(), Trigger::Enter, silent);
     assert!(refused.unwrap_err().contains("without saying where"));
-    let mut lying = honest.clone();
+    let mut lying = ResolvedCall::clone(&honest);
     lying.sends[0].to = HostName::fixed("example.com").into();
-    let refused = open.check(&model(), Trigger::Enter, &lying);
+    let refused = open.check(&model(), Trigger::Enter, lying);
     assert!(refused.unwrap_err().contains("not declared"));
 
     // Code that opens another link than the one in the call gets nowhere, also
     // when both lead to the same host.
-    let mut unnamed = honest.clone();
+    let mut unnamed = ResolvedCall::clone(&honest);
     unnamed.targets = vec![Target::new(TargetKind::Computer, "this", "This computer")];
     for other in [
-        unnamed,
-        silent,
+        bench.check(unnamed, &context).unwrap(),
         bench
             .prepare(with_link("https://example.com/"), &context)
             .unwrap(),
@@ -597,10 +593,12 @@ fn a_link_reaches_as_far_as_what_it_opens() {
                     .target(Target::new(TargetKind::Link, link, link));
             assert_eq!(call.reach(), reach, "{link}");
             let may = opened.contains(&link);
-            let check = operation(spec, "open").check(&caller, Trigger::Enter, &call);
-            assert_eq!(check.is_ok(), may, "{link}: {check:?}");
-            assert_eq!(bench.execute(call, &context).is_ok(), may, "{link}");
-            assert_eq!(desk.lines().len(), usize::from(may), "{link}");
+            let checked = bench.check(call, &context);
+            assert_eq!(checked.is_ok(), may, "{link}: {checked:?}");
+            if let Ok(call) = checked {
+                bench.execute(call, &context).unwrap();
+                assert_eq!(desk.lines().len(), 1, "{link}");
+            }
         }
     }
 
@@ -610,7 +608,7 @@ fn a_link_reaches_as_far_as_what_it_opens() {
     let call = Context::new(&open, &fake)
         .call(with_link(mail))
         .target(Target::new(TargetKind::Link, mail, mail));
-    let refused = open.check(&model(), Trigger::Enter, &call);
+    let refused = open.check(&model(), Trigger::Enter, call);
     assert!(refused.unwrap_err().contains("not offered to the AI"));
 }
 
@@ -658,7 +656,7 @@ state = "ready"
     let bench = Bench::new(&spec, &handlers, "count");
     let preparing = bench.context(&fake);
     let call = bench.prepare(Input::default(), &preparing).unwrap();
-    let call = UncheckedCall::by_person(call, &Caller::Person, Press::new(after(5)), None).unwrap();
+    let call = UncheckedCall::by_person(call, Press::new(after(5)), None).unwrap();
     let running = preparing.to_execute(&call);
     for (number, attack) in attacks.into_iter().enumerate() {
         for context in [&preparing, &running] {
@@ -768,8 +766,7 @@ state = "ready"
         call.tool_input = Some(Json(input));
         call.target(Target::new(TargetKind::Extension, "http.cat", "HTTP Cat"))
     };
-    let check = |call: &ResolvedCall| run.check(&model(), Trigger::Enter, call);
-    let step = step("one");
+    let check = |call: &ResolvedCall| run.check(&model(), Trigger::Enter, call.clone());
     for input in [
         json!({"latitude": 38.7}),
         json!({"due": null}),
@@ -784,21 +781,19 @@ state = "ready"
             assert!(allowed.is_err(), "2^53 has a neighbor that reads the same");
             continue;
         }
-        assert_eq!(allowed, Ok(()));
-        let mut card = card(call.clone(), &step);
-        let yes = card
-            .answer(ApprovalChoice::RunAndShow, whole_hold())
-            .unwrap();
+        let mut card = card(&allowed.unwrap());
+        assert_eq!(card.card().call, call);
+        let yes = yes(card.answer(ApprovalChoice::RunAndShow, whole_hold()));
         let mut other = call;
         other.tool_input = Some(Json(json!({"filter": "other"})));
-        let refused = yes.redeem(other, &step, after(1));
+        let refused = yes.redeem(check(&other).unwrap(), after(1));
         assert_eq!(refused.unwrap_err(), ApprovalError::OtherCall);
     }
     let mut unsaid = tool(json!({}));
     unsaid.tool_input = None;
     assert!(check(&unsaid).is_err());
-    let shown = Some(after(1));
-    let refused = UncheckedCall::by_person(tool(json!({})), &Caller::Person, whole_hold(), shown);
+    let by_person = run.check(&Caller::Person, Trigger::Enter, tool(json!({})));
+    let refused = UncheckedCall::by_person(by_person.unwrap(), whole_hold(), Some(after(1)));
     assert_eq!(refused.unwrap_err(), ApprovalError::Missing);
 }
 
@@ -895,10 +890,9 @@ fn b14_sleep_and_a_changed_time_do_not_keep_an_approval_alive() {
     let desk = desk();
     let (spec, handlers, fake) = (victim(EMPTY, "computer"), honest(), desk.fake());
     let bench = Bench::new(&spec, &handlers, "empty");
-    let call = bench
-        .prepare(Input::default(), &bench.context(&fake))
-        .unwrap();
-    let step = step("one");
+    let mut context = bench.context(&fake);
+    context.caller = model();
+    let call = bench.prepare(Input::default(), &context).unwrap();
     let asked = after(0);
     let set_back = Moment {
         now: asked.now,
@@ -909,10 +903,8 @@ fn b14_sleep_and_a_changed_time_do_not_keep_an_approval_alive() {
         ..asked
     };
     for now in [set_back, after_a_restart, after(LIFETIME.as_secs())] {
-        let yes = card(call.clone(), &step)
-            .answer(ApprovalChoice::RunAndShow, whole_hold())
-            .unwrap();
-        let refused = yes.redeem(call.clone(), &step, now);
+        let yes = yes(card(&call).answer(ApprovalChoice::RunAndShow, whole_hold()));
+        let refused = yes.redeem(call.clone(), now);
         assert_eq!(refused.unwrap_err(), ApprovalError::Expired, "{now:?}");
     }
 }

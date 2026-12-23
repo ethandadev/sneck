@@ -1,3 +1,4 @@
+use std::ops::Deref;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -137,16 +138,53 @@ impl ResolvedCall {
     }
 }
 
+/// A resolved call that stays within its catalog entry. Only `Operation::check`
+/// makes one, and everything that shows or runs a call takes this type, so the
+/// check cannot be left out. It reads like a `ResolvedCall`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckedCall {
+    call: ResolvedCall,
+    /// Whom it was checked for. A call for a person is not one for a model.
+    caller: Caller,
+    trigger: Trigger,
+}
+
+impl CheckedCall {
+    pub(super) fn new(call: ResolvedCall, caller: Caller, trigger: Trigger) -> Self {
+        Self {
+            call,
+            caller,
+            trigger,
+        }
+    }
+
+    pub fn caller(&self) -> &Caller {
+        &self.caller
+    }
+
+    pub fn trigger(&self) -> Trigger {
+        self.trigger
+    }
+}
+
+impl Deref for CheckedCall {
+    type Target = ResolvedCall;
+
+    fn deref(&self) -> &ResolvedCall {
+        &self.call
+    }
+}
+
 /// A call that may run, on its way into `execute`. Only a person's press, a
 /// relaxed read or `Approval::redeem` makes one.
 ///
 /// It opens only after the targets were looked at again, so that this step
 /// cannot be forgotten. The launcher runs it at once and never keeps one.
 #[derive(Debug)]
-pub struct UncheckedCall(ResolvedCall);
+pub struct UncheckedCall(CheckedCall);
 
 impl UncheckedCall {
-    pub(crate) fn approved(call: ResolvedCall) -> Self {
+    pub(crate) fn approved(call: CheckedCall) -> Self {
         Self(call)
     }
 
@@ -156,12 +194,11 @@ impl UncheckedCall {
     /// `shown` is when the call appeared with what it asks for, or nothing if it
     /// was not shown. A press that was already down then is no answer to it.
     pub fn by_person(
-        call: ResolvedCall,
-        caller: &Caller,
+        call: CheckedCall,
         press: Press,
         shown: Option<Moment>,
     ) -> Result<Self, ApprovalError> {
-        if *caller != Caller::Person || call.operation.extension.is_some() {
+        if call.caller != Caller::Person || call.operation.extension.is_some() {
             return Err(ApprovalError::Missing);
         }
         let needs = call.needs();
@@ -180,18 +217,18 @@ impl UncheckedCall {
     /// A model's step that the person allowed for good by relaxing the rule for
     /// reading. `goes_to` is where the model is, or nothing if it runs here.
     pub fn by_relaxed_read(
-        call: ResolvedCall,
+        call: CheckedCall,
         operation: &Operation,
         goes_to: Option<&HostName>,
     ) -> Result<Self, ApprovalError> {
         let spec = operation.spec();
-        let private = !spec.reads.is_empty() || !call.reads.is_empty();
         let allowed = call.operation == *operation.name()
+            && call.caller != Caller::Person
             && spec.risk == Risk::Read
             && spec.ai == AiUse::Offered
             && call.reach() == Reach::Here
             && call.confirm.is_none()
-            && !(private && goes_to.is_some());
+            && (spec.reads.is_empty() || goes_to.is_none());
         if allowed {
             Ok(Self(call))
         } else {
@@ -200,16 +237,16 @@ impl UncheckedCall {
     }
 
     /// What the guard goes by. Nothing for the call of another operation.
-    pub(super) fn running(
-        &self,
-        operation: &OperationRef,
-        trigger: Trigger,
-    ) -> Option<ResolvedCall> {
-        let mut call = self.0.clone();
-        if trigger == Trigger::Typing {
-            call.sends.clear();
-        }
-        (call.operation == *operation).then_some(call)
+    pub(super) fn running(&self, operation: &OperationRef) -> Option<ResolvedCall> {
+        (self.0.operation == *operation).then(|| self.0.call.clone())
+    }
+
+    pub fn caller(&self) -> &Caller {
+        &self.0.caller
+    }
+
+    pub fn trigger(&self) -> Trigger {
+        self.0.trigger
     }
 
     /// What to look at again. The facts stay hidden, because they have to come
@@ -226,7 +263,7 @@ impl UncheckedCall {
     pub fn recheck(self, now: &[Target]) -> Result<ResolvedCall, Problem> {
         let changes = compare(&self.0.targets, now);
         if changes.is_empty() {
-            Ok(self.0)
+            Ok(self.0.call)
         } else {
             Err(Problem::Changed { changes })
         }

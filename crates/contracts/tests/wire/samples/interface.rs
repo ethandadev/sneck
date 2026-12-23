@@ -320,6 +320,7 @@ fn approvals(samples: &mut Samples) {
         number: "4F2A".to_owned(),
         reach: call().reach(),
         expires_at: Timestamp(1_798_000_300_000),
+        call: call(),
         question: ApprovalQuestion {
             asked: "What is 100 dollars in rupees?".to_owned(),
             model: "Claude".to_owned(),
@@ -329,7 +330,6 @@ fn approvals(samples: &mut Samples) {
             }],
             step: 2,
             title: "Convert currency".to_owned(),
-            call: call(),
             result_goes_to: Some(HostName::fixed("api.example.com")),
             choices: vec![
                 ApprovalChoice::RunAndShow,

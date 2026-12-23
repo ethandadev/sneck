@@ -475,66 +475,66 @@ export const interfaceNotices: Notices<sneck.InterfaceNotices> = {
   "approval.show": [
     {
       "card": {
+        "call": {
+          "confirm": "Hidden item. Use it?",
+          "does": "Deletes 3 items, 5.2 MB",
+          "input": {
+            "sources": {
+              "from": "typed"
+            },
+            "values": {
+              "from": "USD"
+            }
+          },
+          "notes": [
+            "Size not available"
+          ],
+          "operation": {
+            "action": "convert-currency",
+            "extension": null,
+            "operation": "convert"
+          },
+          "reads": [
+            {
+              "from": "selection",
+              "what": "The text you selected, 12 characters"
+            }
+          ],
+          "risk": "change",
+          "sends": [
+            {
+              "inputs": [
+                "from"
+              ],
+              "to": "www.ecb.europa.eu"
+            }
+          ],
+          "targets": [
+            {
+              "facts": {
+                "bytes": 640,
+                "changed_at": 1798000000000
+              },
+              "id": "/tmp/a.txt",
+              "kind": "file",
+              "name": "a.txt",
+              "shown": [
+                "Text file"
+              ]
+            }
+          ],
+          "tool_input": {
+            "due": {
+              "day": "friday"
+            },
+            "radius": 0.5
+          }
+        },
         "expires_at": 1798000300000,
         "id": "a1",
         "number": "4F2A",
         "question": {
           "asked": "What is 100 dollars in rupees?",
-          "call": {
-            "confirm": "Hidden item. Use it?",
-            "does": "Deletes 3 items, 5.2 MB",
-            "input": {
-              "sources": {
-                "from": "typed"
-              },
-              "values": {
-                "from": "USD"
-              }
-            },
-            "notes": [
-              "Size not available"
-            ],
-            "operation": {
-              "action": "convert-currency",
-              "extension": null,
-              "operation": "convert"
-            },
-            "reads": [
-              {
-                "from": "selection",
-                "what": "The text you selected, 12 characters"
-              }
-            ],
-            "risk": "change",
-            "sends": [
-              {
-                "inputs": [
-                  "from"
-                ],
-                "to": "www.ecb.europa.eu"
-              }
-            ],
-            "targets": [
-              {
-                "facts": {
-                  "bytes": 640,
-                  "changed_at": 1798000000000
-                },
-                "id": "/tmp/a.txt",
-                "kind": "file",
-                "name": "a.txt",
-                "shown": [
-                  "Text file"
-                ]
-              }
-            ],
-            "tool_input": {
-              "due": {
-                "day": "friday"
-              },
-              "radius": 0.5
-            }
-          },
           "choices": [
             "run-and-show",
             "run-and-send",

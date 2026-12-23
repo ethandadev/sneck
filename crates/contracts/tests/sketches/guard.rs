@@ -5,8 +5,8 @@ use std::collections::BTreeSet;
 
 use regex::Regex;
 use sneck_contracts::action::{
-    ActionSpec, AiUse, Caller, Context, Input, LinkKind, Operation, ReadSource, Risk, Target,
-    TargetKind, Trigger, UncheckedCall,
+    ActionSpec, AiUse, Caller, Context, Input, LinkKind, Operation, ReadSource, ResolvedCall, Risk,
+    SendsHost, SendsTo, Target, TargetKind, Trigger, UncheckedCall,
 };
 use sneck_contracts::approval::ApprovalError;
 use sneck_contracts::capability::{
@@ -24,7 +24,7 @@ use sneck_contracts::storage::{Collection, RecordChange, Stored};
 use sneck_contracts::system::{Permission, System};
 use sneck_contracts::value::{Json, Timestamp};
 
-use crate::harness::{Fake, after, wait_for, whole_hold};
+use crate::harness::{Fake, after, model, wait_for, whole_hold};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Need {
@@ -343,46 +343,43 @@ fn operation(risk: Risk, reads: &[ReadSource]) -> Operation {
     Operation::of(&entry, &OperationId::fixed("run")).unwrap()
 }
 
-/// Runs `look` with a context for a call of risk `asked`, which names the link
-/// and the path of `things`. Without a risk it is the context of `prepare`.
-fn with_context<T>(
-    operation: &Operation,
-    asked: Option<Risk>,
-    look: impl FnOnce(&Context) -> T,
-) -> T {
+/// After the check and everything the person has to do.
+fn started(operation: &Operation, call: ResolvedCall) -> UncheckedCall {
+    let call = operation.check(&Caller::Person, Trigger::Enter, call);
+    UncheckedCall::by_person(call.unwrap(), whole_hold(), Some(after(1))).unwrap()
+}
+
+/// Runs `look` with the context of `prepare` or, if it is `running`, of a call
+/// that names the link and the path of `things`.
+fn with_context<T>(operation: &Operation, running: bool, look: impl FnOnce(&Context) -> T) -> T {
     let services = Fake::on(System::Macos);
     let preparing = Context::new(operation, &services);
-    let Some(risk) = asked else {
+    if !running {
         return look(&preparing);
-    };
-    let mut call = preparing
-        .call(Input::default())
-        .target(Target::new(TargetKind::Link, LINK, LINK))
-        .target(things().file.target());
-    call.risk = risk;
-    let shown = Some(after(1));
-    let call = UncheckedCall::by_person(call, &Caller::Person, whole_hold(), shown).unwrap();
-    look(&preparing.to_execute(&call))
+    }
+    let mut call = preparing.call(Input::default());
+    if operation.spec().risk != Risk::Read {
+        call = call
+            .target(Target::new(TargetKind::Link, LINK, LINK))
+            .target(things().file.target());
+    }
+    look(&preparing.to_execute(&started(operation, call)))
 }
 
-const RISKS: [Risk; 3] = [Risk::Read, Risk::Change, Risk::Destroy];
-
-/// The risk of the entry and that of the call, and nothing for `prepare`.
-fn stages() -> impl Iterator<Item = (Risk, Option<Risk>)> {
-    RISKS.into_iter().flat_map(|entry| {
-        let calls = RISKS.into_iter().map(Some);
-        calls.chain([None]).map(move |call| (entry, call))
-    })
+/// Each risk, in `prepare` and while the call runs.
+fn stages() -> impl Iterator<Item = (Risk, bool)> {
+    [Risk::Read, Risk::Change, Risk::Destroy]
+        .into_iter()
+        .flat_map(|risk| [(risk, false), (risk, true)])
 }
 
-fn is_allowed(need: Need, entry: Risk, call: Option<Risk>, reads: &[ReadSource]) -> bool {
-    let risk = call.map(|call| call.min(entry));
+fn is_allowed(need: Need, risk: Risk, running: bool, reads: &[ReadSource]) -> bool {
     match need {
         Nothing => true,
         Reads(source) => reads.iter().any(|declared| covers(*declared, source)),
-        Shows => risk.is_some(),
-        Changes | Opens => matches!(risk, Some(Risk::Change | Risk::Destroy)),
-        Destroys => risk == Some(Risk::Destroy),
+        Shows => running,
+        Changes | Opens => running && risk != Risk::Read,
+        Destroys => running && risk == Risk::Destroy,
         Launcher => false,
     }
 }
@@ -398,15 +395,15 @@ fn every_method_needs_what_its_line_says() {
             declared.push(others.collect());
         }
         for reads in declared {
-            for (entry, call) in stages() {
-                let operation = operation(entry, &reads);
-                let passed = with_context(&operation, call, |context| {
+            for (risk, running) in stages() {
+                let operation = operation(risk, &reads);
+                let passed = with_context(&operation, running, |context| {
                     attempt(context.platform(), &things)
                 });
                 assert_eq!(
                     passed,
-                    is_allowed(need, entry, call, &reads),
-                    "{name} with an entry of {entry:?}, a call of {call:?} and {reads:?}"
+                    is_allowed(need, risk, running, &reads),
+                    "{name} with {risk:?} and {reads:?}, running: {running}"
                 );
             }
         }
@@ -467,12 +464,12 @@ fn every_collection_is_read_and_changed_only_as_the_entry_says() {
             vec![From::ClipboardHistory],
             vec![From::Clipboard],
         ] {
-            for (entry, call) in stages() {
-                let operation = operation(entry, &reads);
-                let is_allowed = |need| is_allowed(need, entry, call, &reads);
-                with_context(&operation, call, |context| {
+            for (risk, running) in stages() {
+                let operation = operation(risk, &reads);
+                let is_allowed = |need| is_allowed(need, risk, running, &reads);
+                with_context(&operation, running, |context| {
                     let records = context.services().records();
-                    let which = format!("{collection:?}, {entry:?}, {call:?}, {reads:?}");
+                    let which = format!("{collection:?}, {risk:?}, {running}, {reads:?}");
                     assert_eq!(saved(records.list(collection)), is_allowed(read), "{which}");
                     let one = records.get(collection, &id);
                     assert_eq!(saved(one), is_allowed(read), "{which}");
@@ -503,10 +500,10 @@ fn a_call_opens_the_guard_only_for_its_own_operation() {
     let bystander = Operation::of(&elsewhere, &OperationId::fixed("run")).unwrap();
     let empties = |operation: &Operation| {
         let services = Fake::on(System::Macos);
-        let call = Context::new(&destroy, &services).call(Input::default());
-        let shown = Some(after(1));
-        let call = UncheckedCall::by_person(call, &Caller::Person, whole_hold(), shown).unwrap();
-        let context = Context::new(operation, &services).to_execute(&call);
+        let call = Context::new(&destroy, &services)
+            .call(Input::default())
+            .target(Target::new(TargetKind::Trash, "trash", "The Trash"));
+        let context = Context::new(operation, &services).to_execute(&started(&destroy, call));
         context.platform().trash().empty().passed()
     };
     assert!(empties(&destroy));
@@ -517,33 +514,28 @@ fn a_call_opens_the_guard_only_for_its_own_operation() {
 fn a_path_opens_only_if_the_call_names_it_and_it_is_here() {
     let services = Fake::on(System::Macos);
     let operation = operation(Risk::Change, &SOURCES);
-    let opens = |target: Option<(TargetKind, &str)>, path: &str| {
-        let mut call = Context::new(&operation, &services).call(Input::default());
-        call.targets
-            .extend(target.map(|(kind, id)| Target::new(kind, id, id)));
-        let call = UncheckedCall::by_person(call, &Caller::Person, whole_hold(), None).unwrap();
-        let context = Context::new(&operation, &services).to_execute(&call);
+    let opens = |(kind, id): (TargetKind, &str), path: &str| {
+        let call = Context::new(&operation, &services)
+            .call(Input::default())
+            .target(Target::new(kind, id, id));
+        let context = Context::new(&operation, &services).to_execute(&started(&operation, call));
         let platform = context.platform();
         let what = OpenTarget::Path(path.to_owned());
         let opened = platform.apps().open(&what, None).passed();
         assert_eq!(platform.file_manager().reveal(path).passed(), opened);
         opened
     };
-    assert!(opens(Some((TargetKind::File, PATH)), PATH));
-    assert!(opens(Some((TargetKind::Folder, "/tmp")), "/tmp"));
-    assert!(!opens(None, PATH));
-    assert!(!opens(Some((TargetKind::File, "/tmp/other.app")), PATH));
-    assert!(!opens(Some((TargetKind::Folder, "/tmp")), PATH));
-    assert!(!opens(Some((TargetKind::Record, PATH)), PATH));
+    assert!(opens((TargetKind::File, PATH), PATH));
+    assert!(opens((TargetKind::Folder, "/tmp"), "/tmp"));
+    assert!(!opens((TargetKind::File, "/tmp/other.app"), PATH));
+    assert!(!opens((TargetKind::Folder, "/tmp"), PATH));
+    assert!(!opens((TargetKind::Record, PATH), PATH));
     for network in [
         r"\\evil.example\share\x",
         "//evil.example/x",
         "/net/evil.example/x",
     ] {
-        assert!(
-            !opens(Some((TargetKind::File, network)), network),
-            "{network}"
-        );
+        assert!(!opens((TargetKind::File, network), network), "{network}");
     }
 }
 
@@ -564,17 +556,22 @@ fn a_relaxed_read_only_reads() {
     let services = Fake::on(System::Macos);
     let call = |operation: &Operation| Context::new(operation, &services).call(Input::default());
     let cloud = HostName::fixed("api.example.com");
-    let allowed = |call, operation: &Operation, goes_to| match UncheckedCall::by_relaxed_read(
-        call, operation, goes_to,
-    ) {
-        Ok(_) => true,
-        Err(why) => {
-            assert_eq!(why, ApprovalError::Missing);
-            false
+    // `own` is the operation that the call was checked for.
+    let relaxed = |caller: Caller, call, own: &Operation, operation: &Operation, goes_to| {
+        let call = own.check(&caller, Trigger::Enter, call).unwrap();
+        match UncheckedCall::by_relaxed_read(call, operation, goes_to) {
+            Ok(_) => true,
+            Err(why) => {
+                assert_eq!(why, ApprovalError::Missing);
+                false
+            }
         }
     };
+    let allowed = |call, own, goes_to| relaxed(model(), call, own, own, goes_to);
     assert!(allowed(call(&plain), &plain, None));
     assert!(allowed(call(&plain), &plain, Some(&cloud)));
+    let by_person = relaxed(Caller::Person, call(&plain), &plain, &plain, None);
+    assert!(!by_person, "a person starts it with a press");
 
     // The entry has to be the one of this call.
     for other in [
@@ -583,7 +580,8 @@ fn a_relaxed_read_only_reads() {
             entry.operations[0].id = OperationId::fixed("walk");
         })),
     ] {
-        assert!(!allowed(call(&other), &plain, None), "{:?}", other.name());
+        let swapped = relaxed(model(), call(&other), &other, &plain, None);
+        assert!(!swapped, "{:?}", other.name());
     }
     // Nobody can see what an extension does, also with an entry of its own.
     let tool = Operation::tool(
@@ -591,69 +589,86 @@ fn a_relaxed_read_only_reads() {
         plain.name().action.clone(),
         plain.spec().clone(),
     );
-    assert!(!allowed(call(&tool), &tool, None));
-    assert!(!allowed(call(&tool), &plain, None));
+    let mut asks = call(&tool);
+    asks.tool_input = Some(Json(serde_json::json!({})));
+    assert!(!allowed(asks, &tool, None));
 
     // The entry offers it, as something that reads.
-    for other in [
-        of(&entry(|entry| entry.operations[0].risk = Risk::Change)),
-        of(&entry(|entry| entry.operations[0].ai = AiUse::AlwaysAsks)),
-        of(&entry(|entry| entry.operations[0].ai = AiUse::No)),
-    ] {
-        let mut reads = call(&other);
-        reads.risk = Risk::Read;
-        assert!(!allowed(reads, &other, None), "{:?}", other.spec());
-    }
+    let changes = of(&entry(|entry| entry.operations[0].risk = Risk::Change));
+    let named = call(&changes).target(things().file.target());
+    assert!(!allowed(named, &changes, None));
+    let asks_always = of(&entry(|entry| entry.operations[0].ai = AiUse::AlwaysAsks));
+    assert!(!allowed(call(&asks_always), &asks_always, None));
 
-    // The call reads, asks nothing and sends nothing.
-    let mut changes = call(&plain);
-    changes.risk = Risk::Change;
+    // The call asks nothing, sends nothing and opens nothing.
+    let sends = of(&entry(|entry| {
+        entry.operations[0].sends_to = vec![to_example()];
+        entry.operations[0].opens = vec![LinkKind::Mail];
+    }));
+    assert!(allowed(call(&sends), &sends, None));
     let link = Target::new(TargetKind::Link, LINK, LINK);
-    assert_eq!(LinkKind::of(LINK), Some(LinkKind::Mail));
     for other in [
-        changes,
-        call(&plain).confirm("Really?"),
-        call(&plain).send(HostName::fixed("example.com"), Vec::new()),
-        call(&plain).target(link),
+        call(&sends).confirm("Really?"),
+        call(&sends).send(HostName::fixed("example.com"), Vec::new()),
+        call(&sends).target(link),
     ] {
-        assert!(!allowed(other.clone(), &plain, None), "{other:?}");
+        assert!(!allowed(other.clone(), &sends, None), "{other:?}");
     }
 
     // Something private stays with a model on this computer.
     let private = of(&entry(|entry| {
         entry.operations[0].reads = vec![From::Saved]
     }));
-    let noted = |operation| call(operation).read(From::Saved, "3 to-dos");
-    for (call, operation) in [
-        (call(&private), &private),
-        (noted(&private), &private),
-        (noted(&plain), &plain),
-    ] {
-        assert!(allowed(call.clone(), operation, None));
-        assert!(!allowed(call, operation, Some(&cloud)));
+    for call in [call(&private), call(&private).read(From::Saved, "3 to-dos")] {
+        assert!(allowed(call.clone(), &private, None));
+        assert!(!allowed(call, &private, Some(&cloud)));
     }
 }
 
-/// While the person types, nothing is sent, whatever the call says.
+fn to_example() -> SendsTo {
+    SendsTo {
+        host: SendsHost::Named(HostName::fixed("example.com")),
+        inputs: Vec::new(),
+    }
+}
+
+/// Words leave only to the places that the call names, and never while the
+/// person types.
 #[test]
-fn a_key_press_sends_nothing() {
+fn only_what_the_call_says_is_sent() {
     let services = Fake::on(System::Macos);
-    let operation = operation(Risk::Read, &[]);
-    let host = || HostName::fixed("example.com");
-    for (trigger, sent) in [(Trigger::Enter, true), (Trigger::Typing, false)] {
-        let mut context = Context::new(&operation, &services);
-        context.trigger = trigger;
-        let call = context.call(Input::default()).send(host(), Vec::new());
-        let call = UncheckedCall::by_person(call, &Caller::Person, whole_hold(), None).unwrap();
-        let context = context.to_execute(&call);
+    let mut entry = entry();
+    entry.operations[0].risk = Risk::Read;
+    entry.operations[0].as_you_type = true;
+    entry.operations[0].sends_to = vec![to_example()];
+    let operation = Operation::of(&entry, &OperationId::fixed("run")).unwrap();
+    let preparing = Context::new(&operation, &services);
+    let quiet = || preparing.call(Input::default());
+    let sending = || quiet().send(HostName::fixed("example.com"), Vec::new());
+    let sends = |context: &Context, host| {
         let answer = wait_for(context.services().outbound().send(OutboundRequest {
-            host: host(),
+            host,
             path: "/".to_owned(),
             body: None,
             headers: Vec::new(),
             largest_answer: 0,
         }));
-        let blocked = matches!(answer, Err(Problem::Blocked { .. }));
-        assert_eq!(!blocked, sent, "{trigger:?}: {answer:?}");
+        match answer.unwrap_err() {
+            Problem::Unsupported { .. } => true,
+            Problem::Blocked { .. } => false,
+            other => panic!("{other:?}"),
+        }
+    };
+    assert!(!sends(&preparing, HostName::fixed("example.com")));
+    for (call, host, sent) in [
+        (sending(), "example.com", true),
+        (sending(), "evil.example", false),
+        (quiet(), "example.com", false),
+    ] {
+        let running = preparing.to_execute(&started(&operation, call));
+        assert_eq!(sends(&running, HostName::fixed(host)), sent, "{host}");
     }
+    let check = |call| operation.check(&Caller::Person, Trigger::Typing, call);
+    assert!(check(quiet()).is_ok());
+    assert!(check(sending()).is_err());
 }

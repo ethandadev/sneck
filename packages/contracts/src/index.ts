@@ -562,7 +562,7 @@ export type ApprovalCard = { id: ApprovalId,
 /**
  * The start of the hash. The log shows the same number.
  */
-number: string, reach: Reach, expires_at: Timestamp, question: ApprovalQuestion, };
+number: string, reach: Reach, expires_at: Timestamp, call: ResolvedCall, question: ApprovalQuestion, };
 
 export type ApprovalChoice = "run-and-show" | "run-and-send" | "skip" | "stop";
 
@@ -581,7 +581,8 @@ export type ApprovalHold = { id: ApprovalId, held: boolean, };
 export type ApprovalId = string;
 
 /**
- * Code writes every word of it except `asked`.
+ * What the card says around the call. Code writes every word of it except
+ * `asked`.
  */
 export type ApprovalQuestion = {
 /**
@@ -595,7 +596,7 @@ model: string, earlier: Array<EarlierStep>,
 /**
  * Counts from 1.
  */
-step: number, title: string, call: ResolvedCall,
+step: number, title: string,
 /**
  * Where the result would go if it is sent on. Nothing for a local model.
  */
