@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::{Answer, Later, unsupported, unsupported_later};
+use crate::action::{Target, TargetKind};
 
 /// How the system looks right now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -27,6 +28,22 @@ pub struct Themes {
     /// Nothing if it was never set, which looks light.
     pub apps: Option<Theme>,
     pub system: Option<Theme>,
+}
+
+impl Themes {
+    pub(crate) const ID: &str = "themes";
+
+    /// Both switches as they are before the change.
+    pub fn target(&self) -> Target {
+        let word = |theme| match theme {
+            None => "not set",
+            Some(Theme::Light) => "light",
+            Some(Theme::Dark) => "dark",
+        };
+        Target::new(TargetKind::Setting, Self::ID, "Light or dark")
+            .fact("apps", word(self.apps))
+            .fact("system", word(self.system))
+    }
 }
 
 pub trait Appearance: Send + Sync {

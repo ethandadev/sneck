@@ -10,23 +10,25 @@ use std::time::Duration;
 
 use sneck_contracts::action::{
     ActionHandlers, ActionSpec, Caller, CheckedCall, Context, Input, Operation, Outcome,
-    ResolvedCall, Services, Trigger, UncheckedCall,
+    ResolvedCall, Screen, ScreenSink, Services, Trigger, UncheckedCall,
 };
 use sneck_contracts::approval::{
     Answered, Approval, ApprovalChoice, ApprovalQuestion, HOLD, PendingApproval, Press,
 };
 use sneck_contracts::capability::{
-    Appearance, Apps, Clipboard, Files, Lock, Missing, Overlays, Paste, Platform, Trash,
+    Answer, Appearance, Apps, Clipboard, FileManager, Files, Lock, Missing, Overlays, Paste,
+    Platform, Trash,
 };
 use sneck_contracts::clock::{Clock, Moment};
 use sneck_contracts::names::{ApprovalId, ConversationId, OperationId, RecordId, ToolCallId};
 use sneck_contracts::outbound::Outbound;
 use sneck_contracts::problem::Problem;
 use sneck_contracts::random::{Chance, RandomError, SecureRandom};
+use sneck_contracts::settings::{AnySetting, Document, Reading, SettingsReader};
 use sneck_contracts::storage::{Collection, Record, RecordChange, Records, StoreError, Stored};
 use sneck_contracts::system::System;
 use sneck_contracts::task::BoxFuture;
-use sneck_contracts::value::Timestamp;
+use sneck_contracts::value::{Json, Timestamp};
 
 /// Nothing here ever waits for real, so asking again at once is fine.
 pub fn wait_for<T>(mut future: BoxFuture<'_, T>) -> T {
@@ -74,7 +76,8 @@ impl<'a> Bench<'a> {
     }
 
     pub fn check(&self, call: ResolvedCall, context: &Context) -> Result<CheckedCall, String> {
-        self.operation.check(&context.caller, context.trigger, call)
+        self.operation
+            .check(context.caller(), context.trigger(), call)
     }
 
     /// Runs a call after everything that has to come before: what the person
@@ -101,10 +104,9 @@ impl<'a> Bench<'a> {
     }
 
     /// What happens on each key while the person types.
-    pub fn type_in(&self, input: Input, context: &mut Context) -> Result<Outcome, Problem> {
+    pub fn type_in(&self, input: Input, context: Context) -> Result<Outcome, Problem> {
         assert!(self.operation.spec().as_you_type);
-        context.trigger = Trigger::Typing;
-        self.run(input, context)
+        self.run(input, &context.started_by(Caller::Person, Trigger::Typing))
     }
 }
 
@@ -177,6 +179,7 @@ pub struct Fake {
     pub appearance: Box<dyn Appearance>,
     pub apps: Box<dyn Apps>,
     pub clipboard: Box<dyn Clipboard>,
+    pub file_manager: Box<dyn FileManager>,
     pub files: Box<dyn Files>,
     pub lock: Box<dyn Lock>,
     pub overlays: Box<dyn Overlays>,
@@ -186,6 +189,8 @@ pub struct Fake {
     pub clock: FakeClock,
     pub outcomes: Mutex<Vec<u32>>,
     pub records: FakeRecords,
+    pub settings: FakeSettings,
+    pub shown: FakeScreen,
 }
 
 impl Fake {
@@ -195,6 +200,7 @@ impl Fake {
             appearance: Box::new(Missing),
             apps: Box::new(Missing),
             clipboard: Box::new(Missing),
+            file_manager: Box::new(Missing),
             files: Box::new(Missing),
             lock: Box::new(Missing),
             overlays: Box::new(Missing),
@@ -204,6 +210,8 @@ impl Fake {
             clock: FakeClock::default(),
             outcomes: Mutex::default(),
             records: FakeRecords::default(),
+            settings: FakeSettings::default(),
+            shown: FakeScreen::default(),
         }
     }
 }
@@ -232,6 +240,14 @@ impl Services for Fake {
     fn records(&self) -> &dyn Records {
         &self.records
     }
+
+    fn settings(&self) -> &dyn SettingsReader {
+        &self.settings
+    }
+
+    fn screen(&self) -> &dyn ScreenSink {
+        &self.shown
+    }
 }
 
 impl Platform for Fake {
@@ -253,6 +269,10 @@ impl Platform for Fake {
 
     fn clipboard(&self) -> &dyn Clipboard {
         &*self.clipboard
+    }
+
+    fn file_manager(&self) -> &dyn FileManager {
+        &*self.file_manager
     }
 
     fn files(&self) -> &dyn Files {
@@ -327,6 +347,24 @@ impl Clock for FakeClock {
         self.now
             .fetch_add(time.as_millis() as u64, Ordering::Relaxed);
         Box::pin(std::future::ready(()))
+    }
+}
+
+#[derive(Default)]
+pub struct FakeSettings(pub Document);
+
+impl SettingsReader for FakeSettings {
+    fn read(&self, setting: &dyn AnySetting) -> Answer<Reading<Json>> {
+        Ok(setting.read(&self.0))
+    }
+}
+
+#[derive(Default)]
+pub struct FakeScreen(pub Mutex<Vec<Screen>>);
+
+impl ScreenSink for FakeScreen {
+    fn show(&self, screen: Screen) {
+        self.0.lock().unwrap().push(screen);
     }
 }
 

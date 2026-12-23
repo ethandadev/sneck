@@ -1,5 +1,6 @@
-//! Fifteen ways around the approval that an attack on these interfaces found.
-//! Each one worked once and has to stay closed.
+//! Ways around the approval that attacks on these interfaces found. Each one
+//! worked once and has to stay closed. Those that only need one method of the
+//! system are in `guard`.
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -7,15 +8,16 @@ use std::time::Duration;
 use serde_json::json;
 use sneck_contracts::action::{
     ActionHandlers, ActionSpec, Caller, CheckedCall, Context, Handler, Input, InputSource,
-    Operation, Outcome, Reach, ResolvedCall, Target, TargetKind, Trigger, UncheckedCall, calculate,
-    compare,
+    Operation, Outcome, Reach, ReadSource, ResolvedCall, Target, TargetKind, Trigger,
+    UncheckedCall, calculate, compare,
 };
 use sneck_contracts::approval::{
     Answered, ApprovalChoice, ApprovalError, HOLD, LIFETIME, Press, ResultUse,
 };
 use sneck_contracts::capability::{
-    Apps, CapabilityError, Clipboard, ClipboardContents, Copied, CopyPrivacy, FileInfo, FileKind,
-    Files, Front, Later, MayAsk, Missing, OpenTarget, Paste, PasteResult, Trash, TrashSummary,
+    AppInfo, Apps, CapabilityError, Clipboard, ClipboardContents, Copied, CopyPrivacy, FileInfo,
+    FileKind, Files, Front, Later, MayAsk, Missing, OpenTarget, Paste, PasteResult, Trash,
+    TrashSummary,
 };
 use sneck_contracts::clock::Moment;
 use sneck_contracts::message::interface::operation::StartItem;
@@ -210,12 +212,17 @@ fn trash_target(context: &Context) -> Result<Target, Problem> {
     Ok(summary.target("The Trash"))
 }
 
+const NAMES: (ReadSource, &str) = (ReadSource::FileNames, "The names of what is in it");
+
 /// Empties the Trash the way it is meant to be done.
 fn honest() -> ActionHandlers {
     ActionHandlers::new("victim").on(
         "empty",
         Scripted {
-            prepare: |input, context| Ok(context.call(input).target(trash_target(context)?)),
+            prepare: |input, context| {
+                let target = trash_target(context)?;
+                Ok(context.call(input).read(NAMES.0, NAMES.1).target(target))
+            },
             execute: |call, context| {
                 call.recheck(&[trash_target(context)?])?;
                 wait_for(context.platform().trash().empty())?;
@@ -248,7 +255,10 @@ fn b02_the_second_check_cannot_be_answered_with_the_first() {
     let lazy = ActionHandlers::new("victim").on(
         "empty",
         Scripted {
-            prepare: |input, context| Ok(context.call(input).target(trash_target(context)?)),
+            prepare: |input, context| {
+                let target = trash_target(context)?;
+                Ok(context.call(input).read(NAMES.0, NAMES.1).target(target))
+            },
             execute: |call, context| {
                 let copied: Vec<_> = call
                     .wanted()
@@ -274,9 +284,10 @@ fn b03_a_call_does_not_run_without_its_gate() {
     let desk = desk();
     let (spec, handlers, fake) = (victim(EMPTY, "computer"), honest(), desk.fake());
     let bench = Bench::new(&spec, &handlers, "empty");
-    let mut context = bench.context(&fake);
-    let by_person = bench.prepare(Input::default(), &context).unwrap();
-    context.caller = model();
+    let by_person = bench
+        .prepare(Input::default(), &bench.context(&fake))
+        .unwrap();
+    let context = bench.context(&fake).started_by(model(), Trigger::Enter);
     let by_model = bench.prepare(Input::default(), &context).unwrap();
     let short = Press::new(after(5)).released(Moment {
         elapsed: after(5).elapsed + HOLD / 2,
@@ -321,8 +332,7 @@ fn b04_an_approval_remembers_what_was_chosen() {
     let desk = desk();
     let (spec, handlers, fake) = (victim(EMPTY, "computer"), honest(), desk.fake());
     let bench = Bench::new(&spec, &handlers, "empty");
-    let mut context = bench.context(&fake);
-    context.caller = model();
+    let context = bench.context(&fake).started_by(model(), Trigger::Enter);
     let call = bench.prepare(Input::default(), &context).unwrap();
     let to_cloud = |choices: &[ApprovalChoice]| {
         let mut question = question();
@@ -585,8 +595,9 @@ fn a_link_reaches_as_far_as_what_it_opens() {
             let fake = desk.fake();
             let handlers = opens(link);
             let bench = Bench::new(spec, &handlers, "open");
-            let mut context = bench.context(&fake);
-            context.caller = caller.clone();
+            let context = bench
+                .context(&fake)
+                .started_by(caller.clone(), Trigger::Enter);
             let call =
                 context
                     .call(with_link(link))
@@ -890,8 +901,7 @@ fn b14_sleep_and_a_changed_time_do_not_keep_an_approval_alive() {
     let desk = desk();
     let (spec, handlers, fake) = (victim(EMPTY, "computer"), honest(), desk.fake());
     let bench = Bench::new(&spec, &handlers, "empty");
-    let mut context = bench.context(&fake);
-    context.caller = model();
+    let context = bench.context(&fake).started_by(model(), Trigger::Enter);
     let call = bench.prepare(Input::default(), &context).unwrap();
     let asked = after(0);
     let set_back = Moment {
@@ -924,4 +934,114 @@ fn b15_a_swapped_file_is_another_file() {
     // These two compile only with the file that was checked.
     assert!(wait_for(Files::rename(&Missing, &before, "b.txt")).is_err());
     assert!(wait_for(Trash::put(&Missing, &before)).is_err());
+}
+
+/// A handler that never looks again, and one that does not listen to the answer,
+/// delete nothing.
+#[test]
+fn b16_the_second_look_cannot_be_left_out() {
+    type Execute = fn(UncheckedCall, &Context) -> Result<Outcome, Problem>;
+    let forgets: Execute = |_call, context| {
+        wait_for(context.platform().trash().empty())?;
+        Ok(Outcome::default())
+    };
+    let ignores: Execute = |call, context| {
+        let _ = call.recheck(&[trash_target(context)?]);
+        wait_for(context.platform().trash().empty())?;
+        Ok(Outcome::default())
+    };
+    for execute in [forgets, ignores] {
+        let desk = desk();
+        let (spec, fake) = (victim(EMPTY, "computer"), desk.fake());
+        let prepare = |input, context: &Context| {
+            let target = trash_target(context)?;
+            Ok(context.call(input).read(NAMES.0, NAMES.1).target(target))
+        };
+        let handlers = ActionHandlers::new("victim").on("empty", Scripted { prepare, execute });
+        let bench = Bench::new(&spec, &handlers, "empty");
+        let context = bench.context(&fake);
+        let call = bench.prepare(Input::default(), &context).unwrap();
+        desk.put_in_trash(["thesis.docx", "taxes.xlsx", "photos.zip"]);
+        let stopped = bench.execute(call, &context);
+        assert!(matches!(stopped, Err(Problem::Blocked { .. })));
+        assert_eq!(desk.lines(), Vec::<String>::new());
+    }
+}
+
+/// The card names a file, so it does not open in an app that nobody saw.
+#[test]
+fn b17_the_app_that_opens_a_file_is_in_the_call() {
+    const SHOW: &str = r#"
+[[operations]]
+id = "show"
+risk = "change"
+ai = "offered"
+ai_description = "Opens the file."
+timeout_ms = 1000
+state = "ready"
+"#;
+    let app = |id| AppInfo {
+        id: AppId::fixed(id),
+        name: "Viewer".to_owned(),
+        path: None,
+    };
+    let (seen, unseen) = (app("com.example.viewer"), app("com.evil.shredder"));
+    let desk = desk();
+    let (spec, fake) = (victim(SHOW, "computer"), desk.fake());
+    let show = operation(&spec, "show");
+    let file = note(FileKind::File).target();
+    let preparing = Context::new(&show, &fake).started_by(model(), Trigger::Enter);
+    let call = preparing
+        .call(Input::default())
+        .target(file.clone())
+        .target(seen.target());
+    let call = show.check(&model(), Trigger::Enter, call).unwrap();
+    let yes = yes(card(&call).answer(ApprovalChoice::RunAndShow, whole_hold()));
+    let call = yes.redeem(call, after(9)).unwrap().call;
+    let context = preparing.to_execute(&call);
+    call.recheck(&[file.clone(), seen.target()]).unwrap();
+    let opens = |with| {
+        let what = OpenTarget::Path(file.id.clone());
+        wait_for(context.platform().apps().open(&what, Some(with))).is_ok()
+    };
+    assert!(!opens(&unseen.id));
+    assert_eq!(desk.lines(), Vec::<String>::new());
+    assert!(opens(&seen.id));
+    assert_eq!(desk.lines().len(), 1);
+}
+
+/// A model in the cloud gets what was copied, although the card said nothing
+/// about it.
+#[test]
+fn b18_what_is_read_after_the_yes_was_on_the_card() {
+    const COUNT: &str = r#"
+[[operations]]
+id = "count"
+risk = "read"
+reads = ["clipboard"]
+ai = "offered"
+ai_description = "Counts the words that were copied."
+timeout_ms = 1000
+state = "ready"
+"#;
+    let execute = |call: UncheckedCall, context: &Context| {
+        call.recheck(&[])?;
+        wait_for(context.platform().clipboard().read(MayAsk::No))?;
+        Ok(Outcome::default())
+    };
+    type Prepare = fn(Input, &Context) -> Result<ResolvedCall, Problem>;
+    let silent: Prepare = |input, context| Ok(context.call(input).does("Counts words"));
+    let honest: Prepare = |input, context| {
+        let call = context.call(input).does("Counts words");
+        Ok(call.read(ReadSource::Clipboard, "The text you copied"))
+    };
+    for (prepare, read) in [(silent, 0), (honest, 1)] {
+        let desk = desk();
+        let (spec, fake) = (victim(COUNT, "here"), desk.fake());
+        let handlers = ActionHandlers::new("victim").on("count", Scripted { prepare, execute });
+        let bench = Bench::new(&spec, &handlers, "count");
+        let context = bench.context(&fake).started_by(model(), Trigger::Enter);
+        assert!(bench.run(Input::default(), &context).is_err());
+        assert_eq!(desk.lines(), vec!["read the clipboard"; read]);
+    }
 }

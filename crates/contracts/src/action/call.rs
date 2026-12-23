@@ -1,9 +1,12 @@
 use std::ops::Deref;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use super::guard::Running;
 use super::operation::reach;
 use super::{
     AiUse, Caller, Input, LinkKind, Operation, OperationRef, Reach, ReadSource, Risk, Target,
@@ -90,13 +93,6 @@ impl ResolvedCall {
         }
     }
 
-    /// Whether the person was told about exactly this thing.
-    pub(super) fn names(&self, kinds: &[TargetKind], id: &str) -> bool {
-        self.targets
-            .iter()
-            .any(|target| kinds.contains(&target.kind) && target.id == id)
-    }
-
     #[must_use]
     pub fn does(mut self, sentence: impl Into<String>) -> Self {
         self.does = sentence.into();
@@ -179,13 +175,22 @@ impl Deref for CheckedCall {
 /// relaxed read or `Approval::redeem` makes one.
 ///
 /// It opens only after the targets were looked at again, so that this step
-/// cannot be forgotten. The launcher runs it at once and never keeps one.
+/// cannot be forgotten. The `Context` that comes with it lets nothing be
+/// changed, shown or sent before that. The launcher runs it at once and never
+/// keeps one.
 #[derive(Debug)]
-pub struct UncheckedCall(CheckedCall);
+pub struct UncheckedCall {
+    call: CheckedCall,
+    /// Shared with the guard.
+    opened: Arc<AtomicBool>,
+}
 
 impl UncheckedCall {
     pub(crate) fn approved(call: CheckedCall) -> Self {
-        Self(call)
+        Self {
+            call,
+            opened: Arc::default(),
+        }
     }
 
     /// The person started it. A model's step never gets through here, and
@@ -211,7 +216,7 @@ impl UncheckedCall {
         if needs == Needs::Hold && !press.is_full_hold() {
             return Err(ApprovalError::HeldTooShort);
         }
-        Ok(Self(call))
+        Ok(Self::approved(call))
     }
 
     /// A model's step that the person allowed for good by relaxing the rule for
@@ -230,29 +235,33 @@ impl UncheckedCall {
             && call.confirm.is_none()
             && (spec.reads.is_empty() || goes_to.is_none());
         if allowed {
-            Ok(Self(call))
+            Ok(Self::approved(call))
         } else {
             Err(ApprovalError::Missing)
         }
     }
 
     /// What the guard goes by. Nothing for the call of another operation.
-    pub(super) fn running(&self, operation: &OperationRef) -> Option<ResolvedCall> {
-        (self.0.operation == *operation).then(|| self.0.call.clone())
+    pub(super) fn running(&self, operation: &OperationRef) -> Option<Running> {
+        (self.call.operation == *operation).then(|| Running {
+            call: self.call.call.clone(),
+            opened: Arc::clone(&self.opened),
+            made: Mutex::default(),
+        })
     }
 
     pub fn caller(&self) -> &Caller {
-        &self.0.caller
+        self.call.caller()
     }
 
     pub fn trigger(&self) -> Trigger {
-        self.0.trigger
+        self.call.trigger()
     }
 
     /// What to look at again. The facts stay hidden, because they have to come
     /// from the system and not from here.
     pub fn wanted(&self) -> impl Iterator<Item = (TargetKind, &str)> {
-        self.0
+        self.call
             .targets
             .iter()
             .map(|target| (target.kind, target.id.as_str()))
@@ -261,9 +270,10 @@ impl UncheckedCall {
     /// Opens the call if every target is still what it was. A call without
     /// targets opens with `recheck(&[])`.
     pub fn recheck(self, now: &[Target]) -> Result<ResolvedCall, Problem> {
-        let changes = compare(&self.0.targets, now);
+        let changes = compare(&self.call.targets, now);
         if changes.is_empty() {
-            Ok(self.0.call)
+            self.opened.store(true, Ordering::Release);
+            Ok(self.call.call)
         } else {
             Err(Problem::Changed { changes })
         }

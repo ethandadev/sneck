@@ -3,7 +3,7 @@
 use std::sync::Mutex;
 
 use sneck_contracts::action::{
-    ActionHandlers, Context, Difference, Handler, Input, Outcome, ResolvedCall, Target,
+    ActionHandlers, Context, Difference, Handler, Input, Outcome, ReadSource, ResolvedCall, Target,
     UncheckedCall,
 };
 use sneck_contracts::capability::{Later, Trash, TrashSummary};
@@ -88,6 +88,7 @@ impl Handler for EmptyTrash {
             Ok(context
                 .call(input)
                 .does(format!("Deletes {} items, {bytes}", summary.items))
+                .read(ReadSource::FileNames, "The names of what is in it")
                 .target(target))
         })
     }

@@ -27,11 +27,32 @@
 
    A `Press` is made from the launcher's clock and cannot be copied, so one press or one hold answers one thing. Its first end counts, and a press without an end is never a hold. A `CheckedCall` remembers whom it was checked for, so a call of a person is not one of a model.
 5. `Context::to_execute` takes the `UncheckedCall` and makes the context for `execute`.
-6. `execute` opens the call with `recheck`, which compares the targets as they are now. `wanted` says what to look up again, without the old facts. If a fact differs, the answer is `Problem::Changed`, "This changed, approve again", and nothing was done.
-
-A handler gets everything through `Context`: the platform, the clock, chance, saved records and the internet. A guard stands in front of all of it and refuses what the registry entry and the running call do not cover. During `prepare` nothing can be changed, shown or sent. During `execute` a call with risk `read` cannot change anything, only a call with risk `destroy` can delete for good, a private source has to be in `reads`, a request goes only to a place in `sends`, and a link, file or folder is opened only if it is a target of the call. The guard limits mistakes in our own actions. It cannot hold back code that calls the system without it, so reviews have to keep that out.
+6. `execute` opens the call with `recheck`, which compares the targets as they are now. `wanted` says what to look up again, without the old facts. If a fact differs, the answer is `Problem::Changed`, "This changed, approve again", and nothing was done. Until `recheck` has succeeded, the call can only look at things.
 
 An operation that only calculates is a plain function passed to `calculate`. An action that understands typed text, such as "todo buy milk", adds `typed`. One that has to run when Sneck starts adds `at_start`.
+
+## The guard
+
+A handler gets everything through `Context`: the platform, the clock, chance, saved records, settings and the internet. A guard stands in front of all of it and answers `Blocked` to what the registry entry and the running call do not cover. `action/guard.rs` has one line for each method.
+
+| What a method does | When it is let through |
+|---|---|
+| Reads something private | The entry has the source in `reads`. While a call runs, the call also has a `ReadNote` for it, so that the card says so. `files` covers `file-names`. |
+| Takes over the screen or lets the system ask for a permission (`MayAsk::Yes`) | As for reading, and only after `recheck` and not on a key press |
+| Sends a copy command to another app | As for reading, in `prepare` when a person pressed Enter, or after `recheck` |
+| Shows or plays something | After `recheck` |
+| Changes something | After `recheck`, with risk `change` or `destroy`, and the call has exactly this thing as a target, with the same facts |
+| Destroys something | The same with risk `destroy` |
+| Sends something | After `recheck`, to a host in `sends` |
+| Belongs to the launcher | Never |
+
+- **Targets.** The types in `capability` make their own targets, for example `RunningApp::target`, `FileInfo::target` and `Themes::target`. Use those, because the guard compares with them. `AppInfo::target` is for opening an app or opening something with it. A new file is named by its full path, or by the folder it goes into. A method that does not say what it acts on, such as `Lock::lock`, needs any target of the kind `computer`, and `Clipboard::write` needs one of the kind `clipboard`.
+- **Files that a call made.** While it runs, a call may go on with a file that it created, moved or changed itself, so a rename in two steps works.
+- **What was in front.** `Context::front` has the app and window that were in front when the launcher opened. That is private, so it needs `apps` in `reads`. `Context::launcher_screen` needs nothing.
+- **Settings.** `Context::setting` reads one setting and needs `saved` in `reads`. No operation can change a setting.
+- **Records.** Deleting or changing an existing record needs risk `change`, and `destroy` in the clipboard history and the search history, where nothing brings it back. An operation that deletes a record with risk `change` therefore has to offer Undo. The call names the record as `Record::target` does, except in a collection that is only kept while it is useful, such as timers. Rates, the search history and the places for the weather can be added to with risk `read`. The journal, the network log, chats and the data of extensions belong to the launcher.
+
+The guard limits mistakes in our own actions and what a model or an extension can talk them into. It goes by what a call names and not by what a handler has in mind, and it cannot hold back code that calls the system without it. During `prepare` it lets everything in `reads` through and cannot tell whether the call will say so. Reviews have to look for both.
 
 `crates/contracts/tests/sketches` has actions 10, 18, 27, 33, 62, 71 and 97 written this way, with tests. They show the shape and are not the shipped actions. `bypasses.rs` in the same folder has one test for each way around the approval that was found so far. Two of them show a rule that other code has to keep: `Paste` in `crates/platform` compares the number of the clipboard, and the launcher compares `revision`.
 

@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -7,12 +8,13 @@ use super::guard::Guard;
 use super::{
     ActionSpec, Input, Operation, OperationRef, OperationSpec, ResolvedCall, State, UncheckedCall,
 };
-use crate::capability::{Front, Missing, Platform};
+use crate::capability::{Answer, CapabilityError, Front, Missing, Platform};
 use crate::clock::Clock;
 use crate::names::{ActionId, ConversationId, FieldName, HandlerId, OperationId, ToolCallId};
 use crate::outbound::Outbound;
 use crate::problem::Problem;
 use crate::random::{Chance, SecureRandom};
+use crate::settings::{AnySetting, Reading, Setting, SettingsReader};
 use crate::storage::Records;
 use crate::task::{BoxFuture, Cancellation};
 use crate::value::{TextRange, Value};
@@ -67,10 +69,6 @@ pub struct Context<'a> {
     pub operation: &'a OperationRef,
     pub spec: &'a OperationSpec,
     guard: Guard<'a>,
-    pub caller: Caller,
-    pub trigger: Trigger,
-    /// What was in front when the launcher opened.
-    pub front: Front,
     pub cancel: Cancellation,
 }
 
@@ -84,30 +82,80 @@ impl<'a> Context<'a> {
             guard: Guard {
                 services,
                 spec,
+                caller: Caller::Person,
+                trigger: Trigger::Enter,
+                front: Front::default(),
                 running: None,
             },
-            caller: Caller::Person,
-            trigger: Trigger::Enter,
-            front: Front::default(),
             cancel: Cancellation::default(),
         }
     }
 
-    /// The same for `execute`, where this one call may change what its risk says
-    /// and send to the places it named.
+    /// For somebody else, or for a key that is no Enter.
+    #[must_use]
+    pub fn started_by(mut self, caller: Caller, trigger: Trigger) -> Self {
+        self.guard.caller = caller;
+        self.guard.trigger = trigger;
+        self
+    }
+
+    /// With what was in front when the launcher opened.
+    #[must_use]
+    pub fn in_front(mut self, front: Front) -> Self {
+        self.guard.front = front;
+        self
+    }
+
+    /// The same for `execute`. Once `recheck` has opened this one call, it may
+    /// change the things it names, as far as its risk goes, and send to the
+    /// places it names.
     #[must_use]
     pub fn to_execute(&self, call: &UncheckedCall) -> Self {
         Self {
             guard: Guard {
+                services: self.guard.services,
+                spec: self.spec,
+                caller: call.caller().clone(),
+                trigger: call.trigger(),
+                front: self.guard.front.clone(),
                 running: call.running(self.operation),
-                ..self.guard
             },
-            caller: call.caller().clone(),
-            trigger: call.trigger(),
-            front: self.front.clone(),
             cancel: self.cancel.clone(),
             ..*self
         }
+    }
+
+    pub fn caller(&self) -> &Caller {
+        &self.guard.caller
+    }
+
+    pub fn trigger(&self) -> Trigger {
+        self.guard.trigger
+    }
+
+    /// The app and the window that were in front when the launcher opened. This
+    /// is something private, so `reads` has `apps`.
+    pub fn front(&self) -> Answer<&Front> {
+        self.guard.front()
+    }
+
+    /// The screen the launcher opened on, for drawing over it.
+    pub fn launcher_screen(&self) -> u32 {
+        self.guard.front.screen
+    }
+
+    /// One setting, such as the notes file, and what is wrong with it if the file
+    /// has something else there. This needs `saved` in `reads`.
+    pub fn setting<T>(&self, setting: &Setting<T>) -> Answer<Reading<T>>
+    where
+        Setting<T>: AnySetting,
+        T: DeserializeOwned,
+    {
+        let Reading { value, problem } = self.guard.settings().read(setting)?;
+        let value = serde_json::from_value(value.0).map_err(|error| {
+            CapabilityError::failed(format!("{} cannot be read: {error}", setting.key))
+        })?;
+        Ok(Reading { value, problem })
     }
 
     /// A call of this operation with nothing filled in but its input.
@@ -153,6 +201,10 @@ pub trait Services: Send + Sync {
     }
 
     fn records(&self) -> &dyn Records {
+        &Missing
+    }
+
+    fn settings(&self) -> &dyn SettingsReader {
         &Missing
     }
 

@@ -158,13 +158,24 @@ pub enum ReadSource {
     /// Which files there are, their names and sizes.
     FileNames,
     Screen,
-    /// Which apps are open or installed.
+    /// Which apps are open or installed, and which app and window were in front.
     Apps,
     Processes,
     Network,
+    /// The model of the computer, and the names of its drives, speakers and
+    /// microphones.
     Computer,
-    /// To-dos, notes, reminders and other things saved in Sneck.
+    /// To-dos, notes, reminders and other things saved in Sneck, and its
+    /// settings.
     Saved,
+}
+
+impl ReadSource {
+    /// Whether whoever may read this may read the other too. Who may look inside
+    /// files may also know their names.
+    pub fn covers(self, other: Self) -> bool {
+        self == other || (self, other) == (Self::Files, Self::FileNames)
+    }
 }
 
 /// A place an operation may contact. Any place sees the internet address of
@@ -417,7 +428,7 @@ impl Operation {
         if let Some(note) = call
             .reads
             .iter()
-            .find(|note| !spec.reads.contains(&note.from))
+            .find(|note| !spec.reads.iter().any(|from| from.covers(note.from)))
         {
             return Err(format!("it reads {:?}, which is not declared", note.from));
         }

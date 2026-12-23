@@ -16,6 +16,13 @@ pub struct AppInfo {
     pub path: Option<String>,
 }
 
+impl AppInfo {
+    /// For opening it, or for opening something with it.
+    pub fn target(&self) -> Target {
+        Target::new(TargetKind::App, self.id.as_str(), &self.name)
+    }
+}
+
 /// An app that is open. Process ids are used again, so only the id together
 /// with the start time means one app.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -64,12 +71,14 @@ pub trait Apps: Send + Sync {
         unsupported_later()
     }
 
-    /// Opens the app, or brings it to the front if it is open.
+    /// Opens the app, or brings it to the front if it is open. The call has it as
+    /// `AppInfo::target`.
     fn launch<'a>(&'a self, _app: &'a AppId) -> Later<'a, ()> {
         unsupported_later()
     }
 
-    /// Opens something, with the usual app if none is named.
+    /// Opens something, with the usual app if none is named. The call has a named
+    /// one as `AppInfo::target`.
     fn open<'a>(&'a self, _what: &'a OpenTarget, _with: Option<&'a AppId>) -> Later<'a, ()> {
         unsupported_later()
     }

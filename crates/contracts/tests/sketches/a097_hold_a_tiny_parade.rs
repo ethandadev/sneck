@@ -63,7 +63,7 @@ impl Handler for March {
             };
             let overlay = OverlayRequest {
                 drawing: "parade".to_owned(),
-                screen: context.front.screen,
+                screen: context.launcher_screen(),
                 length_ms: 3000,
                 motion,
                 crosses: Some(PARADE),
@@ -108,11 +108,10 @@ fn marches_on_the_screen_of_the_launcher_and_respects_reduced_motion() {
     let mut fake = Fake::on(System::Windows);
     fake.appearance = Box::new(Calm);
     fake.overlays = Box::new(shown);
-    let mut context = bench.context(&fake);
-    context.front = Front {
+    let context = bench.context(&fake).in_front(Front {
         screen: 2,
         ..Front::default()
-    };
+    });
     bench.run(Input::default(), &context).unwrap();
     let expected = OverlayRequest {
         drawing: "parade".to_owned(),

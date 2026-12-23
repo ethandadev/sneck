@@ -18,6 +18,7 @@ use serde::de::DeserializeOwned;
 use toml::{Table, Value};
 use ts_rs::TS;
 
+use crate::capability::{Answer, Missing};
 use crate::typescript::Definitions;
 use crate::value::Json;
 
@@ -107,6 +108,19 @@ impl<T: TS + Serialize + DeserializeOwned + 'static> AnySetting for Setting<T> {
     fn define(&self, definitions: &mut Definitions) -> String {
         definitions.add::<T>();
         definitions.name::<T>()
+    }
+}
+
+/// What the settings are right now. An operation gets them through
+/// `Context::setting`. Only the settings window changes one.
+pub trait SettingsReader: Send + Sync {
+    fn read(&self, setting: &dyn AnySetting) -> Answer<Reading<Json>>;
+}
+
+/// Without any file every setting is at its default.
+impl SettingsReader for Missing {
+    fn read(&self, setting: &dyn AnySetting) -> Answer<Reading<Json>> {
+        Ok(setting.read(&Document::new()))
     }
 }
 
