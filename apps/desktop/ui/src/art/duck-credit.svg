@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 112" fill="var(--sneck-line)">
+  <path fill-rule="evenodd" d="M73.1 57A24 24 0 1 1 96.9 51.1 27 27 0 0 1 95 105H46A40 40 0 0 1 6 65V45l24 12zM87 27v4h12v-4zM79.9 79.1l-6.7 14.6 11.7 5.9L92 85.5l7.1 14.1 11.7-5.9-6.7-14.6a14 14 0 1 0-24.2 0z"/>
+  <path d="M102 28h10l8 4v5h-18zM100 39.5h13l-3 6h-13z"/>
+  <path fill="var(--sneck-border-control)" fill-rule="evenodd" d="M83.8 79.2a11 11 0 1 1 16.4 0l6.6 13.2-6.4 3.2L94 82.8a11 11 0 0 1-4 0l-6.4 12.8-6.4-3.2zM92 68a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/>
+  <path d="M40 54L26 26l7.2-3.6L49 54zM24.7 23.3l7.1-3.6-8.3-7.6z"/>
+</svg>
