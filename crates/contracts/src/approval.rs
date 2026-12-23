@@ -18,7 +18,8 @@ use crate::value::Timestamp;
 /// Counted from the moment the card was made, because that is how old its facts
 /// are.
 pub const LIFETIME: Duration = Duration::from_secs(5 * 60);
-/// The card ignores every key and click for this long after it appears.
+/// The card ignores every key and click for this long after it appears, and so
+/// does the launcher.
 pub const CARD_DEAF: Duration = Duration::from_millis(700);
 /// How long to hold before something is destroyed.
 pub const HOLD: Duration = Duration::from_millis(1200);
@@ -34,19 +35,45 @@ impl CallHash {
     }
 }
 
-/// When a key or button went down and when it came up. Both moments come from
-/// the launcher's own clock, when the window reports them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Hold {
-    pub pressed: Moment,
-    pub released: Moment,
+/// One press of a key or button, or one tap or click. Both moments come from the
+/// launcher's own clock, when the window reports them.
+///
+/// It cannot be copied, and whoever looks at it takes it, so one press or one
+/// hold answers one thing.
+#[derive(Debug)]
+pub struct Press {
+    began: Moment,
+    ended: Moment,
 }
 
-impl Hold {
-    pub fn is_complete(self) -> bool {
-        self.released
+impl Press {
+    /// It went down just now.
+    pub fn new(now: Moment) -> Self {
+        Self {
+            began: now,
+            ended: now,
+        }
+    }
+
+    /// The same press when the key came up again, or when its bar was full.
+    #[must_use]
+    pub fn released(self, now: Moment) -> Self {
+        Self { ended: now, ..self }
+    }
+
+    /// Whether it began later than `wait` after the thing it answers appeared.
+    /// What was already down then was meant for something else.
+    pub(crate) fn answers(&self, shown: Moment, wait: Duration) -> bool {
+        self.began
             .elapsed
-            .checked_sub(self.pressed.elapsed)
+            .checked_sub(shown.elapsed)
+            .is_some_and(|passed| passed > wait)
+    }
+
+    pub(crate) fn is_full_hold(&self) -> bool {
+        self.ended
+            .elapsed
+            .checked_sub(self.began.elapsed)
             .is_some_and(|held| held >= HOLD)
     }
 }
@@ -65,6 +92,9 @@ pub enum ApprovalError {
     Missing,
     #[error("Hold it until the bar is full")]
     HeldTooShort,
+    /// The press began before the thing it answers could be read.
+    #[error("That was too early. Look at it and press again")]
+    TooEarly,
     #[error("This approval is too old. Approve it again")]
     Expired,
     #[error("This is not what was approved")]
@@ -131,6 +161,7 @@ pub struct PendingApproval {
     hash: CallHash,
     step: Step,
     asked: Moment,
+    shown: Option<Moment>,
     answered: bool,
 }
 
@@ -150,6 +181,7 @@ impl PendingApproval {
             hash,
             step,
             asked: now,
+            shown: None,
             answered: false,
         }
     }
@@ -158,19 +190,32 @@ impl PendingApproval {
         &self.card
     }
 
+    /// The window has the card on the screen now. Until then every answer is
+    /// `TooEarly`. If the window shows it again, the wait begins again.
+    pub fn shown(&mut self, now: Moment) {
+        self.shown = Some(now);
+    }
+
     /// The person's answer. Only a choice that is on the card and runs the call
-    /// gives an approval, and only once. A hold that was too short leaves the
-    /// card as it was, so that the person can hold again.
+    /// gives an approval, and only once. A press that came too early and a hold
+    /// that was too short leave the card as it was, so that the person can press
+    /// again.
     pub fn answer(
         &mut self,
         choice: ApprovalChoice,
-        hold: Option<Hold>,
+        press: Press,
     ) -> Result<Approval, ApprovalError> {
         let question = &self.card.question;
+        if self.answered || !question.choices.contains(&choice) {
+            return Err(ApprovalError::Missing);
+        }
+        if !self
+            .shown
+            .is_some_and(|shown| press.answers(shown, CARD_DEAF))
+        {
+            return Err(ApprovalError::TooEarly);
+        }
         let result = match choice {
-            _ if self.answered || !question.choices.contains(&choice) => {
-                return Err(ApprovalError::Missing);
-            }
             ApprovalChoice::RunAndShow => ResultUse::ShowOnly,
             ApprovalChoice::RunAndSend => ResultUse::Send(question.result_goes_to.clone()),
             ApprovalChoice::Skip | ApprovalChoice::Stop => {
@@ -178,7 +223,7 @@ impl PendingApproval {
                 return Err(ApprovalError::Missing);
             }
         };
-        if question.call.needs() == Needs::Hold && !hold.is_some_and(Hold::is_complete) {
+        if question.call.needs() == Needs::Hold && !press.is_full_hold() {
             return Err(ApprovalError::HeldTooShort);
         }
         self.answered = true;

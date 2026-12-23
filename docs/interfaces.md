@@ -19,19 +19,35 @@
 
 1. The launcher collects the input and calls `OperationSpec::accept`, which fills in defaults and refuses what does not fit. Input from a model goes the same way.
 2. The handler's `prepare` looks up the exact targets and returns a `ResolvedCall`. It changes nothing.
-3. `OperationSpec::check` refuses a call that belongs to another operation or goes beyond its registry entry: another host, an undeclared input, something private that is not listed, a link that the call does not name, a change without a target, or anything online while the person is still typing.
+3. `Operation::check` refuses a call that belongs to another operation, or to the same one in another action, and a call that goes beyond its registry entry: another host, an undeclared input, something private that is not listed, a link without a word about where it leads, a change without a target, or anything online while the person is still typing. For a model it also refuses an operation that is not offered to the AI. `Operation` joins the entry with its whole name, so the launcher looks it up once and uses it for every step here.
 4. The call becomes an `UncheckedCall`, which `execute` asks for. There are three ways to get one:
-   - `UncheckedCall::by_person`, for what a person started. `ResolvedCall::needs` says how. One press is enough for Read and Change. A call with a `confirm` question needs a second press after it was shown. Destroy needs a hold of 1.2 seconds after it was shown, and the launcher measures it.
-   - `PendingApproval::answer` and `Approval::redeem`, for what a model asked for. The approval window shows the card. `redeem` opens only the call with the same hash, for the same step, within 5 minutes, once. It also says whether the model may see the result. If the step destroys something, a yes needs the hold too.
+   - `UncheckedCall::by_person`, for what a person started. `ResolvedCall::needs` says how. One press is enough for Read and Change. A call with a `confirm` question needs a second press after it was shown. Destroy needs a hold of 1.2 seconds after it was shown, and the launcher measures it. A press that began before `operation.shown` arrived is refused.
+   - `PendingApproval::answer` and `Approval::redeem`, for what a model asked for. The approval window shows the card and says so with `approval.shown`. The launcher then refuses every answer that began earlier than 0.7 seconds after that. `redeem` opens only the call with the same hash, for the same step, within 5 minutes, once. It also says whether the model may see the result. If the step destroys something, a yes needs the hold too.
    - `UncheckedCall::by_relaxed_read`, for a model's step that only reads, when the person has allowed that for good. It refuses everything that goes online, asks a question or belongs to an extension, and everything private if the model is not on this computer.
+
+   A `Press` is made from the launcher's clock and cannot be copied, so one press or one hold answers one thing.
 5. `Context::to_execute` takes the `UncheckedCall` and makes the context for `execute`.
 6. `execute` opens the call with `recheck`, which compares the targets as they are now. `wanted` says what to look up again, without the old facts. If a fact differs, the answer is `Problem::Changed`, "This changed, approve again", and nothing was done.
 
-A handler gets everything through `Context`: the platform, the clock, chance, saved records and the internet. A guard stands in front of all of it and refuses what the registry entry and the running call do not cover. During `prepare` nothing can be changed, shown or sent. During `execute` a call with risk `read` cannot change anything, only a call with risk `destroy` can delete for good, a private source has to be in `reads`, and a request goes only to a place in `sends`. The guard limits mistakes in our own actions. It cannot hold back code that calls the system without it, so reviews have to keep that out.
+A handler gets everything through `Context`: the platform, the clock, chance, saved records and the internet. A guard stands in front of all of it and refuses what the registry entry and the running call do not cover. During `prepare` nothing can be changed, shown or sent. During `execute` a call with risk `read` cannot change anything, only a call with risk `destroy` can delete for good, a private source has to be in `reads`, a request goes only to a place in `sends`, and a link, file or folder is opened only if it is a target of the call. The guard limits mistakes in our own actions. It cannot hold back code that calls the system without it, so reviews have to keep that out.
 
 An operation that only calculates is a plain function passed to `calculate`. An action that understands typed text, such as "todo buy milk", adds `typed`. One that has to run when Sneck starts adds `at_start`.
 
 `crates/contracts/tests/sketches` has actions 10, 18, 27, 33, 62, 71 and 97 written this way, with tests. They show the shape and are not the shipped actions. `bypasses.rs` in the same folder has one test for each way around the approval that was found so far. Two of them show a rule that other code has to keep: `Paste` in `crates/platform` compares the number of the clipboard, and the launcher compares `revision`.
+
+## Links
+
+`LinkKind::of` says what a link leads to, and nothing else in the code decides that.
+
+| Kind | Links | Reach | Who may open it |
+|---|---|---|---|
+| `web` | `http`, `https` | outside, and its host is in `sends` | everybody |
+| `mail` | `mailto` | outside, because all it carries leaves, although no host is named | everybody |
+| `settings` | `ms-settings` and `x-apple.systempreferences`, with nothing but the name of a page | computer | a person |
+| `app` | every other scheme | unseen, and the row says so | a person |
+| none | links that run or install something, such as `javascript`, `data`, `file`, `ms-msdt` or `search-ms`, and links that are not written plainly | | nobody |
+
+An operation that opens links has the kinds other than `web` in `opens`, and the call has the whole link as a target of kind `link`. An entry that is offered to the AI cannot have `settings` or `app` there. A quick link of the person's own can be of any kind in the table, so opening one is an operation that is not offered to the AI. The tool that opens a link for a model is another one.
 
 ## Views
 
@@ -75,7 +91,7 @@ Search results and the reply to Enter follow two numbers. `generation` counts wh
 
 Every list below has one line for each entry, so nobody has to change a line that somebody else needs. If git still reports a conflict because two branches added in the same place, keep both lines.
 
-**An action.** Add a table to `crates/actions/catalog.toml`, and a file in `crates/actions/src` with a function that returns its `ActionHandlers`. Tests call `ActionSpec::faults` and `ActionHandlers::faults`, which name every mistake. No file here changes.
+**An action.** Add a table to `crates/actions/catalog.toml`, and a file in `crates/actions/src` with a function that returns its `ActionHandlers`. `reads` is for what the code asks for itself. A selection or a copied text that only fills a field for the person is in `fill_from` and not in `reads`, because `reads` makes every step of a cloud model ask. Tests call `ActionSpec::faults` and `ActionHandlers::faults`, which name every mistake. No file here changes.
 
 **A method of a capability.** Add it to the trait in `capability/<name>.rs` with a body that answers `unsupported_later()`. Add its line in `action/guard.rs`, which says what a call needs to use it. Then add it for each system in `crates/platform`. The lint `clippy::missing_trait_methods` fails for a method without a line in the guard and lists what a system still lacks.
 
@@ -103,13 +119,15 @@ SNECK_WRITE=1 scripts/with-compile-lock.sh cargo test -p sneck-contracts --test 
 
 - **Messages.** A new message or a new optional field is safe. Anything that an older build would misread needs a higher `PROTOCOL`. The launcher and its child processes ship together, so this only catches a mixed installation.
 - **The hash.** A test holds the known hash of one call. If a change to `ResolvedCall` moves it, raise the number in the purpose text in `approval.rs`.
+- **Saved entries.** The stamp of an alias, a quick link or a snippet has a hash of the entry as it stands in the file, without fields at their default. So a new field needs a default, and a default never changes. A test holds the known hash of one entry.
 - **The database.** Add an `Upgrade` with the next number. Never edit an old one. Make a backup first, and run all upgrades in one transaction. A database from a newer version is refused and left alone.
-- **Settings files.** Unknown keys, unknown values and values of the wrong type stay in the file. A file from a newer version is read and never written. Comments are lost when Sneck changes a file.
+- **Settings files.** Unknown keys, unknown values and values of the wrong type stay in the file, dates included. A file from a newer version is read and never written. Comments are lost when Sneck changes a file.
 
 ## Not here yet
 
 These only add to what is here and come with the milestones that need them:
 
+- Work that becomes due while Sneck runs: timers, reminders, work sessions and whatever else actions 51 to 54 wait for. `at_start` runs once and only finishes what a crash or a quit left half done, and `Power::watch` and `Notifications::watch` belong to the launcher. If your action needs this, stop and ask instead of building a way around it.
 - For extensions: a tool that asks the person before it runs, `AI.ask`, sign-in, menu bar commands and moving windows.
 - Buttons in the short message of an extension, the app that opens a file by default, and a handler for a field that gets the keyboard. Until then the wrapper for extensions has to say plainly that these are not supported.
 - Making a quick link or a snippet from the launcher, the preview of a file, a dialog that picks or saves a file, and Apple's own color picker.

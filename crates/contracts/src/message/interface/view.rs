@@ -88,7 +88,9 @@ pub struct ViewLost {
 }
 
 /// The person pressed a link in a text. Nothing in a view leads anywhere by
-/// itself. Every link is drawn as leaving, with its full address.
+/// itself. Every link is drawn as leaving, with its full address. The launcher
+/// opens only what `LinkKind::of` knows as `web` or `mail`, because the text can
+/// come from anywhere.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct OpenViewLink {
     pub view: ViewId,

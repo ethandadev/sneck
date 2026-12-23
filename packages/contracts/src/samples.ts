@@ -556,6 +556,11 @@ export const interfaceNotices: Notices<sneck.InterfaceNotices> = {
       }
     }
   ],
+  "approval.shown": [
+    {
+      "id": "a1"
+    }
+  ],
   "cancel": [
     {
       "id": 3
@@ -610,6 +615,11 @@ export const interfaceNotices: Notices<sneck.InterfaceNotices> = {
       },
       "started_by": null,
       "to": "www.ecb.europa.eu"
+    }
+  ],
+  "operation.shown": [
+    {
+      "id": "p1"
     }
   ],
   "overlay.draw": [
@@ -1428,6 +1438,7 @@ export const actionSpecSamples: sneck.ActionSpec[] = [
         "id": "empty",
         "input": [],
         "launcher": "stays",
+        "opens": [],
         "output": {
           "secret": false,
           "text": false,
@@ -1467,7 +1478,7 @@ export const actionSpecSamples: sneck.ActionSpec[] = [
   },
   {
     "credits": [],
-    "does": "Opens a web address in the browser",
+    "does": "Opens a web address or another app",
     "group": "launcher",
     "id": "open-link",
     "keywords": [],
@@ -1495,6 +1506,11 @@ export const actionSpecSamples: sneck.ActionSpec[] = [
           }
         ],
         "launcher": "hides-first",
+        "opens": [
+          "mail",
+          "settings",
+          "app"
+        ],
         "output": {
           "secret": false,
           "text": false,
@@ -1523,7 +1539,7 @@ export const actionSpecSamples: sneck.ActionSpec[] = [
       "macos",
       "windows"
     ],
-    "reach": "outside",
+    "reach": "unseen",
     "title": "Open a link",
     "undo": false,
     "view": "none"

@@ -5,18 +5,20 @@ mod call;
 mod guard;
 mod handler;
 mod input;
+mod link;
 mod operation;
 mod target;
 
-pub use call::{Needs, Outgoing, Press, ReadNote, ResolvedCall, UncheckedCall};
+pub use call::{Needs, Outgoing, ReadNote, ResolvedCall, UncheckedCall};
 pub use handler::{
     ActionHandlers, AtStart, Caller, Context, Handler, Invocation, Outcome, Output, Recognize,
     Screen, ScreenCall, ScreenSink, Services, Takes, Trigger, Typed, calculate,
 };
 pub use input::{Choice, FieldKind, FillFrom, Input, InputField, InputSource};
+pub use link::LinkKind;
 pub use operation::{
-    AiUse, LauncherWindow, OfInput, OperationRef, OperationSpec, OutputSpec, PermissionNeed, Reach,
-    ReadSource, Risk, SendsHost, SendsTo, State,
+    AiUse, LauncherWindow, OfInput, Operation, OperationRef, OperationSpec, OutputSpec,
+    PermissionNeed, Reach, ReadSource, Risk, SendsHost, SendsTo, State,
 };
 pub use target::{Change, Difference, Target, TargetKind, compare};
 

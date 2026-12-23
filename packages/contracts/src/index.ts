@@ -163,6 +163,10 @@ export type InterfaceNotices = {
     from: "launcher";
     params: ShowApproval;
   };
+  "approval.shown": {
+    from: "approval-window";
+    params: ApprovalShown;
+  };
   "approval.close": {
     from: "launcher";
     params: CloseApproval;
@@ -170,6 +174,10 @@ export type InterfaceNotices = {
   "approval.hold": {
     from: "approval-window";
     params: ApprovalHold;
+  };
+  "operation.shown": {
+    from: "main-window";
+    params: PreparedShown;
   };
   "operation.hold": {
     from: "main-window";
@@ -523,9 +531,11 @@ values: { [key in string]: Json },
 problems: { [key in string]: string }, };
 
 /**
- * Works once for each card. For a step that destroys something, a yes counts
- * only after a complete hold. After one that was too short the card goes on
- * waiting, and the reply is the problem `NotApproved`.
+ * Works once for each card, and is sent when a key or button goes down. For a
+ * step that destroys something, a yes counts only after a complete hold, and
+ * each hold counts once. After one that was too short, and after a press that
+ * was too early, the card goes on waiting and the reply is the problem
+ * `NotApproved`.
  */
 export type AnswerApproval = { id: ApprovalId, choice: ApprovalChoice, };
 
@@ -556,11 +566,12 @@ number: string, reach: Reach, expires_at: Timestamp, question: ApprovalQuestion,
 
 export type ApprovalChoice = "run-and-show" | "run-and-send" | "skip" | "stop";
 
-export type ApprovalError = "missing" | "held-too-short" | "expired" | "other-call" | "other-step";
+export type ApprovalError = "missing" | "held-too-short" | "too-early" | "expired" | "other-call" | "other-step";
 
 /**
  * The key or button that destroys was pressed or let go. The launcher measures
- * the time itself.
+ * the time itself. A key that was already down when the card appeared, and
+ * whatever it repeats, is no press and is not reported.
  */
 export type ApprovalHold = { id: ApprovalId, held: boolean, };
 
@@ -593,6 +604,13 @@ result_goes_to?: HostName | null,
  * In this order. The card opens with none of them selected.
  */
 choices: Array<ApprovalChoice>, };
+
+/**
+ * The whole card is on the screen now, for the first time or again after it was
+ * covered. The launcher refuses every answer that began before this or within
+ * `CARD_DEAF` after it.
+ */
+export type ApprovalShown = { id: ApprovalId, };
 
 export type ApprovalTaken = Record<symbol, never>;
 
@@ -786,9 +804,10 @@ export type CommandMode = "view" | "no-view";
 export type CommandName = string;
 
 /**
- * Runs a prepared call after the second press or the complete hold. Works once.
- * After a hold that was too short the call goes on waiting, and the reply is
- * the problem `NotApproved`.
+ * Runs a prepared call after the second press or the complete hold. Works once,
+ * and each press and each hold counts once. After a press that was too early,
+ * and after a hold that was too short, the call goes on waiting and the reply
+ * is the problem `NotApproved`.
  */
 export type ConfirmPrepared = { id: PreparedId, };
 
@@ -1207,7 +1226,9 @@ export type HideWindow = Record<symbol, never>;
 
 /**
  * The key or button was pressed or let go. The launcher measures the time
- * between this and `operation.confirm` itself.
+ * between this and `operation.confirm` itself. The Enter that prepared the call
+ * is still down when the call appears. It and whatever it repeats is no press
+ * and is not reported.
  */
 export type HoldChanged = { id: PreparedId, held: boolean, };
 
@@ -1352,6 +1373,11 @@ export type LeaveCommand = { clears_search: boolean, };
  */
 export type LeaveView = { kept: Kept, };
 
+/**
+ * What a link leads to, which its part before the colon says.
+ */
+export type LinkKind = "web" | "mail" | "settings" | "app";
+
 export type List = { title?: string | null, search?: SearchField | null,
 /**
  * Shows the `detail` of the selected item beside the list.
@@ -1492,13 +1518,16 @@ export type OpenPreferences = {
 of_command: boolean, };
 
 /**
- * Opens a file, a folder or a link.
+ * Opens a file or a folder by its full path, or a link. The launcher refuses a
+ * path that `is_local_path` refuses and a link that `LinkKind::of` refuses.
  */
 export type OpenThing = { what: string, with?: AppId | null, };
 
 /**
  * The person pressed a link in a text. Nothing in a view leads anywhere by
- * itself. Every link is drawn as leaving, with its full address.
+ * itself. Every link is drawn as leaving, with its full address. The launcher
+ * opens only what `LinkKind::of` knows as `web` or `mail`, because the text can
+ * come from anywhere.
  */
 export type OpenViewLink = { view: ViewId, url: string, };
 
@@ -1525,9 +1554,16 @@ title?: PerSystem<string> | null, input: Array<InputField>, output: OutputSpec, 
 /**
  * Everything private that its code looks at. A cloud model never gets one
  * of these without a question, and a source that is missing here answers
- * `Blocked`. What the launcher fills in for a person does not belong here.
+ * `Blocked`. What the launcher fills in for a person does not belong here,
+ * so a source in `fill_from` is not repeated unless the code asks for it
+ * too.
  */
-reads: Array<ReadSource>, sends_to: Array<SendsTo>, permissions: Array<PermissionNeed>, ai: AiUse,
+reads: Array<ReadSource>, sends_to: Array<SendsTo>,
+/**
+ * The kinds of links it opens, apart from web addresses, whose hosts are in
+ * `sends_to`. One that is offered to the AI can have only `mail`.
+ */
+opens: Array<LinkKind>, permissions: Array<PermissionNeed>, ai: AiUse,
 /**
  * Tells the model what the operation does and when to use it.
  */
@@ -1699,6 +1735,12 @@ hold_ms?: number | null, };
 export type PreparedId = string;
 
 /**
+ * The call and what it asks for are on the screen now. The launcher refuses a
+ * press or a hold that began before this.
+ */
+export type PreparedShown = { id: PreparedId, };
+
+/**
  * What went wrong. The interface picks its words and buttons by `code`, and
  * the text of this error is the plain sentence to show when it has none.
  */
@@ -1800,11 +1842,13 @@ export type Row = { key: ItemKey, title: string,
  */
 matches: Array<TextRange>, subtitle?: string | null, picture?: Picture | null,
 /**
- * How far Enter reaches, which is the length of the bar.
+ * How far Enter reaches, which is the length of the bar. A quick link has
+ * that of `LinkKind::of` with the typed text already in it.
  */
 reach: Reach,
 /**
- * What Enter does, as a sentence.
+ * What Enter does, as a sentence. If the reach is `unseen`, it says that
+ * Sneck cannot see where this leads.
  */
 does: string,
 /**

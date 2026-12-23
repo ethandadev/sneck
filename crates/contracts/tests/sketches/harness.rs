@@ -9,11 +9,11 @@ use std::task::{Context as TaskContext, Poll, Waker};
 use std::time::Duration;
 
 use sneck_contracts::action::{
-    ActionHandlers, ActionSpec, Caller, Context, Input, Needs, OperationRef, OperationSpec,
-    Outcome, Press, ResolvedCall, Services, Trigger, UncheckedCall,
+    ActionHandlers, ActionSpec, Caller, Context, Input, Operation, Outcome, ResolvedCall, Services,
+    Trigger, UncheckedCall,
 };
 use sneck_contracts::approval::{
-    ApprovalChoice, ApprovalQuestion, HOLD, Hold, PendingApproval, Step,
+    ApprovalChoice, ApprovalQuestion, HOLD, PendingApproval, Press, Step,
 };
 use sneck_contracts::capability::{
     Appearance, Apps, Clipboard, Files, Lock, Missing, Overlays, Paste, Platform, Trash,
@@ -49,34 +49,31 @@ pub fn entry(catalog: &str, handlers: &ActionHandlers) -> ActionSpec {
 /// One operation, ready to run.
 pub struct Bench<'a> {
     handlers: &'a ActionHandlers,
-    operation: OperationRef,
-    spec: OperationSpec,
+    operation: Operation,
 }
 
 impl<'a> Bench<'a> {
     pub fn new(spec: &ActionSpec, handlers: &'a ActionHandlers, operation: &'static str) -> Self {
-        let id = OperationId::fixed(operation);
-        let found = spec.operation(&id).expect("the operation exists").clone();
+        let operation = Operation::of(spec, &OperationId::fixed(operation));
         Self {
             handlers,
-            operation: OperationRef::built_in(spec.id.clone(), id),
-            spec: found,
+            operation: operation.expect("the operation exists"),
         }
     }
 
     pub fn context<'b>(&'b self, services: &'b dyn Services) -> Context<'b> {
-        Context::new(&self.operation, &self.spec, services)
+        Context::new(&self.operation, services)
     }
 
     /// Checks the input, resolves the call and checks that too.
     pub fn prepare(&self, input: Input, context: &Context) -> Result<ResolvedCall, Problem> {
-        let input = self.spec.accept(input)?;
-        let handler = &self.handlers.operations[&self.operation.operation];
+        let input = self.operation.spec().accept(input)?;
+        let handler = &self.handlers.operations[&self.operation.name().operation];
         let call = wait_for(handler.prepare(input, context))?;
-        assert_eq!(
-            self.spec.check(&self.operation, context.trigger, &call),
-            Ok(())
-        );
+        let checked = self
+            .operation
+            .check(&context.caller, context.trigger, &call);
+        assert_eq!(checked, Ok(()));
         Ok(call)
     }
 
@@ -85,12 +82,8 @@ impl<'a> Bench<'a> {
     pub fn execute(&self, call: ResolvedCall, context: &Context) -> Result<Outcome, Problem> {
         let allowed = match &context.caller {
             Caller::Person => {
-                let press = match call.needs() {
-                    Needs::Press => Press::Once,
-                    Needs::SecondPress => Press::Again,
-                    Needs::Hold => Press::Held(whole_hold()),
-                };
-                UncheckedCall::by_person(call, &context.caller, press).unwrap()
+                let shown = Some(after(1));
+                UncheckedCall::by_person(call, &context.caller, whole_hold(), shown).unwrap()
             }
             Caller::Assistant {
                 conversation,
@@ -102,7 +95,7 @@ impl<'a> Bench<'a> {
                 };
                 let mut card = card(call.clone(), &step);
                 let yes = card
-                    .answer(ApprovalChoice::RunAndSend, Some(whole_hold()))
+                    .answer(ApprovalChoice::RunAndSend, whole_hold())
                     .unwrap();
                 yes.redeem(call, &step, after(10)).unwrap().call
             }
@@ -111,7 +104,7 @@ impl<'a> Bench<'a> {
     }
 
     pub fn start(&self, call: UncheckedCall, context: &Context) -> Result<Outcome, Problem> {
-        let handler = &self.handlers.operations[&self.operation.operation];
+        let handler = &self.handlers.operations[&self.operation.name().operation];
         let context = context.to_execute(&call);
         wait_for(handler.execute(call, &context))
     }
@@ -123,7 +116,7 @@ impl<'a> Bench<'a> {
 
     /// What happens on each key while the person types.
     pub fn type_in(&self, input: Input, context: &mut Context) -> Result<Outcome, Problem> {
-        assert!(self.spec.as_you_type);
+        assert!(self.operation.spec().as_you_type);
         context.trigger = Trigger::Typing;
         self.run(input, context)
     }
@@ -137,18 +130,16 @@ pub fn after(seconds: u64) -> Moment {
     }
 }
 
-pub fn whole_hold() -> Hold {
-    let pressed = after(5);
-    Hold {
-        pressed,
-        released: Moment {
-            elapsed: pressed.elapsed + HOLD,
-            ..pressed
-        },
-    }
+/// Long after everything was shown, and long enough for everything.
+pub fn whole_hold() -> Press {
+    let began = after(5);
+    Press::new(began).released(Moment {
+        elapsed: began.elapsed + HOLD,
+        ..began
+    })
 }
 
-/// A card for a local model that offers all four answers.
+/// A card for a local model that offers all four answers, on the screen.
 pub fn card(call: ResolvedCall, step: &Step) -> PendingApproval {
     let question = ApprovalQuestion {
         asked: "Do it".to_owned(),
@@ -165,7 +156,10 @@ pub fn card(call: ResolvedCall, step: &Step) -> PendingApproval {
             ApprovalChoice::Stop,
         ],
     };
-    PendingApproval::new(ApprovalId::fixed("card"), question, step.clone(), after(0))
+    let id = ApprovalId::fixed("card");
+    let mut card = PendingApproval::new(id, question, step.clone(), after(0));
+    card.shown(after(1));
+    card
 }
 
 /// The parts of a system that a sketch uses. The others answer `Unsupported`.

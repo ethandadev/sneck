@@ -1,9 +1,11 @@
 use std::time::Duration;
 
-use sneck_contracts::action::{Reach, Target, TargetKind};
+use sneck_contracts::action::{
+    Caller, Reach, ResolvedCall, Risk, Target, TargetKind, UncheckedCall,
+};
 use sneck_contracts::approval::{
-    Approval, ApprovalChoice, ApprovalError, ApprovalQuestion, HOLD, Hold, LIFETIME,
-    PendingApproval, Step,
+    Approval, ApprovalChoice, ApprovalError, ApprovalQuestion, CARD_DEAF, HOLD, LIFETIME,
+    PendingApproval, Press, Step,
 };
 use sneck_contracts::clock::Moment;
 use sneck_contracts::names::{ApprovalId, CallHash, ConversationId, ToolCallId};
@@ -27,14 +29,33 @@ fn after(seconds: u64) -> Moment {
     }
 }
 
-fn pending() -> PendingApproval {
+/// So long after the call was shown, one second after it was resolved.
+fn shown_for(time: Duration) -> Moment {
+    Moment {
+        elapsed: after(1).elapsed + time,
+        ..after(1)
+    }
+}
+
+fn tap(moment: Moment) -> Press {
+    Press::new(moment)
+}
+
+fn hold(began: Moment, time: Duration) -> Press {
+    Press::new(began).released(Moment {
+        elapsed: began.elapsed + time,
+        ..began
+    })
+}
+
+fn pending(call: ResolvedCall) -> PendingApproval {
     let question = ApprovalQuestion {
         asked: "Move them".to_owned(),
         model: "Claude".to_owned(),
         earlier: Vec::new(),
         step: 1,
         title: "Move things".to_owned(),
-        call: call(),
+        call,
         result_goes_to: None,
         choices: vec![ApprovalChoice::RunAndShow, ApprovalChoice::Skip],
     };
@@ -42,12 +63,15 @@ fn pending() -> PendingApproval {
 }
 
 fn approval() -> Approval {
-    pending().answer(ApprovalChoice::RunAndShow, None).unwrap()
+    let mut card = pending(call());
+    card.shown(after(1));
+    card.answer(ApprovalChoice::RunAndShow, tap(after(2)))
+        .unwrap()
 }
 
 #[test]
 fn the_card_follows_from_the_call() {
-    let pending = pending();
+    let pending = pending(call());
     let card = pending.card();
     assert_eq!(card.number, CallHash::of(&call()).request_number());
     assert_eq!(card.reach, Reach::Outside);
@@ -101,20 +125,97 @@ fn a_target_that_changed_after_the_approval_stops_the_call() {
     assert_eq!(changes.len(), 2, "one is gone and one is new");
 }
 
+fn destroys() -> ResolvedCall {
+    ResolvedCall {
+        risk: Risk::Destroy,
+        ..call()
+    }
+}
+
+const TICK: Duration = Duration::from_millis(1);
+
+/// Whoever types while the card appears has not read it, so no answer counts
+/// that began before it or in its first moment. The card goes on waiting.
+#[test]
+fn a_card_takes_no_answer_that_began_before_it_was_read() {
+    for choice in [ApprovalChoice::RunAndShow, ApprovalChoice::Skip] {
+        let answer = |card: &mut PendingApproval, press| card.answer(choice, press).unwrap_err();
+        let mut card = pending(call());
+        for never_shown in [after(0), after(100)] {
+            let refused = answer(&mut card, tap(never_shown));
+            assert_eq!(refused, ApprovalError::TooEarly);
+        }
+        card.shown(after(1));
+        for early in [
+            after(0),
+            after(1),
+            shown_for(CARD_DEAF - TICK),
+            shown_for(CARD_DEAF),
+        ] {
+            let refused = answer(&mut card, tap(early));
+            assert_eq!(refused, ApprovalError::TooEarly);
+            let refused = answer(&mut card, hold(early, 10 * HOLD));
+            assert_eq!(refused, ApprovalError::TooEarly);
+        }
+        // It was covered and is there again.
+        card.shown(after(60));
+        let refused = answer(&mut card, tap(after(59)));
+        assert_eq!(refused, ApprovalError::TooEarly);
+
+        let answered = card.answer(choice, tap(after(61)));
+        assert_eq!(answered.is_ok(), choice == ApprovalChoice::RunAndShow);
+        let again = answer(&mut card, tap(after(62)));
+        assert_eq!(again, ApprovalError::Missing);
+    }
+
+    let mut card = pending(destroys());
+    card.shown(after(1));
+    let early = hold(shown_for(CARD_DEAF - TICK), 10 * HOLD);
+    let refused = card.answer(ApprovalChoice::RunAndShow, early);
+    assert_eq!(refused.unwrap_err(), ApprovalError::TooEarly);
+    let read = hold(shown_for(CARD_DEAF + TICK), HOLD);
+    assert!(card.answer(ApprovalChoice::RunAndShow, read).is_ok());
+}
+
+/// The same for what the person started. There the key that prepared the call is
+/// often still down when the call appears.
+#[test]
+fn a_press_answers_only_what_was_already_shown() {
+    let start = |call, press, shown| {
+        UncheckedCall::by_person(call, &Caller::Person, press, shown).map(drop)
+    };
+    let asks = || call().confirm("Really?");
+    let shown = Some(after(1));
+    for wants_more in [asks(), destroys()] {
+        let refused = start(wants_more.clone(), hold(after(2), HOLD), None);
+        assert_eq!(refused, Err(ApprovalError::Missing));
+        for early in [after(0), after(1)] {
+            let refused = start(wants_more.clone(), hold(early, 10 * HOLD), shown);
+            assert_eq!(refused, Err(ApprovalError::TooEarly));
+        }
+        let answer = hold(shown_for(TICK), HOLD);
+        assert_eq!(start(wants_more, answer, shown), Ok(()));
+    }
+    assert_eq!(start(asks(), tap(shown_for(TICK)), shown), Ok(()));
+    let asks_nothing = ResolvedCall {
+        confirm: None,
+        ..call()
+    };
+    assert_eq!(start(asks_nothing, tap(after(0)), None), Ok(()));
+}
+
 #[test]
 fn a_hold_needs_its_whole_time() {
-    let at = |elapsed| Moment {
-        now: Timestamp(0),
-        elapsed,
+    let start = |press| {
+        let shown = Some(after(1));
+        UncheckedCall::by_person(destroys(), &Caller::Person, press, shown).map(drop)
     };
-    let pressed = Duration::from_secs(1);
-    let hold = |released| Hold {
-        pressed: at(pressed),
-        released: at(released),
-    };
-    assert!(hold(pressed + HOLD).is_complete());
-    assert!(!hold(pressed + HOLD - Duration::from_millis(1)).is_complete());
-    assert!(!hold(Duration::ZERO).is_complete());
+    let too_short = Err(ApprovalError::HeldTooShort);
+    assert_eq!(start(hold(after(2), HOLD)), Ok(()));
+    assert_eq!(start(hold(after(2), HOLD - TICK)), too_short);
+    assert_eq!(start(tap(after(2))), too_short);
+    let backwards = tap(after(4)).released(after(2));
+    assert_eq!(start(backwards), too_short);
 }
 
 #[test]
@@ -137,6 +238,8 @@ fn an_approval_cannot_be_copied_or_written_down() {
     const { assert!(!Copies::<Approval>::ANSWER) };
     const { assert!(!Writes::<Approval>::ANSWER) };
     const { assert!(!Copies::<PendingApproval>::ANSWER) };
-    const { assert!(!Copies::<sneck_contracts::action::UncheckedCall>::ANSWER) };
+    const { assert!(!Copies::<UncheckedCall>::ANSWER) };
+    // `answer` and `by_person` take it, so one hold cannot start two things.
+    const { assert!(!Copies::<Press>::ANSWER) };
     const { assert!(Copies::<Step>::ANSWER) };
 }

@@ -44,17 +44,18 @@ state = "ready"
 const LINK: &str = r#"
 id = "open-link"
 title = "Open a link"
-does = "Opens a web address in the browser"
+does = "Opens a web address or another app"
 kind = "core"
 group = "launcher"
 view = "none"
-reach = "outside"
+reach = "unseen"
 platforms = ["macos", "windows"]
 
 [[operations]]
 id = "open"
 risk = "change"
 sends_to = [{ host = { of_input = "link" }, inputs = ["link"] }]
+opens = ["mail", "settings", "app"]
 timeout_ms = 5000
 state = "ready"
 launcher = "hides-first"

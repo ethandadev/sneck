@@ -22,7 +22,6 @@ platforms = ["macos", "windows"]
 [[operations]]
 id = "clean"
 risk = "read"
-reads = ["selection", "clipboard"]
 permissions = [{ permission = "accessibility", optional = true }]
 output = { text = true, values = ["removed"] }
 ai = "offered"

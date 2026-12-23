@@ -4,7 +4,9 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::guard::Guard;
-use super::{ActionSpec, Input, OperationRef, OperationSpec, ResolvedCall, State, UncheckedCall};
+use super::{
+    ActionSpec, Input, Operation, OperationRef, OperationSpec, ResolvedCall, State, UncheckedCall,
+};
 use crate::capability::{Front, Missing, Platform};
 use crate::clock::Clock;
 use crate::names::{ActionId, ConversationId, FieldName, HandlerId, OperationId, ToolCallId};
@@ -74,13 +76,10 @@ pub struct Context<'a> {
 
 impl<'a> Context<'a> {
     /// For `prepare`, as if a person pressed Enter with no app in front.
-    pub fn new(
-        operation: &'a OperationRef,
-        spec: &'a OperationSpec,
-        services: &'a dyn Services,
-    ) -> Self {
+    pub fn new(operation: &'a Operation, services: &'a dyn Services) -> Self {
+        let spec = operation.spec();
         Self {
-            operation,
+            operation: operation.name(),
             spec,
             guard: Guard {
                 services,
@@ -257,6 +256,10 @@ pub struct ScreenCall {
 }
 
 /// What a call takes from the event that starts it.
+///
+/// An alert with a question has its answer as the value of its event. With
+/// `Nothing` a yes starts the call and a no starts nothing. With `Value` both
+/// start it, and the input becomes a flag with the answer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub enum Takes {
     Nothing,

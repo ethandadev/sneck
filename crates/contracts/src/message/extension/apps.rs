@@ -30,7 +30,8 @@ pub struct AppList {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct FrontApp {}
 
-/// Opens a file, a folder or a link.
+/// Opens a file or a folder by its full path, or a link. The launcher refuses a
+/// path that `is_local_path` refuses and a link that `LinkKind::of` refuses.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(optional_fields = nullable)]
 pub struct OpenThing {

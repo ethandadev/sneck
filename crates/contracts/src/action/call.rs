@@ -1,12 +1,15 @@
+use std::time::Duration;
+
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::operation::reach;
 use super::{
-    AiUse, Caller, Input, OperationRef, OperationSpec, Reach, ReadSource, Risk, Target, TargetKind,
-    Trigger, compare,
+    AiUse, Caller, Input, LinkKind, Operation, OperationRef, Reach, ReadSource, Risk, Target,
+    TargetKind, Trigger, compare,
 };
-use crate::approval::{ApprovalError, Hold};
+use crate::approval::{ApprovalError, Press};
+use crate::clock::Moment;
 use crate::names::{Destination, FieldName, HostName};
 use crate::problem::Problem;
 use crate::value::Json;
@@ -68,10 +71,14 @@ impl ResolvedCall {
     /// allows, for example when today's rates are already here.
     pub fn reach(&self) -> Reach {
         if self.operation.extension.is_some() {
-            Reach::Unseen
-        } else {
-            reach(self.risk, !self.sends.is_empty())
+            return Reach::Unseen;
         }
+        let links = self
+            .targets
+            .iter()
+            .filter(|target| target.kind == TargetKind::Link)
+            .map(|target| LinkKind::of(&target.id).map_or(Reach::Unseen, LinkKind::reach));
+        links.fold(reach(self.risk, !self.sends.is_empty()), Reach::max)
     }
 
     pub fn needs(&self) -> Needs {
@@ -82,18 +89,11 @@ impl ResolvedCall {
         }
     }
 
-    /// Whether the person was told about this link: where a web link leads is in
-    /// `sends`, and any other one is a target. A file is opened by its path.
-    pub(super) fn names_link(&self, link: &str) -> bool {
-        match scheme(link).as_deref() {
-            Some("http" | "https") => Destination::of_link(link)
-                .is_some_and(|place| self.sends.iter().any(|outgoing| outgoing.to == place)),
-            Some("file") | None => false,
-            Some(_) => self
-                .targets
-                .iter()
-                .any(|target| target.kind == TargetKind::Link && target.id == link),
-        }
+    /// Whether the person was told about exactly this thing.
+    pub(super) fn names(&self, kinds: &[TargetKind], id: &str) -> bool {
+        self.targets
+            .iter()
+            .any(|target| kinds.contains(&target.kind) && target.id == id)
     }
 
     #[must_use]
@@ -137,27 +137,6 @@ impl ResolvedCall {
     }
 }
 
-/// The part before the colon. Nothing if it is not written plainly.
-fn scheme(link: &str) -> Option<String> {
-    let (scheme, _) = link.split_once(':')?;
-    let plain = scheme.starts_with(|one: char| one.is_ascii_alphabetic())
-        && scheme
-            .bytes()
-            .all(|one| one.is_ascii_alphanumeric() || b"+-.".contains(&one));
-    plain.then(|| scheme.to_ascii_lowercase())
-}
-
-/// What the person did to start a call.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Press {
-    /// Enter, a click or a key, before the call was shown.
-    Once,
-    /// The same again, after the call and its question were shown.
-    Again,
-    /// Held, after the call was shown.
-    Held(Hold),
-}
-
 /// A call that may run, on its way into `execute`. Only a person's press, a
 /// relaxed read or `Approval::redeem` makes one.
 ///
@@ -173,39 +152,45 @@ impl UncheckedCall {
 
     /// The person started it. A model's step never gets through here, and
     /// neither does a tool of an extension, which only models use.
+    ///
+    /// `shown` is when the call appeared with what it asks for, or nothing if it
+    /// was not shown. A press that was already down then is no answer to it.
     pub fn by_person(
         call: ResolvedCall,
         caller: &Caller,
         press: Press,
+        shown: Option<Moment>,
     ) -> Result<Self, ApprovalError> {
         if *caller != Caller::Person || call.operation.extension.is_some() {
             return Err(ApprovalError::Missing);
         }
-        match (call.needs(), press) {
-            (Needs::Press, _) | (Needs::SecondPress, Press::Again | Press::Held(_)) => {
-                Ok(Self(call))
+        let needs = call.needs();
+        if needs != Needs::Press {
+            let shown = shown.ok_or(ApprovalError::Missing)?;
+            if !press.answers(shown, Duration::ZERO) {
+                return Err(ApprovalError::TooEarly);
             }
-            (Needs::SecondPress, Press::Once) => Err(ApprovalError::Missing),
-            (Needs::Hold, Press::Held(hold)) if hold.is_complete() => Ok(Self(call)),
-            (Needs::Hold, _) => Err(ApprovalError::HeldTooShort),
         }
+        if needs == Needs::Hold && !press.is_full_hold() {
+            return Err(ApprovalError::HeldTooShort);
+        }
+        Ok(Self(call))
     }
 
     /// A model's step that the person allowed for good by relaxing the rule for
     /// reading. `goes_to` is where the model is, or nothing if it runs here.
     pub fn by_relaxed_read(
         call: ResolvedCall,
-        spec: &OperationSpec,
+        operation: &Operation,
         goes_to: Option<&HostName>,
     ) -> Result<Self, ApprovalError> {
+        let spec = operation.spec();
         let private = !spec.reads.is_empty() || !call.reads.is_empty();
-        let allowed = call.risk == Risk::Read
+        let allowed = call.operation == *operation.name()
             && spec.risk == Risk::Read
             && spec.ai == AiUse::Offered
-            && call.operation.operation == spec.id
-            && call.operation.extension.is_none()
+            && call.reach() == Reach::Here
             && call.confirm.is_none()
-            && call.sends.is_empty()
             && !(private && goes_to.is_some());
         if allowed {
             Ok(Self(call))

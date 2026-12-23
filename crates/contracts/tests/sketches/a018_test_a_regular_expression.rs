@@ -29,7 +29,6 @@ platforms = ["macos", "windows"]
 [[operations]]
 id = "test"
 risk = "read"
-reads = ["selection"]
 permissions = [{ permission = "accessibility", optional = true }]
 output = { values = ["matches", "stopped"] }
 ai = "offered"

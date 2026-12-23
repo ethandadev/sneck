@@ -4,7 +4,9 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::{Input, InputField, Outgoing, ResolvedCall, TargetKind, Trigger};
+use super::{
+    ActionSpec, Caller, Input, InputField, LinkKind, Outgoing, ResolvedCall, TargetKind, Trigger,
+};
 use crate::names::{ActionId, Destination, ExtensionId, FieldName, HostName, OperationId};
 use crate::problem::Problem;
 use crate::system::{PerSystem, Permission};
@@ -30,6 +32,40 @@ impl OperationRef {
     }
 }
 
+/// One operation by its whole name, together with its entry. The two are joined
+/// only here, so that no call is held to the entry of another action.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Operation {
+    name: OperationRef,
+    spec: OperationSpec,
+}
+
+impl Operation {
+    /// Nothing if the action has no such operation.
+    pub fn of(action: &ActionSpec, id: &OperationId) -> Option<Self> {
+        let spec = action.operation(id)?.clone();
+        let name = OperationRef::built_in(action.id.clone(), id.clone());
+        Some(Self { name, spec })
+    }
+
+    /// An extension's AI tool, with the entry that the launcher wrote for it.
+    pub fn tool(extension: ExtensionId, tool: ActionId, spec: OperationSpec) -> Self {
+        let name = OperationRef {
+            extension: Some(extension),
+            ..OperationRef::built_in(tool, spec.id.clone())
+        };
+        Self { name, spec }
+    }
+
+    pub fn name(&self) -> &OperationRef {
+        &self.name
+    }
+
+    pub fn spec(&self) -> &OperationSpec {
+        &self.spec
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 #[ts(optional_fields = nullable)]
@@ -46,11 +82,17 @@ pub struct OperationSpec {
     pub risk: Risk,
     /// Everything private that its code looks at. A cloud model never gets one
     /// of these without a question, and a source that is missing here answers
-    /// `Blocked`. What the launcher fills in for a person does not belong here.
+    /// `Blocked`. What the launcher fills in for a person does not belong here,
+    /// so a source in `fill_from` is not repeated unless the code asks for it
+    /// too.
     #[serde(default)]
     pub reads: Vec<ReadSource>,
     #[serde(default)]
     pub sends_to: Vec<SendsTo>,
+    /// The kinds of links it opens, apart from web addresses, whose hosts are in
+    /// `sends_to`. One that is offered to the AI can have only `mail`.
+    #[serde(default)]
+    pub opens: Vec<LinkKind>,
     #[serde(default)]
     pub permissions: Vec<PermissionNeed>,
     #[serde(default)]
@@ -94,10 +136,12 @@ pub enum Reach {
     Here,
     /// It opens or changes something. The bar touches the line.
     Computer,
-    /// Something leaves the computer. The bar crosses the line.
+    /// Something leaves the computer, or can. A `mailto` link names no host, so
+    /// a call that opens one can have nothing in `sends`. The bar crosses the
+    /// line.
     Outside,
-    /// Code of an extension runs, and Sneck cannot see what that sends. The bar
-    /// crosses the line as a dashed one.
+    /// Code of an extension runs or another app gets a link, and Sneck cannot see
+    /// what that sends. The bar crosses the line as a dashed one.
     Unseen,
 }
 
@@ -209,7 +253,8 @@ pub enum LauncherWindow {
 impl OperationSpec {
     /// The farthest this operation can reach. One call can stop earlier.
     pub fn reach(&self) -> Reach {
-        reach(self.risk, !self.sends_to.is_empty())
+        let links = self.opens.iter().map(|kind| kind.reach());
+        links.fold(reach(self.risk, !self.sends_to.is_empty()), Reach::max)
     }
 
     pub fn timeout(&self) -> Duration {
@@ -235,90 +280,15 @@ impl OperationSpec {
         Ok(input)
     }
 
-    /// Whether a resolved call stays within what the registry promises. The
-    /// launcher asks this for every call, before anything is shown or run.
-    pub fn check(
-        &self,
-        operation: &OperationRef,
-        trigger: Trigger,
-        call: &ResolvedCall,
-    ) -> Result<(), String> {
-        if operation.operation != self.id || call.operation != *operation || call.risk != self.risk
-        {
-            return Err("it names another operation or another risk".into());
+    /// Whether the person can know where this link of `call` leads: the host of a
+    /// web address is in `sends`, and any other kind is in this entry.
+    pub(super) fn says_where(&self, link: &str, call: &ResolvedCall) -> bool {
+        match LinkKind::of(link) {
+            None => false,
+            Some(LinkKind::Web) => Destination::of_link(link)
+                .is_some_and(|place| call.sends.iter().any(|outgoing| outgoing.to == place)),
+            Some(kind) => self.opens.contains(&kind),
         }
-        if trigger == Trigger::Typing && !self.as_you_type {
-            return Err("it does not run while the person is typing".into());
-        }
-        if trigger == Trigger::Typing && !call.sends.is_empty() {
-            return Err("it wants to send while the person is typing".into());
-        }
-        match (&operation.extension, &call.tool_input) {
-            (None, None) => {}
-            (Some(_), Some(input)) if !call.input.values.is_empty() || !is_exact(&input.0) => {
-                return Err("its input could reach the extension changed".into());
-            }
-            (Some(_), Some(_)) => {}
-            _ => return Err("only a tool of an extension has a tool input".into()),
-        }
-        for outgoing in &call.sends {
-            self.check_outgoing(outgoing, call)?;
-        }
-        if self.risk != Risk::Read && call.targets.is_empty() {
-            return Err("it changes something without naming it".into());
-        }
-        if let Some(link) = call
-            .targets
-            .iter()
-            .find(|target| target.kind == TargetKind::Link && !call.names_link(&target.id))
-        {
-            return Err(format!(
-                "it opens {} without saying where that leads",
-                link.name
-            ));
-        }
-        if let Some(note) = call
-            .reads
-            .iter()
-            .find(|note| !self.reads.contains(&note.from))
-        {
-            return Err(format!("it reads {:?}, which is not declared", note.from));
-        }
-        let mut seen = BTreeSet::new();
-        if let Some(twice) = call
-            .targets
-            .iter()
-            .find(|target| !seen.insert((target.kind, &target.id)))
-        {
-            return Err(format!("it names {} twice", twice.name));
-        }
-        Ok(())
-    }
-
-    fn check_outgoing(&self, outgoing: &Outgoing, call: &ResolvedCall) -> Result<(), String> {
-        let leads_there = |allowed: &&SendsTo| match &allowed.host {
-            SendsHost::Named(host) => host.as_str() == outgoing.to.as_str(),
-            SendsHost::OfInput(OfInput { of_input }) => call
-                .input
-                .values
-                .get(of_input)
-                .is_some_and(|links| has_link_to(links, &outgoing.to)),
-        };
-        let Some(allowed) = self.sends_to.iter().find(leads_there) else {
-            return Err(format!(
-                "it sends to {}, which is not declared",
-                outgoing.to
-            ));
-        };
-        for name in &outgoing.inputs {
-            if !allowed.inputs.contains(name) {
-                return Err(format!("it sends {name}, which is not declared"));
-            }
-            if !call.input.has(name.as_str()) {
-                return Err(format!("it sends {name}, which is empty"));
-            }
-        }
-        Ok(())
     }
 
     pub(super) fn faults(&self) -> Vec<String> {
@@ -358,6 +328,18 @@ impl OperationSpec {
             "sends_to takes its host from an input that it does not list in inputs",
         );
         fault(
+            self.opens.contains(&LinkKind::Web),
+            "opens names web, but where a web address leads belongs in sends_to",
+        );
+        fault(
+            self.risk == Risk::Read && !self.opens.is_empty(),
+            "an operation of risk read cannot open a link",
+        );
+        fault(
+            self.ai != AiUse::No && !self.opens.iter().all(|kind| kind.is_for_ai()),
+            "a step of a model opens only web and mail addresses",
+        );
+        fault(
             self.unlisted && self.ai != AiUse::No,
             "an unlisted operation cannot be offered to the AI",
         );
@@ -372,6 +354,97 @@ impl OperationSpec {
             }
         }
         faults
+    }
+}
+
+impl Operation {
+    /// Whether a resolved call stays within what the registry promises. The
+    /// launcher asks this for every call, before anything is shown or run.
+    pub fn check(
+        &self,
+        caller: &Caller,
+        trigger: Trigger,
+        call: &ResolvedCall,
+    ) -> Result<(), String> {
+        let spec = &self.spec;
+        if call.operation != self.name || call.risk != spec.risk {
+            return Err("it names another operation or another risk".into());
+        }
+        if *caller != Caller::Person && spec.ai == AiUse::No {
+            return Err("it is not offered to the AI".into());
+        }
+        if trigger == Trigger::Typing && !spec.as_you_type {
+            return Err("it does not run while the person is typing".into());
+        }
+        if trigger == Trigger::Typing && call.reach() >= Reach::Outside {
+            return Err("it wants to send while the person is typing".into());
+        }
+        match (&self.name.extension, &call.tool_input) {
+            (None, None) => {}
+            (Some(_), Some(input)) if !call.input.values.is_empty() || !is_exact(&input.0) => {
+                return Err("its input could reach the extension changed".into());
+            }
+            (Some(_), Some(_)) => {}
+            _ => return Err("only a tool of an extension has a tool input".into()),
+        }
+        for outgoing in &call.sends {
+            self.check_outgoing(outgoing, call)?;
+        }
+        if spec.risk != Risk::Read && call.targets.is_empty() {
+            return Err("it changes something without naming it".into());
+        }
+        if let Some(link) = call
+            .targets
+            .iter()
+            .find(|target| target.kind == TargetKind::Link && !spec.says_where(&target.id, call))
+        {
+            return Err(match LinkKind::of(&link.id) {
+                None => format!("it opens {}, which nobody may open", link.name),
+                Some(_) => format!("it opens {} without saying where that leads", link.name),
+            });
+        }
+        if let Some(note) = call
+            .reads
+            .iter()
+            .find(|note| !spec.reads.contains(&note.from))
+        {
+            return Err(format!("it reads {:?}, which is not declared", note.from));
+        }
+        let mut seen = BTreeSet::new();
+        if let Some(twice) = call
+            .targets
+            .iter()
+            .find(|target| !seen.insert((target.kind, &target.id)))
+        {
+            return Err(format!("it names {} twice", twice.name));
+        }
+        Ok(())
+    }
+
+    fn check_outgoing(&self, outgoing: &Outgoing, call: &ResolvedCall) -> Result<(), String> {
+        let leads_there = |allowed: &&SendsTo| match &allowed.host {
+            SendsHost::Named(host) => host.as_str() == outgoing.to.as_str(),
+            SendsHost::OfInput(OfInput { of_input }) => call
+                .input
+                .values
+                .get(of_input)
+                .is_some_and(|links| has_link_to(links, &outgoing.to)),
+        };
+        let Some(allowed) = self.spec.sends_to.iter().find(leads_there) else {
+            return Err(format!(
+                "it sends to {}, which is not declared",
+                outgoing.to
+            ));
+        };
+        for name in &outgoing.inputs {
+            if !allowed.inputs.contains(name) {
+                return Err(format!("it sends {name}, which is not declared"));
+            }
+            if !call.input.has(name.as_str()) {
+                return Err(format!("it sends {name}, which is empty"));
+            }
+        }
+        Ok(())
     }
 }
 

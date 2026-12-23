@@ -1,5 +1,8 @@
 use std::collections::BTreeSet;
+use std::fmt::Debug;
 
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sneck_contracts::names::{DeviceId, RecordId};
 use sneck_contracts::settings::{
@@ -156,6 +159,8 @@ id = \"r1\"
 word = \"coin\"
 item = \"action:flip-a-coin\"
 color = \"red\"
+added = 2026-12-23
+seen = { first = 2026-12-23T10:00:00Z, at = [10:00:00, 2026-12-23T10:00:00] }
 
 [[items]]
 word = \"written by hand\"
@@ -172,6 +177,9 @@ word = 5
     assert_eq!((&by_hand.id, by_hand.needs_stamp()), (&None, true));
     let read = |text: &str| text.parse::<toml::Table>().unwrap();
     assert_eq!(read(&file.to_text().unwrap()), read(text));
+
+    let again = SavedFile::<Alias>::parse(&file.to_text().unwrap()).unwrap();
+    assert_eq!(again, file);
 
     let newer = text.replace("version = 1", "version = 2");
     let newer = SavedFile::<Alias>::parse(&newer).unwrap();
@@ -195,7 +203,7 @@ fn an_edit_by_hand_is_noticed() {
     entry.stamp = Some(SyncStamp {
         order: 1,
         device: DeviceId::fixed("d1"),
-        content: entry.content_hash(),
+        content: entry.content_hash().unwrap(),
         deleted_at: None,
     });
     let mut file = SavedFile::new();
@@ -213,4 +221,101 @@ fn an_edit_by_hand_is_noticed() {
     assert!(needs_stamp(
         &text.replace("title =", "color = \"red\"\ntitle =")
     ));
+}
+
+/// `QuickLink` as three other versions of Sneck know it.
+#[derive(Debug, Serialize, Deserialize)]
+struct WithColor {
+    title: String,
+    link: String,
+    #[serde(default)]
+    keywords: Vec<String>,
+    color: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct WithPlaces {
+    #[serde(default)]
+    places: Vec<String>,
+    #[serde(default)]
+    keywords: Vec<String>,
+    link: String,
+    title: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct WithSize {
+    title: String,
+    link: String,
+    #[serde(default = "usual_size")]
+    size: u32,
+    #[serde(default)]
+    keywords: Vec<String>,
+}
+
+fn usual_size() -> u32 {
+    3
+}
+
+/// Two computers can have two versions. An entry that nobody touched must not
+/// look like an edit to either, because its new stamp could win over a real one.
+#[test]
+fn every_version_gets_the_same_hash_for_the_same_entry() {
+    fn hash<T: Serialize + DeserializeOwned + Debug>(entry: &str) -> String {
+        let text = format!("[[items]]\n{entry}");
+        let file = SavedFile::<T>::parse(&text).unwrap();
+        let hash = |file: &SavedFile<T>| {
+            let [Saved::Entry(entry)] = &file.items[..] else {
+                panic!("{file:?}");
+            };
+            entry.content_hash().unwrap()
+        };
+        let again = SavedFile::parse(&file.to_text().unwrap()).unwrap();
+        assert_eq!(hash(&file), hash(&again));
+        hash(&file).as_str().to_owned()
+    }
+
+    let plain = "title = \"Docs\"\nlink = \"https://example.com/\"";
+    let with = |more: &str| format!("{plain}\n{more}");
+    for (entry, same) in [
+        (plain.to_owned(), true),
+        (with("keywords = []"), true),
+        (with("id = \"r1\""), true),
+        (with("keywords = [\"help\"]"), false),
+        (with("color = \"red\""), false),
+        (with("places = [\"work\"]"), false),
+        (with("size = 4"), false),
+        (with("added = 2026-12-23"), false),
+    ] {
+        let expected = hash::<QuickLink>(&entry);
+        assert_eq!(expected == hash::<QuickLink>(plain), same, "{entry}");
+        assert_eq!(hash::<WithColor>(&entry), expected, "{entry}");
+        assert_eq!(hash::<WithPlaces>(&entry), expected, "{entry}");
+        assert_eq!(hash::<WithSize>(&entry), expected, "{entry}");
+    }
+    let date = hash::<QuickLink>(&with("added = 2026-12-23"));
+    let text = hash::<QuickLink>(&with("added = \"2026-12-23\""));
+    assert_ne!(date, text);
+}
+
+/// Stamps are written from the first version on, so what they hold can never
+/// change by accident.
+#[test]
+fn the_hash_of_a_known_entry_never_changes() {
+    let text = "\
+[[items]]
+id = \"r1\"
+title = \"Docs\"
+link = \"https://example.com/\"
+keywords = [\"help\"]
+added = 2026-12-23
+";
+    let file = SavedFile::<QuickLink>::parse(text).unwrap();
+    let [Saved::Entry(entry)] = &file.items[..] else {
+        panic!("{file:?}");
+    };
+    assert_eq!(
+        entry.content_hash().unwrap().as_str(),
+        "0875fb843bebe5516cba07bb265c5e91d78220c5335c6f0cd3b72664ad75ae56"
+    );
 }

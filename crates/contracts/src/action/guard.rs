@@ -1,5 +1,5 @@
 use super::handler::{ScreenSink, Services};
-use super::{OperationSpec, ReadSource, ResolvedCall, Risk};
+use super::{OperationSpec, ReadSource, ResolvedCall, Risk, TargetKind};
 use crate::capability::{
     Answer, AppInfo, Appearance, Apps, AudioOutput, AwakeRequest, Bitmap, CapabilityError,
     Clipboard, ClipboardContents, CloseResult, Computer, ComputerDetails, Copied, CopiedSelection,
@@ -44,11 +44,22 @@ enum Need<'a> {
     /// `execute`.
     Shows,
     Changes,
-    /// Changes too, and the call has to say where it leads.
-    Opens(&'a OpenTarget),
+    /// Changes too, and the call has to name this link and say where it leads.
+    OpensLink(&'a str),
+    /// Changes too, and the call has to name this file or folder.
+    OpensPath(&'a str),
     Destroys,
     /// Belongs to the launcher itself. No operation has a use for it.
     Launcher,
+}
+
+impl<'a> Need<'a> {
+    fn opens(what: &'a OpenTarget) -> Self {
+        match what {
+            OpenTarget::Link(link) => Self::OpensLink(link),
+            OpenTarget::Path(path) => Self::OpensPath(path),
+        }
+    }
 }
 
 impl Guard<'_> {
@@ -66,12 +77,18 @@ impl Guard<'_> {
             }
             Need::Shows => risk.is_some(),
             Need::Changes => risk >= Some(Risk::Change),
-            Need::Opens(what) => {
+            Need::OpensLink(link) => {
                 risk >= Some(Risk::Change)
-                    && match what {
-                        OpenTarget::Link(link) => call.is_some_and(|call| call.names_link(link)),
-                        OpenTarget::Path(path) => is_local_path(path),
-                    }
+                    && call.is_some_and(|call| {
+                        call.names(&[TargetKind::Link], link) && self.spec.says_where(link, call)
+                    })
+            }
+            Need::OpensPath(path) => {
+                risk >= Some(Risk::Change)
+                    && is_local_path(path)
+                    && call.is_some_and(|call| {
+                        call.names(&[TargetKind::File, TargetKind::Folder], path)
+                    })
             }
             Need::Destroys => risk == Some(Risk::Destroy),
             Need::Launcher => false,
@@ -84,7 +101,9 @@ impl Guard<'_> {
             Need::Reads(source) => format!("read {source:?}"),
             Need::Shows => "show anything".to_owned(),
             Need::Changes => "change anything".to_owned(),
-            Need::Opens(_) => "open what its call does not name".to_owned(),
+            Need::OpensLink(_) | Need::OpensPath(_) => {
+                "open what its call does not name".to_owned()
+            }
             Need::Destroys => "destroy anything".to_owned(),
             Need::Launcher => "do what is left to the launcher".to_owned(),
         };
@@ -160,7 +179,7 @@ guard! {
         installed() -> Later<'a, Vec<AppInfo>> = Need::Reads(ReadSource::Apps);
         running() -> Later<'a, Vec<RunningApp>> = Need::Reads(ReadSource::Apps);
         launch(app: &'a AppId) -> Later<'a, ()> = Need::Changes;
-        open(what: &'a OpenTarget, with: Option<&'a AppId>) -> Later<'a, ()> = Need::Opens(what);
+        open(what: &'a OpenTarget, with: Option<&'a AppId>) -> Later<'a, ()> = Need::opens(what);
         quit(app: &'a RunningApp) -> Later<'a, CloseResult> = Need::Changes;
         processes(app: &'a RunningApp) -> Later<'a, Vec<ProcessInfo>> = Need::Reads(ReadSource::Apps);
         force_quit(app: &'a RunningApp) -> Later<'a, CloseResult> = Need::Destroys;
@@ -186,7 +205,7 @@ guard! {
     FileManager file_manager {
         front_folder(front: &'a Front, may_ask: MayAsk) -> Later<'a, FrontFolder> = Need::Reads(ReadSource::FileNames);
         selected_files(front: &'a Front, may_ask: MayAsk) -> Later<'a, Vec<String>> = Need::Reads(ReadSource::FileNames);
-        reveal(path: &'a str) -> Later<'a, ()> = Need::Changes;
+        reveal(path: &'a str) -> Later<'a, ()> = Need::OpensPath(path);
         restart() -> Later<'a, ()> = Need::Changes;
     }
     Files files {

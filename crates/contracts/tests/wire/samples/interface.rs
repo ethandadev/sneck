@@ -10,11 +10,11 @@ use sneck_contracts::capability::{
 };
 use sneck_contracts::message::Channel::Interface;
 use sneck_contracts::message::interface::approval::{
-    AnswerApproval, ApprovalHold, ApprovalTaken, CloseApproval, ShowApproval,
+    AnswerApproval, ApprovalHold, ApprovalShown, ApprovalTaken, CloseApproval, ShowApproval,
 };
 use sneck_contracts::message::interface::operation::{
-    ConfirmPrepared, DropPrepared, HoldChanged, Prepared, Sent, StartItem, StartOperation, Started,
-    StartedBy, Undo, UndoOffer,
+    ConfirmPrepared, DropPrepared, HoldChanged, Prepared, PreparedShown, Sent, StartItem,
+    StartOperation, Started, StartedBy, Undo, UndoOffer,
 };
 use sneck_contracts::message::interface::overlay::DrawOverlay;
 use sneck_contracts::message::interface::search::{
@@ -188,6 +188,7 @@ fn operations(samples: &mut Samples) {
         };
         samples.request(Interface, StartOperation { call }, started);
     }
+    samples.notice(Interface, PreparedShown { id: prepared() });
     let hold = HoldChanged {
         id: prepared(),
         held: true,
@@ -339,6 +340,7 @@ fn approvals(samples: &mut Samples) {
         },
     };
     samples.notice(Interface, ShowApproval { card });
+    samples.notice(Interface, ApprovalShown { id: id() });
     samples.notice(Interface, CloseApproval { id: id() });
     let held = false;
     samples.notice(Interface, ApprovalHold { id: id(), held });

@@ -1,6 +1,6 @@
 use sneck_contracts::action::{
-    ActionHandlers, ActionSpec, Context, Input, InputSource, OperationRef, OperationSpec, Outcome,
-    ReadSource, ResolvedCall, SendsHost, Target, TargetKind, Trigger, Typed, calculate,
+    ActionHandlers, ActionSpec, Caller, Context, Input, InputSource, Operation, OperationSpec,
+    Outcome, ReadSource, ResolvedCall, SendsHost, Target, TargetKind, Trigger, Typed, calculate,
 };
 use sneck_contracts::names::{FieldName, HostName, OperationId};
 use sneck_contracts::problem::Problem;
@@ -20,7 +20,6 @@ platforms = ["macos", "windows"]
 [[operations]]
 id = "send"
 risk = "read"
-reads = ["selection"]
 sends_to = [{ host = "example.com", inputs = ["word"] }]
 ai = "offered"
 ai_description = "Looks a word up."
@@ -100,6 +99,21 @@ fn each_mistake_is_named() {
             "cannot be offered to the AI",
         ),
         ("ai = \"offered\"", "ai = \"no\"", "ai_description belongs"),
+        (
+            "ai = \"offered\"",
+            "ai = \"offered\"\nopens = [\"mail\", \"app\"]",
+            "a step of a model opens only web and mail",
+        ),
+        (
+            "ai = \"offered\"",
+            "ai = \"offered\"\nopens = [\"mail\"]",
+            "risk read cannot open",
+        ),
+        (
+            "risk = \"destroy\"",
+            "risk = \"destroy\"\nopens = [\"web\"]",
+            "belongs in sends_to",
+        ),
         (
             "id = \"remove\"",
             "id = \"send\"",
@@ -186,14 +200,11 @@ fn input_is_filled_in_and_checked() {
 #[test]
 fn a_call_has_to_stay_within_its_entry() {
     let spec = entry(ENTRY);
-    let operation = |index: usize| {
-        let one = spec.operations[index].clone();
-        (OperationRef::built_in(spec.id.clone(), one.id.clone()), one)
-    };
-    let (send, send_spec) = operation(0);
+    let operation = |id| Operation::of(&spec, &OperationId::fixed(id)).unwrap();
+    let send = operation("send");
     let call = ResolvedCall {
-        operation: send.clone(),
-        risk: send_spec.risk,
+        operation: send.name().clone(),
+        risk: send.spec().risk,
         does: "Looks up snail".to_owned(),
         confirm: None,
         input: Input::default().with("word", "snail", InputSource::Typed),
@@ -206,7 +217,7 @@ fn a_call_has_to_stay_within_its_entry() {
     let words = |name| vec![FieldName::fixed(name)];
     let host = || HostName::fixed("example.com");
     let sending = call.clone().send(host(), words("word"));
-    let check = |trigger, call: &ResolvedCall| send_spec.check(&send, trigger, call);
+    let check = |trigger, call: &ResolvedCall| send.check(&Caller::Person, trigger, call);
     assert_eq!(check(Trigger::Typing, &call), Ok(()));
     assert_eq!(check(Trigger::Enter, &sending), Ok(()));
 
@@ -239,21 +250,16 @@ fn a_call_has_to_stay_within_its_entry() {
         assert!(refused.contains(why), "{refused}");
     }
 
-    let (remove, remove_spec) = operation(1);
+    let remove = operation("remove");
+    let check = |call: &ResolvedCall| remove.check(&Caller::Person, Trigger::Enter, call);
     let mut unnamed = call;
-    assert!(
-        remove_spec
-            .check(&remove, Trigger::Enter, &unnamed)
-            .is_err()
-    );
-    unnamed.operation = remove.clone();
-    unnamed.risk = remove_spec.risk;
-    let refused = remove_spec
-        .check(&remove, Trigger::Enter, &unnamed)
-        .unwrap_err();
+    assert!(check(&unnamed).is_err());
+    unnamed.operation = remove.name().clone();
+    unnamed.risk = remove.spec().risk;
+    let refused = check(&unnamed).unwrap_err();
     assert_eq!(refused, "it changes something without naming it");
     let named = unnamed.target(target());
-    assert_eq!(remove_spec.check(&remove, Trigger::Enter, &named), Ok(()));
+    assert_eq!(check(&named), Ok(()));
 }
 
 #[test]

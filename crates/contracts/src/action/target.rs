@@ -40,8 +40,9 @@ pub enum TargetKind {
     Extension,
     File,
     Folder,
-    /// An address that is opened. Where a web address leads has to be in
-    /// `sends` as well.
+    /// An address that is opened, with the whole address as its id. Where a web
+    /// address leads has to be in `sends` as well, and any other kind in `opens`
+    /// of the entry.
     Link,
     Process,
     /// Something saved in Sneck, such as a to-do.
