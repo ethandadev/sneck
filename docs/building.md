@@ -69,10 +69,60 @@ What it cannot show, so CI on real macOS and Windows machines still has to:
 | Workflow | Runs | Does |
 |---|---|---|
 | `checks.yml` | every push | `scripts/check.sh` on Linux. On main it also starts `native.yml` |
-| `native.yml` | main, and branches that change the app shell, any crate, the extension host or builder, or dependencies | clippy, tests, licenses of the npm packages for that system and an unsigned debug build on macOS arm64 and Windows x64 |
+| `native.yml` | main, and branches that change the app shell, any crate, the extension host or builder, the install and release scripts, or dependencies | clippy, tests, licenses of the npm packages for that system and an unsigned debug build on macOS arm64 and Windows x64 |
+| `release.yml` | started by hand, or by a version tag | See below |
 
-Both have read-only access to the repository and use no secrets. Pull requests from forks are not built.
+The first two have read-only access to the repository, and none uses secrets. Pull requests from forks are not built.
 
-Every job uses the Node version in `.node-version`. The app will ship Node 26, so once the extension packages have code (task 0.5), CI also has to run their tests on that exact version.
+Every job builds with the Node version in `.node-version`. The app ships another one, see below, so once the extension packages have code (task 0.5), CI also has to run their tests on that exact version. `node scripts/release/fetch-node.mjs linux-x64` prints a folder with it.
 
 Known security advisories are not part of `check.sh`, because a new one would fail every open branch at once. Look them up with `.local/bin/cargo-deny check advisories`.
+
+## Make a release
+
+1. Raise `version` under `[workspace.package]` in `Cargo.toml`, run any cargo command so that `Cargo.lock` follows, and push to main.
+2. Wait until `checks.yml` is green.
+3. Start `release.yml` on main, or push the tag `v` followed by that version.
+
+It builds both packages without restoring a cache, signs the Mac app without a certificate to prove that the install script can sign it, starts both packages, and publishes a prerelease with `SHA256SUMS` and GitHub attestations. Only the last job can write, and it runs none of the built code. Started on another branch, it stops before publishing. `docs/install.md` covers the other side.
+
+A release holds:
+
+| File | Contents |
+|---|---|
+| `sneck-VERSION-macos-arm64.tar.gz` | `Sneck.app` with Node in `Contents/Helpers`, and `signing`, the rights that the install script signs with |
+| `sneck-VERSION-windows-x64.zip` | `sneck.exe`, `node.exe` and `licenses` |
+| `SHA256SUMS` | The checksums of both |
+
+`scripts/tests` covers the scripts for packaging, installing, updating and going back with stand-ins for Apple's tools and a local server. On Linux the PowerShell tests need `pwsh` on the PATH, or its location in `SNECK_TEST_PWSH`, and are skipped without it.
+
+## The Node that ships with Sneck
+
+Extension processes use only the Node inside the app, never one from the PATH. `scripts/release/node-runtime.json` pins version 26.15.1 and the checksum of each file. They were compared on 2026-12-23 with `SHASUMS256.txt` from nodejs.org, whose signature was checked with GnuPG against the release keys that the Node project lists. Do the same for a new version.
+
+| System | Program | Compressed |
+|---|---|---|
+| macOS arm64 | 147.7 MB | 44.9 MB |
+| Windows x64 | 100.5 MB | 38.8 MB |
+
+| System | Where it is, seen from the main program |
+|---|---|
+| macOS | `../Helpers/node` |
+| Windows | `node.exe` in the same folder |
+
+On Windows it keeps the signature of the OpenJS Foundation. On a Mac the install script signs it again, because the original signature lets any debugger attach and lets variables such as `DYLD_INSERT_LIBRARIES` load code into it. Two rights remain: compiling JavaScript while it runs, and loading native modules that others signed. The script starts this Node and compiles something with it before it replaces an installed copy.
+
+## App identity
+
+The identifier is `sneck.launcher` and stays that way. macOS ties permissions and keychain access to it, both systems name the data folders after it, and Windows uses it as the app ID of notifications. It claims no internet domain that we do not own and contains no personal name.
+
+Two more values are fixed for the same reason:
+
+| Value | Used for |
+|---|---|
+| `sneck.launcher.node` | The identifier of the Node inside the Mac app |
+| `7edcf83a-caa6-4e5b-9c36-ed31d9be9f2a` | The class that Windows starts when a notification is clicked. The Start menu shortcut names it. The code that shows notifications still has to register it under `HKCU\Software\Classes\CLSID` and implement it |
+
+The install scripts depend on two options of the program: `--version` prints the version without opening a window, and `--quit` closes the running copy. Starting Sneck a second time shows the copy that already runs.
+
+`apps/desktop/src-tauri/Info.plist` holds the texts macOS shows when it asks for a permission. macOS has no such text for Accessibility and Screen Recording, so Sneck has to explain those two itself.
