@@ -1,1 +1,326 @@
 //! Action 4: Sort lines.
+
+use std::cmp::Ordering;
+use std::sync::LazyLock;
+
+use deunicode::deunicode_char;
+use icu_collator::options::CollatorOptions;
+use icu_collator::{Collator, CollatorBorrowed};
+use icu_locale_core::Locale;
+use icu_segmenter::{GraphemeClusterSegmenter, GraphemeClusterSegmenterBorrowed};
+use regex::Regex;
+use unicode_normalization::UnicodeNormalization;
+
+use super::a003_clean_up_spacing::{Line, is_blank, lines};
+
+/// The longest text that is sorted, in UTF-8 bytes.
+pub const MAX_BYTES: usize = 16 * 1024 * 1024;
+pub const MAX_LINES: usize = 1_000_000;
+
+static DECIMAL_DIGIT: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^\p{Nd}$").expect("the pattern is fixed"));
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SortBy<'a> {
+    /// A to Z in the order of a language. This is a BCP 47 tag and can name a
+    /// special order, such as `de-u-co-phonebk`. Show the person which one is
+    /// used, and let them change it.
+    Alphabet { language: &'a str },
+    /// The first number in each line.
+    Number(Separators),
+    /// The number of characters as a person sees them.
+    Length,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Direction {
+    Ascending,
+    Descending,
+}
+
+/// How numbers are written in a region.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Separators {
+    /// Before the fraction, such as the point in 9.5.
+    pub decimal: char,
+    /// Between thousands. A space also stands for the non-breaking ones, and
+    /// both apostrophes for each other.
+    pub group: char,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SortedLines {
+    /// Every line break stays at its place, so the text ends as the input did.
+    pub text: String,
+    /// For a sort by number, what was read in each line of `text`, to show
+    /// beside it. It has the decimal separator of the region and no others.
+    /// Empty for the other sorts.
+    pub numbers: Vec<Option<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum SortError {
+    #[error("“{0}” is not a language code. Use one like en, sv or de-DE.")]
+    UnknownLanguage(String),
+    #[error("This text has more than 16 MB or 1 million lines. Sort a part of it.")]
+    TooLong,
+    #[error("Sorting was stopped. Start again to see the result.")]
+    Stopped,
+}
+
+/// Sorts lines and keeps equal ones in their order. In both directions lines
+/// without a number come after the others, and blank lines come last.
+///
+/// `stop` is asked before every line.
+pub fn sort_lines(
+    text: &str,
+    by: SortBy<'_>,
+    direction: Direction,
+    stop: &dyn Fn() -> bool,
+) -> Result<SortedLines, SortError> {
+    if text.len() > MAX_BYTES || lines(text).nth(MAX_LINES).is_some() {
+        return Err(SortError::TooLong);
+    }
+    let keys = Keys::new(by)?;
+    let mut rows = Vec::new();
+    for Line { content, .. } in lines(text) {
+        if stop() {
+            return Err(SortError::Stopped);
+        }
+        rows.push(Row::new(content, &keys));
+    }
+    rows.sort_by(|a, b| {
+        a.place.cmp(&b.place).then_with(|| match direction {
+            Direction::Ascending => a.key.cmp(&b.key),
+            Direction::Descending => b.key.cmp(&a.key),
+        })
+    });
+
+    let mut sorted = String::with_capacity(text.len());
+    for (row, line) in rows.iter().zip(lines(text)) {
+        sorted.push_str(row.content);
+        sorted.push_str(line.ending);
+    }
+    let numbers = match by {
+        SortBy::Number(separators) => rows
+            .iter()
+            .map(|row| match &row.key {
+                Some(Key::Number(number)) => Some(number.show(separators.decimal)),
+                _ => None,
+            })
+            .collect(),
+        SortBy::Alphabet { .. } | SortBy::Length => Vec::new(),
+    };
+    Ok(SortedLines {
+        text: sorted,
+        numbers,
+    })
+}
+
+struct Row<'a> {
+    place: Place,
+    key: Option<Key>,
+    content: &'a str,
+}
+
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Place {
+    Sorted,
+    WithoutNumber,
+    Blank,
+}
+
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Key {
+    Alphabet(Vec<u8>),
+    Number(Number),
+    Length(usize),
+}
+
+impl<'a> Row<'a> {
+    fn new(content: &'a str, keys: &Keys) -> Self {
+        let blank = is_blank(content);
+        let key = if blank { None } else { keys.of(content) };
+        let place = match key {
+            _ if blank => Place::Blank,
+            Some(_) => Place::Sorted,
+            None => Place::WithoutNumber,
+        };
+        Self {
+            place,
+            key,
+            content,
+        }
+    }
+}
+
+enum Keys {
+    Alphabet(CollatorBorrowed<'static>),
+    Number(Separators),
+    Length(GraphemeClusterSegmenterBorrowed<'static>),
+}
+
+impl Keys {
+    fn new(by: SortBy<'_>) -> Result<Self, SortError> {
+        Ok(match by {
+            SortBy::Alphabet { language } => {
+                let unknown = || SortError::UnknownLanguage(language.to_owned());
+                let locale = Locale::try_from_str(language).map_err(|_| unknown())?;
+                let collator = Collator::try_new((&locale).into(), CollatorOptions::default());
+                Self::Alphabet(collator.map_err(|_| unknown())?)
+            }
+            SortBy::Number(separators) => Self::Number(separators),
+            SortBy::Length => Self::Length(GraphemeClusterSegmenter::new()),
+        })
+    }
+
+    fn of(&self, content: &str) -> Option<Key> {
+        Some(match self {
+            Self::Alphabet(collator) => {
+                // Without the marker that this adds after every 30 marks in a
+                // row, the time grows with the square of their number. The
+                // marker has no weight in the order.
+                let content: String = content.stream_safe().collect();
+                let mut key = Vec::new();
+                let Ok(()) = collator.write_sort_key_to(&content, &mut key);
+                Key::Alphabet(key)
+            }
+            Self::Number(separators) => Key::Number(Number::first_in(content, *separators)?),
+            // The first boundary is the start of the text.
+            Self::Length(segmenter) => Key::Length(segmenter.segment_str(content).count() - 1),
+        })
+    }
+}
+
+/// An exact decimal number with as many digits as the text had.
+#[derive(Debug, PartialEq, Eq)]
+struct Number {
+    negative: bool,
+    /// Without zeros at the start.
+    whole: String,
+    /// Without zeros at the end.
+    fraction: String,
+}
+
+impl Number {
+    fn first_in(line: &str, separators: Separators) -> Option<Self> {
+        let start = line.find(|c| digit(c).is_some())?;
+        let (before, mut rest) = line.split_at(start);
+
+        // The number can also start with its decimal separator, as in -.5.
+        let is_start = |text: &str| text.is_empty() || text.ends_with(char::is_whitespace);
+        let without_minus =
+            |text| str::strip_suffix(text, ['-', '\u{2212}']).filter(|t| is_start(t));
+        let point = before
+            .strip_suffix(separators.decimal)
+            .filter(|text| is_start(text) || without_minus(text).is_some());
+        let negative = without_minus(point.unwrap_or(before)).is_some();
+
+        let mut whole = String::new();
+        let mut fraction = String::new();
+        if point.is_some() {
+            (fraction, _) = take_digits(rest);
+        } else {
+            (whole, rest) = take_digits(rest);
+            if let Some((groups, after)) = take_groups(whole.len(), rest, separators.group) {
+                whole += &groups;
+                rest = after;
+            }
+            if let Some(after) = rest.strip_prefix(separators.decimal) {
+                (fraction, _) = take_digits(after);
+            }
+        }
+
+        let whole = whole.trim_start_matches('0').to_owned();
+        let fraction = fraction.trim_end_matches('0').to_owned();
+        Some(Self {
+            negative: negative && !(whole.is_empty() && fraction.is_empty()),
+            whole,
+            fraction,
+        })
+    }
+
+    /// Compares like the number without its sign.
+    fn size(&self) -> (usize, &str, &str) {
+        (self.whole.len(), &self.whole, &self.fraction)
+    }
+
+    fn show(&self, decimal: char) -> String {
+        let minus = if self.negative { "-" } else { "" };
+        let whole = if self.whole.is_empty() {
+            "0"
+        } else {
+            &self.whole
+        };
+        if self.fraction.is_empty() {
+            format!("{minus}{whole}")
+        } else {
+            format!("{minus}{whole}{decimal}{}", self.fraction)
+        }
+    }
+}
+
+impl Ord for Number {
+    fn cmp(&self, other: &Self) -> Ordering {
+        match (self.negative, other.negative) {
+            (false, false) => self.size().cmp(&other.size()),
+            (true, true) => other.size().cmp(&self.size()),
+            (true, false) => Ordering::Less,
+            (false, true) => Ordering::Greater,
+        }
+    }
+}
+
+impl PartialOrd for Number {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+/// The digits a text starts with, as ASCII, and what follows them.
+fn take_digits(text: &str) -> (String, &str) {
+    let digits: String = text.chars().map_while(digit).collect();
+    let length: usize = text.chars().take(digits.len()).map(char::len_utf8).sum();
+    (digits, &text[length..])
+}
+
+/// Reads the rest of a number such as 1,234,567 or, in India, 12,34,567. If the
+/// groups do not fit that, the separators are something else.
+fn take_groups(first: usize, text: &str, separator: char) -> Option<(String, &str)> {
+    let mut groups = String::new();
+    let mut last = 0;
+    let mut rest = text;
+    while let Some(after) = rest.strip_prefix(|c| is_same_separator(c, separator)) {
+        let (group, next) = take_digits(after);
+        if group.is_empty() {
+            break;
+        }
+        if last == 0 && first > 3 || last != 0 && !(2..=3).contains(&last) {
+            return None;
+        }
+        last = group.len();
+        groups += &group;
+        rest = next;
+    }
+    (last == 3).then_some((groups, rest))
+}
+
+fn is_same_separator(a: char, b: char) -> bool {
+    const ALIKE: [&[char]; 2] = [&[' ', '\u{a0}', '\u{2009}', '\u{202f}'], &['\'', '’']];
+    a == b || ALIKE.iter().any(|set| set.contains(&a) && set.contains(&b))
+}
+
+/// A decimal digit of any script, as ASCII.
+fn digit(c: char) -> Option<char> {
+    if c.is_ascii() {
+        return c.is_ascii_digit().then_some(c);
+    }
+    // ² and ½ are numeric too, but no digits.
+    if !c.is_numeric() || !DECIMAL_DIGIT.is_match(c.encode_utf8(&mut [0; 4])) {
+        return None;
+    }
+    deunicode_char(c)?.parse().ok().filter(char::is_ascii_digit)
+}
+
+#[cfg(test)]
+mod tests;
