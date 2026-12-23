@@ -1,0 +1,175 @@
+.field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sneck-space-1);
+  width: 100%;
+  max-width: var(--sneck-width-field);
+}
+
+.field-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--sneck-space-3);
+}
+
+.field-label {
+  min-width: 0;
+  font-size: var(--sneck-size-small);
+  line-height: var(--sneck-size-small-line);
+  font-weight: var(--sneck-weight-strong);
+  overflow-wrap: anywhere;
+}
+
+.field-leaves {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sneck-space-1);
+  color: var(--sneck-text-secondary);
+  font-size: var(--sneck-size-small);
+  line-height: var(--sneck-size-small-line);
+}
+
+.field-info,
+.field-error {
+  color: var(--sneck-text-secondary);
+  font-size: var(--sneck-size-small);
+  line-height: var(--sneck-size-small-line);
+  overflow-wrap: anywhere;
+}
+
+.field-error {
+  display: flex;
+  gap: var(--sneck-space-1);
+  align-items: start;
+  color: var(--sneck-danger);
+}
+
+.input {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--sneck-control-medium);
+  padding: var(--sneck-space-1) var(--sneck-space-3);
+  border: var(--sneck-stroke-thin) solid var(--sneck-border-control);
+  border-radius: var(--sneck-radius-control);
+  background: var(--sneck-ground-inside);
+  color: var(--sneck-text);
+}
+
+.input::placeholder {
+  color: var(--sneck-text-secondary);
+  opacity: 1;
+}
+
+.input:hover {
+  background: var(--sneck-ground-hover);
+}
+
+.input:active {
+  border-color: var(--sneck-line);
+}
+
+.input:focus-visible {
+  border-color: var(--sneck-focus);
+  outline-offset: calc(var(--sneck-stroke-thin) * -1);
+}
+
+.input:disabled {
+  border-style: dashed;
+  background: transparent;
+  color: var(--sneck-text-secondary);
+  opacity: 1;
+}
+
+.input[aria-invalid] {
+  border-color: var(--sneck-danger);
+}
+
+.input-lines {
+  display: block;
+  padding-block: var(--sneck-space-2);
+  max-height: calc(var(--sneck-size-body-line) * 8 + var(--sneck-space-4));
+  field-sizing: content;
+  resize: none;
+}
+
+.input-with-button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--sneck-space-2);
+}
+
+.exact {
+  font-family: var(--sneck-font-exact);
+  font-size: var(--sneck-size-small);
+  line-height: var(--sneck-size-small-line);
+}
+
+.checkbox {
+  display: inline-flex;
+  align-items: start;
+  gap: var(--sneck-space-3);
+  max-width: 100%;
+  padding-block: var(--sneck-space-2);
+}
+
+.checkbox-place {
+  position: relative;
+  flex: none;
+  width: var(--sneck-target);
+  height: var(--sneck-target);
+}
+
+.checkbox-box {
+  appearance: none;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border: var(--sneck-stroke-thin) solid var(--sneck-border-control);
+  border-radius: var(--sneck-radius-control);
+  background: var(--sneck-ground-inside);
+}
+
+.checkbox:hover .checkbox-box {
+  background: var(--sneck-ground-hover);
+}
+
+.checkbox-box:active {
+  border-color: var(--sneck-line);
+}
+
+.checkbox-box:checked {
+  border-color: var(--sneck-line);
+  box-shadow: inset 0 0 0 var(--sneck-stroke-thin) var(--sneck-line);
+}
+
+.checkbox-box[aria-invalid] {
+  border-color: var(--sneck-danger);
+}
+
+.checkbox-box[aria-disabled] {
+  border-style: dashed;
+}
+
+.checkbox-tick {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.checkbox-box:checked + .checkbox-tick {
+  visibility: visible;
+}
+
+.checkbox-words {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.checkbox[data-off] .checkbox-words {
+  color: var(--sneck-text-secondary);
+}

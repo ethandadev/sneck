@@ -1,0 +1,87 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--sneck-ground-inside);
+  color: var(--sneck-text);
+  font-family: var(--sneck-font-reading);
+  font-size: var(--sneck-size-body);
+  line-height: var(--sneck-size-body-line);
+  font-weight: var(--sneck-weight-regular);
+  font-variant-numeric: tabular-nums;
+  text-rendering: optimizeLegibility;
+  -webkit-text-size-adjust: 100%;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+ol,
+dl,
+dd,
+figure {
+  margin: 0;
+  padding: 0;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+svg {
+  display: block;
+  flex: none;
+}
+
+::selection {
+  background: var(--sneck-ink);
+  color: var(--sneck-text-on-ink);
+}
+
+/* The one focus ring. Anything that draws it elsewhere says so itself. */
+:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: var(--sneck-stroke-ring) solid var(--sneck-focus);
+  outline-offset: var(--sneck-stroke-ring);
+}
+
+/* Read aloud and never seen. */
+.unseen {
+  position: absolute;
+  width: var(--sneck-stroke-thin);
+  height: var(--sneck-stroke-thin);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+:root[data-contrast="more"] {
+  --sneck-text-secondary: var(--sneck-text);
+  --sneck-text-outside: var(--sneck-text);
+  --sneck-border-control: var(--sneck-line);
+}

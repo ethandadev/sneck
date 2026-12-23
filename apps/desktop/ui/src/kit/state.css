@@ -1,0 +1,119 @@
+.state {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: var(--sneck-space-2);
+  max-width: var(--sneck-width-text);
+  padding: var(--sneck-space-4) var(--sneck-space-5);
+}
+
+.state-picture {
+  color: var(--sneck-text-secondary);
+}
+
+.state-title {
+  display: flex;
+  gap: var(--sneck-space-2);
+  align-items: center;
+  font-size: var(--sneck-size-body);
+  line-height: var(--sneck-size-body-line);
+  font-weight: var(--sneck-weight-strong);
+  overflow-wrap: anywhere;
+}
+
+.state-failed {
+  color: var(--sneck-danger);
+}
+
+.state-text {
+  color: var(--sneck-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.state-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sneck-space-2);
+}
+
+.state-buttons:empty {
+  display: none;
+}
+
+.skeleton-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sneck-space-3);
+}
+
+.skeleton-shape,
+.skeleton-icon,
+.skeleton-label {
+  border-radius: var(--sneck-radius-control);
+  background: var(--sneck-ground-hover);
+}
+
+.skeleton-rows .skeleton-item {
+  height: var(--sneck-window-row);
+  padding-inline: var(--sneck-space-5);
+}
+
+.skeleton-icon {
+  flex: none;
+  width: var(--sneck-icon-size);
+  height: var(--sneck-icon-size);
+}
+
+.skeleton-rows .skeleton-shape {
+  width: 40%;
+  height: var(--sneck-space-4);
+}
+
+.skeleton-rows .skeleton-item:nth-child(even) .skeleton-shape {
+  width: 28%;
+}
+
+.skeleton-grid {
+  display: grid;
+  gap: var(--sneck-space-3);
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+}
+
+.skeleton-grid .skeleton-shape {
+  flex: 1;
+  aspect-ratio: var(--shape);
+}
+
+.skeleton-text {
+  display: grid;
+  gap: var(--sneck-space-2);
+}
+
+.skeleton-text .skeleton-shape {
+  width: 90%;
+  height: var(--sneck-space-4);
+}
+
+.skeleton-text .skeleton-item:nth-child(3n) .skeleton-shape {
+  width: 60%;
+}
+
+.skeleton-fields {
+  display: grid;
+  gap: var(--sneck-space-4);
+}
+
+.skeleton-fields .skeleton-item {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sneck-space-1);
+}
+
+.skeleton-label {
+  width: 25%;
+  height: var(--sneck-size-small-line);
+}
+
+.skeleton-fields .skeleton-shape {
+  height: var(--sneck-control-medium);
+}

@@ -1,0 +1,24 @@
+.icon {
+  width: var(--sneck-icon-size);
+  height: var(--sneck-icon-size);
+  stroke-width: var(--sneck-icon-stroke);
+}
+
+/* The stroke keeps its width although the drawing is made for 24 px. */
+.icon * {
+  vector-effect: non-scaling-stroke;
+}
+
+.icon-spins {
+  animation: icon-spin calc(var(--sneck-motion-open) * 4) linear infinite;
+}
+
+:root[data-motion="reduced"] .icon-spins {
+  animation: none;
+}
+
+@keyframes icon-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}

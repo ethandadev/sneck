@@ -1,0 +1,87 @@
+import { type CSSProperties, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+
+interface Place {
+  left: number;
+  width: number;
+  /** One of the two, whichever side has more room. */
+  top?: number;
+  bottom?: number;
+  room: number;
+}
+
+/** Lies over the window next to what opened it, and always inside the window.
+ * It closes when anything outside it is pressed. */
+export function Popup({
+  anchor,
+  wide = false,
+  onClose,
+  children,
+}: {
+  anchor: RefObject<HTMLElement | null>;
+  /** Not narrower than a menu, however small the anchor is. */
+  wide?: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState<Place>();
+  const close = useRef(onClose);
+  useLayoutEffect(() => {
+    close.current = onClose;
+  });
+
+  useLayoutEffect(() => {
+    const read = (name: string) =>
+      Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0;
+    const edge = read("--sneck-space-2");
+    const gap = read("--sneck-space-1");
+    const put = () => {
+      const from = anchor.current?.getBoundingClientRect();
+      if (!from) return;
+      const most = window.innerWidth - 2 * edge;
+      const width = Math.min(most, Math.max(from.width, wide ? read("--sneck-width-menu") : 0));
+      const left = Math.min(Math.max(edge, from.left), window.innerWidth - edge - width);
+      const below = window.innerHeight - from.bottom - gap - edge;
+      const above = from.top - gap - edge;
+      setPlace(
+        below >= Math.min(320, above)
+          ? { left, width, top: from.bottom + gap, room: below }
+          : { left, width, bottom: window.innerHeight - from.top + gap, room: above },
+      );
+    };
+    put();
+    window.addEventListener("resize", put);
+    // Scrolling moves the anchor away.
+    const scrolled = (event: Event) => {
+      if (!box.current?.contains(event.target as Node)) close.current();
+    };
+    const pressed = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!box.current?.contains(target) && !anchor.current?.contains(target)) close.current();
+    };
+    window.addEventListener("scroll", scrolled, { capture: true });
+    window.addEventListener("pointerdown", pressed, { capture: true });
+    return () => {
+      window.removeEventListener("resize", put);
+      window.removeEventListener("scroll", scrolled, { capture: true });
+      window.removeEventListener("pointerdown", pressed, { capture: true });
+    };
+  }, [anchor, wide]);
+
+  if (!place) return null;
+  const px = (value: number | undefined) => (value === undefined ? "auto" : `${value}px`);
+  const style = {
+    "--left": px(place.left),
+    "--top": px(place.top),
+    "--bottom": px(place.bottom),
+    "--width": px(place.width),
+    "--room": px(place.room),
+  } as CSSProperties;
+  return createPortal(
+    <div ref={box} className="popup" style={style}>
+      {children}
+    </div>,
+    document.body,
+  );
+}

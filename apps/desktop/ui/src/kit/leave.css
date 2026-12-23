@@ -1,0 +1,69 @@
+/* The only file that uses the leave color. It means "this leaves the computer"
+   and nothing else, so every class here belongs to something that does. */
+
+.leave-piece {
+  display: grid;
+  place-items: center;
+  border-radius: var(--sneck-radius-control) 0 0 var(--sneck-radius-control);
+  background: var(--sneck-leave);
+  color: var(--sneck-text-on-ink);
+}
+
+.leave-piece[data-hovered] {
+  background: var(--sneck-leave-hover);
+}
+
+.leave-piece[data-pressed] {
+  background: var(--sneck-leave-pressed);
+}
+
+.leave-arrow {
+  color: var(--sneck-leave);
+}
+
+.leave-mark {
+  border-radius: var(--sneck-radius-control);
+  background: var(--sneck-leave-mark);
+  color: var(--sneck-text);
+  box-shadow: inset 0 calc(var(--sneck-stroke-ring) * -1) 0 0 var(--sneck-leave);
+}
+
+.leave-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--sneck-leave);
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: var(--sneck-stroke-ring);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.leave-link:hover {
+  color: var(--sneck-leave-hover);
+  text-decoration-thickness: var(--sneck-stroke-ring);
+}
+
+.leave-link:active {
+  color: var(--sneck-leave-pressed);
+}
+
+.leave-link .icon {
+  display: inline-block;
+  vertical-align: text-bottom;
+}
+
+.leave-crossing {
+  position: fixed;
+  z-index: var(--sneck-layer-crossing);
+  padding: 0 var(--sneck-space-1);
+  border-radius: var(--sneck-radius-control);
+  background: var(--sneck-leave);
+  color: var(--sneck-text-on-ink);
+  font-size: var(--sneck-size-search);
+  line-height: var(--sneck-size-search-line);
+  white-space: pre;
+  pointer-events: none;
+}

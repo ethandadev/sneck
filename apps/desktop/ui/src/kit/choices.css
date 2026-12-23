@@ -1,0 +1,105 @@
+.choices:focus-visible {
+  outline: none;
+}
+
+.choice {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: var(--sneck-window-row);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: start;
+  cursor: default;
+}
+
+/* The bar is the sign of the focus here. */
+.choice:focus-visible {
+  outline: none;
+}
+
+.choice:hover:not([data-selected], [aria-disabled]) {
+  background: var(--sneck-ground-hover);
+}
+
+.choice-content {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sneck-space-4);
+  width: var(--inside);
+  min-height: var(--sneck-window-row);
+  padding: var(--sneck-space-2) var(--sneck-space-4) var(--sneck-space-2) var(--sneck-space-5);
+}
+
+.choice-content[data-reach="here"] {
+  width: calc(var(--inside) * var(--sneck-reach-here));
+}
+
+.choice-words {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.choice-note {
+  color: var(--sneck-text-secondary);
+  font-size: var(--sneck-size-small);
+  line-height: var(--sneck-size-small-line);
+}
+
+.choice-key {
+  flex: none;
+  color: var(--sneck-text-secondary);
+  font-size: var(--sneck-size-small);
+  line-height: var(--sneck-size-small-line);
+}
+
+.choice[data-selected]:not([aria-disabled]) .choice-content,
+.choice[data-selected]:not([aria-disabled]) .choice-key {
+  color: var(--sneck-text-on-ink);
+}
+
+.choice[data-tone="danger"]:not([aria-disabled]) .choice-content,
+.choice[data-tone="danger"][data-selected]:not([aria-disabled]) .choice-key {
+  color: var(--sneck-danger);
+}
+
+.choice[data-tone="danger"][data-selected]:not([aria-disabled]) .choice-content {
+  color: var(--sneck-text);
+}
+
+.choice[aria-disabled] .choice-words {
+  color: var(--sneck-text-secondary);
+}
+
+.choice[aria-disabled][data-selected] .choice-content {
+  outline: var(--sneck-stroke-thin) dashed var(--sneck-border-control);
+  outline-offset: calc(var(--sneck-stroke-thin) * -1);
+}
+
+.choice-hold {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: var(--inside);
+  overflow: hidden;
+}
+
+.choice-fill {
+  position: absolute;
+  inset: 0;
+  border-inline-end: var(--sneck-stroke-line) solid var(--sneck-danger);
+  background: var(--sneck-danger-hold);
+  transform: translateX(-100%);
+}
+
+.choice-fill[data-released] {
+  transition: transform var(--sneck-motion-release) var(--sneck-ease);
+}
+
+:root[data-motion="reduced"] .choice-fill[data-released] {
+  transition: none;
+}

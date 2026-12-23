@@ -11,6 +11,7 @@
   "dependencies": {
     "@fontsource/atkinson-hyperlegible-mono": "catalog:",
     "@fontsource/atkinson-hyperlegible-next": "catalog:",
+    "@sneck/contracts": "workspace:*",
     "@tauri-apps/api": "catalog:",
     "lucide-react": "catalog:",
     "react": "catalog:",
