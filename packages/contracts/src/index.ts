@@ -2031,7 +2031,12 @@ file: string, hash: FileHash, };
 /**
  * A resolved call that waits. The interface shows it and can only name it.
  */
-export type Prepared = { id: PreparedId, reach: Reach, call: ResolvedCall,
+export type Prepared = { id: PreparedId,
+/**
+ * The title of the operation, or else of the action, on this system. For a
+ * tool it is the title of the tool.
+ */
+title: string, reach: Reach, call: ResolvedCall,
 /**
  * How long to hold. Without it a second press is enough, and `call.confirm`
  * has the question. Show the bar as full a little later than this, because

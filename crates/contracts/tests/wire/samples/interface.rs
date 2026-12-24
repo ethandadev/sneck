@@ -174,6 +174,7 @@ fn operations(samples: &mut Samples) {
     let needs_confirm = |hold_ms| Started::NeedsConfirm {
         prepared: Box::new(Prepared {
             id: prepared(),
+            title: "Convert currency".to_owned(),
             reach: call().reach(),
             call: call(),
             hold_ms,

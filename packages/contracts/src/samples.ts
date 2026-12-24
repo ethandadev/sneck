@@ -205,7 +205,8 @@ export const interfaceRequests: Requests<sneck.InterfaceRequests> = {
           },
           "hold_ms": null,
           "id": "p1",
-          "reach": "outside"
+          "reach": "outside",
+          "title": "Convert currency"
         }
       },
       {
@@ -268,7 +269,8 @@ export const interfaceRequests: Requests<sneck.InterfaceRequests> = {
           },
           "hold_ms": 1200,
           "id": "p1",
-          "reach": "outside"
+          "reach": "outside",
+          "title": "Convert currency"
         }
       }
     ]
