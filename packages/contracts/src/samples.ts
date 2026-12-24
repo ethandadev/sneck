@@ -2507,7 +2507,6 @@ export const nodeSamples: sneck.Node[] = [
     "children": [
       128
     ],
-    "filters": true,
     "id": 28,
     "keys": {
       "held": [
@@ -2519,8 +2518,14 @@ export const nodeSamples: sneck.Node[] = [
     "kind": "panel-menu",
     "loading": false,
     "on_open": "h1",
-    "on_search": null,
     "picture": null,
+    "search": {
+      "filter": "owner",
+      "hint": "Find a color",
+      "on_change": "h1",
+      "text": null,
+      "wait_for_pause": true
+    },
     "selected": true,
     "title": "Copy as"
   },

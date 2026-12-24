@@ -362,11 +362,10 @@ fn panels() -> Vec<Part> {
             title: "Copy as".to_owned(),
             picture: None,
             keys: Some(keys()),
-            filters: true,
+            search: Some(search()),
             loading: false,
             selected: true,
             on_open: Some(handler()),
-            on_search: None,
         }),
         Part::PanelAction(PanelAction {
             title: "Remove".to_owned(),

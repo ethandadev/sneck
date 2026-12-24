@@ -1957,7 +1957,12 @@ selected: boolean, on_run: HandlerId, };
 /**
  * More actions behind one entry. A menu can hold menus, up to `DEEPEST_MENU`.
  */
-export type PanelMenu = { title: string, picture?: Picture | null, keys?: KeyCombo | null, filters: boolean, loading: boolean,
+export type PanelMenu = { title: string, picture?: Picture | null, keys?: KeyCombo | null,
+/**
+ * What typing does in this menu. Without one its entries are filtered by
+ * their titles, best match first, like those of the panel around it.
+ */
+search?: SearchField | null, loading: boolean,
 /**
  * Selected when the panel or menu around it opens, but not opened itself.
  * If none is, the first entry is selected.
@@ -1966,11 +1971,7 @@ selected: boolean,
 /**
  * Runs when it opens, so that its actions can be loaded then.
  */
-on_open?: HandlerId | null,
-/**
- * Gets the text typed to filter it.
- */
-on_search?: HandlerId | null, };
+on_open?: HandlerId | null, };
 
 export type PanelSection = { title?: string | null, };
 

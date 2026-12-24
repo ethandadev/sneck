@@ -58,11 +58,10 @@ fn menu() -> PanelMenu {
         title: "More".to_owned(),
         picture: None,
         keys: None,
-        filters: false,
+        search: None,
         loading: false,
         selected: false,
         on_open: None,
-        on_search: None,
     }
 }
 

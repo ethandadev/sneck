@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::Picture;
+use super::{Picture, SearchField};
 use crate::capability::KeyCombo;
 use crate::names::HandlerId;
 
@@ -25,15 +25,15 @@ pub struct PanelMenu {
     pub title: String,
     pub picture: Option<Picture>,
     pub keys: Option<KeyCombo>,
-    pub filters: bool,
+    /// What typing does in this menu. Without one its entries are filtered by
+    /// their titles, best match first, like those of the panel around it.
+    pub search: Option<SearchField>,
     pub loading: bool,
     /// Selected when the panel or menu around it opens, but not opened itself.
     /// If none is, the first entry is selected.
     pub selected: bool,
     /// Runs when it opens, so that its actions can be loaded then.
     pub on_open: Option<HandlerId>,
-    /// Gets the text typed to filter it.
-    pub on_search: Option<HandlerId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
