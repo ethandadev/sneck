@@ -3,7 +3,8 @@ name: Web pages on macOS 27
 # Finds out why no web page is visible on GitHub's Mac with macOS 27, see
 # spikes/mac27/README.md. Nothing of it is part of the product.
 #
-# macos-26 runs only the first part, to compare.
+# macos-26 runs only the first part, to compare. The parts with Sneck take long, so
+# they run only where "all" says so.
 on:
   push:
     branches: [build/mac27]
@@ -14,9 +15,9 @@ on:
 permissions:
   contents: read
 
+# Macs are scarce, so a newer run never ends an older one.
 concurrency:
-  group: mac27-${{ github.ref }}
-  cancel-in-progress: true
+  group: mac27-${{ github.run_id }}
 
 jobs:
   look:
@@ -29,13 +30,15 @@ jobs:
         include:
           - name: macOS 27 arm64
             runner: xcode-27
-            all: true
+            stall: true
+            all: false
           - name: macOS 26 arm64
             runner: macos-26
+            stall: false
             all: false
     env:
       PICTURES: ${{ github.workspace }}/pictures
-      STALL: ${{ matrix.all && 'yes' || 'no' }}
+      STALL: ${{ matrix.stall && 'yes' || 'no' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

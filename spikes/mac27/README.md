@@ -9,7 +9,7 @@ In the pictures that `spikes/glass` took on the runner `xcode-27` (macOS 27.0.1)
 | Reason | Experiment that tells | What it would show |
 |---|---|---|
 | The machine cannot show any page of WebKit | `plain-swift`, `safari`, and `chrome` with an engine of its own | Safari and 30 lines of Swift are blank too, Chrome is not |
-| WebKit draws in the page process when the Mac has fewer than 4 cores, and the sandbox of macOS 27 forbids that process the memory for it. GitHub's Mac has 3 cores | `switch-*` and `cores-*` | The page appears as soon as only the switches are on, or as soon as only the answer about the cores is 4. The log says that surfaces are refused, and stops saying so |
+| WebKit draws in the page process when the Mac has fewer than 4 cores, and the sandbox forbids that process the memory for it. GitHub's Mac has 3 cores | `switch-*` and `cores-*` | The page appears as soon as only the switches are on, or as soon as only the answer about the cores is 4. The log says that surfaces are refused, and stops saying so |
 | `screencapture` leaves pages out | `*-place.png`, `*-window.png`, `*-screen.png`, and `*-snapshot.png`, which WebKit draws without the screen | No way to take a picture shows the page, whatever the switches say |
 | The window: its level, no decorations, a clear page | `window-bare`, `window-clear`, `window-look`, `window-all` | `usual` shows the page and one of these does not |
 | The page is covered or believes that it is hidden | The answers in every `.txt`: visibility, focus, number of frames | "hidden", or no frames |

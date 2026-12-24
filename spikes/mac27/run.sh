@@ -23,22 +23,22 @@ now() { date '+%Y-%m-%d %H:%M:%S'; }
 
 # Runs one program for some seconds and takes a picture of the whole screen. The
 # picture is taken here too, so that a program that hangs still leaves one.
-try() { # name, seconds, program and arguments
-  local name=$1 seconds=$2 pid
+try() { # name, seconds, program and arguments. The picture comes after $shot seconds.
+  local name=$1 seconds=$2 pid waited=${shot:-6}
   shift 2
+  echo "$(now) $name"
   printf '%s\t%s\n' "$(now)" "$name" >>"$out/$part-times.tsv"
   "$@" >"$out/$name.txt" 2>&1 &
   pid=$!
-  sleep 6
+  sleep "$waited"
   screencapture -x "$out/$name-screen.png"
-  local waited=6
   while [ "$waited" -lt "$seconds" ] && kill -0 "$pid" 2>/dev/null; do
     sleep 1
     waited=$((waited + 1))
   done
   kill -9 "$pid" 2>/dev/null
   wait "$pid" 2>/dev/null
-  echo "$name: done after $waited s"
+  echo "  ended after $waited s"
   sleep 1
 }
 
@@ -53,7 +53,7 @@ start_log() {
   # shellcheck disable=SC2024
   sudo log stream --level info --style compact --predicate \
     'subsystem BEGINSWITH "com.apple.WebKit" OR process BEGINSWITH "com.apple.WebKit" OR eventMessage CONTAINS "IOSurface" OR eventMessage CONTAINS "com.apple.WebKit" OR (sender == "Sandbox" AND eventMessage CONTAINS "WebKit")' \
-    >"$work/log.txt" 2>&1 &
+    >"$out/$part-log-all.txt" 2>&1 &
   log=$!
   sleep 3
 }
@@ -62,8 +62,8 @@ end_log() {
   sleep 2
   sudo kill "$log"
   printf '%s\t%s\n' "$(now)" "end" >>"$out/$part-times.tsv"
-  python3 -I "$here/split.py" "$work/log.txt" "$out/$part-times.tsv" "$out"
-  gzip -c "$work/log.txt" >"$out/$part-log-all.txt.gz"
+  python3 -I "$here/split.py" "$out/$part-log-all.txt" "$out/$part-times.tsv" "$out"
+  gzip "$out/$part-log-all.txt"
 }
 
 describe() {
@@ -121,17 +121,15 @@ pages() {
   start_log
 
   # 1. Can this machine show any web page?
-  try plain-swift 9 "$work/plain" -page "$page"
+  shot=12 try plain-swift 12 "$work/plain" -page "$page"
   probe usual
-  open -a Safari "$page"
-  try safari 9 sleep 9
+  # "open" can wait forever for the first start of an app, so it has to be guarded.
+  shot=25 try safari 25 open -a Safari "$page"
   killall -9 Safari
-  if [ -d "/Applications/Google Chrome.app" ]; then
-    open -a "Google Chrome" --args --no-first-run --no-default-browser-check \
-      --user-data-dir="$work/chrome" "$page"
-    try chrome 9 sleep 9
-    killall -9 "Google Chrome"
-  fi
+  shot=15 try chrome 15 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+    --no-first-run --no-default-browser-check --use-mock-keychain \
+    --user-data-dir="$work/chrome" "file://$page"
+  pkill -9 -f 'Google Chrome'
 
   # 2. The two switches that depend on the number of cores, one at a time.
   probe switch-drawing-on "$drawing" YES
@@ -153,6 +151,8 @@ pages() {
       -o "breakpoint set --name sysctlbyname --skip-prologue false" \
       -o "breakpoint command add --python-function four_cores.answer 1" \
       -o run -- "$program" -name "cores-$cores" -out "$out" -page "$page" -times 9
+    pkill -9 debugserver
+    pkill -9 -f "$program"
   done
   unset CORES
 
@@ -190,11 +190,9 @@ product() {
   start_log
   try product-usual 9 "$app/Contents/MacOS/sneck"
   try product-switched 9 "$app/Contents/MacOS/sneck" "$drawing" YES "$layers" YES
-  open -n "$app"
-  try product-opened 9 sleep 9
+  try product-opened 9 open -W -n "$app"
   killall -9 sneck
-  open -n "$app" --args "$drawing" YES "$layers" YES
-  try product-opened-switched 9 sleep 9
+  try product-opened-switched 9 open -W -n "$app" --args "$drawing" YES "$layers" YES
   killall -9 sneck
   end_log
 }
@@ -210,8 +208,7 @@ glass() {
   defaults write -g "${drawing#-}" -bool true
   defaults write -g "${layers#-}" -bool true
   start_log
-  open -a Safari "$page"
-  try safari-switched 9 sleep 9
+  shot=25 try safari-switched 25 open -a Safari "$page"
   killall -9 Safari
   local set
   for set in settle look around timing measure; do
