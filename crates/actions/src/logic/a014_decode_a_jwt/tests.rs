@@ -1,4 +1,5 @@
 use proptest::prelude::*;
+use regex::Regex;
 
 use super::*;
 
@@ -109,10 +110,68 @@ fn shows_only_the_header_of_an_encrypted_token() {
     let three_parts = token(r#"{"alg":"dir","enc":"A256GCM"}"#, "{}");
     let decoded = decode(&three_parts, at(0), "UTC").unwrap();
     assert_eq!(decoded.contents, Contents::Encrypted);
+}
 
-    let no_enc = format!("{HS256}....");
-    let decoded = decode(&no_enc, at(0), "UTC").unwrap();
-    assert_eq!(decoded.contents, Contents::Encrypted);
+/// RFC 7516, section 4.1.2: the header of an encrypted token always has `enc`.
+#[test]
+fn five_parts_without_enc_are_not_an_encrypted_token() {
+    let error = |input: &str| decode(input, at(0), "UTC").unwrap_err();
+    for input in [
+        format!("{}. Do not share it.", example()),
+        format!("{HS256}.{}...", &CLAIMS[..11]),
+        format!("{HS256}...."),
+        format!("{0},{0}", example()),
+        // Two tokens that were wrapped, so that no line holds a whole one.
+        format!("{HS256}.\n{CLAIMS}.\n{SIGNATURE}\n{HS256}.\n{CLAIMS}.\n{SIGNATURE}"),
+    ] {
+        assert_eq!(error(&input), JwtError::NotEncrypted, "{input}");
+    }
+    assert_eq!(
+        JwtError::NotEncrypted.to_string(),
+        "This has 5 parts like an encrypted token, but its header names no encryption. \
+         It was cut short or has other text attached. Copy the whole token and nothing else."
+    );
+}
+
+#[test]
+fn says_when_several_tokens_were_pasted() {
+    let error = |input: &str| decode(input, at(0), "UTC").unwrap_err();
+    let token = example();
+    let unsigned = format!("{NONE}.{CLAIMS}.");
+    for input in [
+        format!("{token}\n{token}"),
+        format!("{token}\r\n\r\n{unsigned}\r\n"),
+        format!("{unsigned} {token}"),
+        format!("Bearer {token}\nBearer {token}"),
+        format!("[\"{token}\", \"{unsigned}\"]"),
+        format!("Use {token} or {token}."),
+        format!("{token} {token} {token}"),
+        format!("{}\n{token}", ENCRYPTED.replace(char::is_whitespace, "")),
+    ] {
+        assert_eq!(error(&input), JwtError::SeveralTokens, "{input}");
+    }
+    assert_eq!(
+        JwtError::SeveralTokens.to_string(),
+        "This holds more than one token. Paste one at a time."
+    );
+}
+
+#[test]
+fn one_token_can_be_wrapped_anywhere() {
+    let encrypted = ENCRYPTED.replace(char::is_whitespace, "");
+    for token in [example(), encrypted] {
+        for width in 1..token.len() {
+            let lines: Vec<&str> = token
+                .as_bytes()
+                .chunks(width)
+                .map(|line| str::from_utf8(line).unwrap())
+                .collect();
+            let decoded = decode(&lines.join("\n"), at(0), "UTC").unwrap();
+            assert_eq!(decoded.removed, [Removed::LineBreaks]);
+            let whole = decode(&token, at(0), "UTC").unwrap();
+            assert_eq!(decoded.contents, whole.contents);
+        }
+    }
 }
 
 /// RFC 7519, section 6.1.
@@ -197,15 +256,46 @@ fn reads_dates_as_seconds_and_flags_milliseconds() {
             "Expiration not clear",
         ),
         (
-            "1E400",
-            "Too far away to show as a date",
+            "-1798034400000",
+            "Probably milliseconds, but a JWT counts seconds. As milliseconds it is \
+             1913-01-09 05:00:00 (UTC-05:00), 1913-01-09 10:00:00 UTC",
             "Expiration not clear",
+        ),
+        // The last second with a date, and the next one.
+        (
+            "253402207200",
+            "9999-12-30 17:00:00 (UTC-05:00), 9999-12-30 22:00:00 UTC",
+            "Not expired yet",
+        ),
+        (
+            "253402207201",
+            "Too far away to show as a date",
+            "Not expired yet",
+        ),
+        // The end of year 9999, which often stands for never.
+        (
+            "253402300799",
+            "Too far away to show as a date",
+            "Not expired yet",
         ),
         (
             "1798034400000000",
             "Too far away to show as a date",
-            "Expiration not clear",
+            "Not expired yet",
         ),
+        (
+            "9223372036854775807",
+            "Too far away to show as a date",
+            "Not expired yet",
+        ),
+        ("1E400", "Too far away to show as a date", "Not expired yet"),
+        ("-377705023202", "Too far away to show as a date", "Expired"),
+        (
+            "-99999999999999",
+            "Too far away to show as a date",
+            "Expired",
+        ),
+        ("-1E400", "Too far away to show as a date", "Expired"),
         (
             "\"1798034400\"",
             "Not a number, so not a date",
@@ -292,6 +382,11 @@ fn contents_that_are_not_claims_are_shown_with_a_note() {
             "The contents are text, not claims",
         ),
         (
+            format!("{0}\n{0}", example()),
+            TextKind::Plain,
+            "The contents are text, not claims",
+        ),
+        (
             "a.b.c".to_owned(),
             TextKind::Plain,
             "The contents are text, not claims",
@@ -347,6 +442,61 @@ fn values_stay_as_they_were_written() {
             ("", ""),
         ]
     );
+}
+
+#[test]
+fn a_token_cannot_hide_what_it_holds() {
+    let token = token(
+        r#"{"alg":"HS256","\u200bkid":"1","\u200bkid":"2"}"#,
+        "{\"sub\":\"user\u{202E}nimda\",\"n\":\"a\\nrole: admin\\u0000\\u001b[31m\",\
+         \"\u{200B}exp\":1,\"list\":[1,\r\n\t\"\u{2067}x\"],\"name\":\"Zo\u{EB} \u{5D0} \u{1F600}\"}",
+    );
+    let decoded = decode(&token, at(0), "UTC").unwrap();
+    let Contents::Claims { claims, .. } = &decoded.contents else {
+        panic!("{decoded:?}");
+    };
+    let shown: Vec<(String, String)> = claims
+        .iter()
+        .map(|field| (field.shown_name(), field.value.shown()))
+        .collect();
+    let expected = [
+        ("sub", "user<U+202E>nimda"),
+        ("n", "a<U+000A>role: admin<U+0000><U+001B>[31m"),
+        ("<U+200B>exp", "1"),
+        ("list", "[1,   \"<U+2067>x\"]"),
+        ("name", "Zo\u{EB} \u{5D0} \u{1F600}"),
+    ];
+    assert_eq!(
+        shown,
+        expected.map(|(name, value)| (name.to_owned(), value.to_owned()))
+    );
+    // Copy still gets the exact text.
+    assert_eq!(claims[0].value.as_str(), "user\u{202E}nimda");
+    assert!(
+        decoded.repeated[0]
+            .to_string()
+            .starts_with("The header has \"<U+200B>kid\" 2 times.")
+    );
+
+    let Contents::Text { text, .. } = read("one\r\n\ttwo\u{202E}") else {
+        panic!("not text");
+    };
+    assert_eq!(text.shown(), "one\r\n\ttwo<U+202E>");
+    assert_eq!(text.as_str(), "one\r\n\ttwo\u{202E}");
+}
+
+#[test]
+fn invisible_characters_are_the_ones_unicode_lists() {
+    let listed =
+        r"[\p{White_Space}\p{Cc}\p{Default_Ignorable_Code_Point}\x{2800}\x{FFF9}-\x{FFFB}]";
+    let every: String = (char::MIN..=char::MAX).collect();
+    let listed: Vec<char> = Regex::new(listed)
+        .unwrap()
+        .find_iter(&every)
+        .filter_map(|found| found.as_str().chars().next())
+        .collect();
+    let found: Vec<char> = every.chars().filter(|&c| is_invisible(c)).collect();
+    assert_eq!(found, listed);
 }
 
 #[test]
@@ -409,14 +559,45 @@ fn refuses_what_is_not_a_token() {
         decode(&example(), at(0), "Mars/Olympus_Mons"),
         Err(JwtError::UnknownZone("Mars/Olympus_Mons".to_owned()))
     );
+}
+
+#[test]
+fn names_the_character_that_does_not_belong() {
+    for (character, named) in [
+        ('=', "the character ="),
+        ('\u{200B}', "the invisible character U+200B"),
+        ('\u{0}', "the invisible character U+0000"),
+        ('\u{3164}', "the invisible character U+3164"),
+        ('\u{2013}', "the character \u{2013} (U+2013)"),
+        ('\u{20AC}', "the character \u{20AC} (U+20AC)"),
+        ('\u{2022}', "the character \u{2022} (U+2022)"),
+        ('\u{1F600}', "the character \u{1F600} (U+1F600)"),
+        ('\u{435}', "the character \u{435} (U+0435)"),
+    ] {
+        let error = |input: String| decode(&input, at(0), "UTC").unwrap_err().to_string();
+        assert_eq!(
+            error(format!("{HS256}{character}.{CLAIMS}.")),
+            format!("The first part has {named}, which a JWT never uses. Copy the token again.")
+        );
+        assert_eq!(
+            error(format!("{HS256}.{CLAIMS}{character}.")),
+            format!("The second part has {named}, which a JWT never uses. Copy the token again.")
+        );
+    }
+}
+
+#[test]
+fn says_when_a_token_was_shortened() {
+    for (input, part) in [
+        (format!("{}\u{2026}.{CLAIMS}.", &HS256[..9]), Part::Header),
+        (format!("{HS256}.{}\u{2026}.", &CLAIMS[..9]), Part::Contents),
+    ] {
+        assert_eq!(decode(&input, at(0), "UTC"), Err(JwtError::Shortened(part)));
+    }
     assert_eq!(
-        bad(Part::Header, '=').to_string(),
-        "The first part has the character =, which a JWT never uses. Copy the token again."
-    );
-    assert_eq!(
-        bad(Part::Contents, '\u{200B}').to_string(),
-        "The second part has the hidden character U+200B, which a JWT never uses. \
-         Copy the token again."
+        JwtError::Shortened(Part::Header).to_string(),
+        "The first part was shortened with the character \u{2026}, so some of it is missing. \
+         Copy the whole token again."
     );
 }
 
@@ -473,17 +654,34 @@ proptest! {
         }
     }
 
+    /// Also where there is no date to show. Only 13 digits give no verdict.
     #[test]
-    fn is_expired_from_exp_on(exp in 0_i64..999_999_999_999, now in 0..LAST_SECOND) {
+    fn is_expired_from_exp_on(
+        exp in prop_oneof![
+            any::<i64>(),
+            -999_999_999_999_i64..=999_999_999_999,
+            LAST_SECOND - 5..=LAST_SECOND + 5,
+        ],
+        now in 0..=LAST_SECOND,
+    ) {
         let token = token("{}", format!(r#"{{"exp":{exp}}}"#));
         let decoded = decode(&token, at(now), "UTC").unwrap();
-        match claims(&decoded.contents).1 {
-            Expiration::Expired(_) => prop_assert!(now >= exp),
-            Expiration::NotExpired(_) => prop_assert!(now < exp),
-            other => {
-                prop_assert_eq!(other, Expiration::Unclear);
-                prop_assert!(exp > LAST_SECOND);
-            }
+        let expected = if (1_000_000_000_000..=9_999_999_999_999).contains(&exp.unsigned_abs()) {
+            Expiration::Unclear
+        } else if now >= exp {
+            Expiration::Expired
+        } else {
+            Expiration::NotExpired
+        };
+        prop_assert_eq!(claims(&decoded.contents).1, expected);
+    }
+
+    #[test]
+    fn what_is_shown_has_nothing_invisible_but_spaces(text in ".*") {
+        let shown = with_codes(&text, &[]);
+        prop_assert!(!shown.contains(|c| c != ' ' && is_invisible(c)), "{:?}", shown);
+        if !text.contains(is_invisible) {
+            prop_assert_eq!(shown, text);
         }
     }
 

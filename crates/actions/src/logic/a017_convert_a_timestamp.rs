@@ -561,7 +561,7 @@ fn read_digits<T: FromStr>(
 
 /// A decimal number of any length: the digits, times ten to the power of `power`.
 pub(super) struct Decimal {
-    negative: bool,
+    pub(super) negative: bool,
     /// From 0 to 9 each, with no zeros at the start. Empty means zero.
     digits: Vec<u8>,
     power: i64,

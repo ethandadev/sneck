@@ -23,8 +23,15 @@ pub const MAX_LENGTH: usize = 1_000_000;
 pub struct Private(String);
 
 impl Private {
+    /// The exact text, for Copy. Draw the shown form instead.
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+
+    /// The text to draw, with invisible characters as codes. Tabs and line breaks
+    /// stay, so give it a block of its own and never a row between others.
+    pub fn shown(&self) -> String {
+        with_codes(&self.0, &['\t', '\n', '\r'])
     }
 }
 
@@ -99,7 +106,7 @@ impl fmt::Display for Repeated {
                 Part::Header => "header has",
                 Part::Contents => "claims have",
             },
-            self.name,
+            with_codes(&self.name, &[]),
             self.times
         )
     }
@@ -120,10 +127,20 @@ impl fmt::Display for Part {
     }
 }
 
+/// Anyone can write a token, so a name or a value can hold characters that make it
+/// look like another one, or like a row of its own. Draw only the shown forms.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Field {
+    /// Exactly as in the token, without its quotes and escapes.
     pub name: String,
     pub value: Value,
+}
+
+impl Field {
+    /// The name to draw, on one line. Invisible characters show as `<U+202E>`.
+    pub fn shown_name(&self) -> String {
+        with_codes(&self.name, &[])
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -135,9 +152,19 @@ pub enum Value {
 }
 
 impl Value {
+    /// The exact value, for Copy. Draw [`Self::shown`] instead.
     pub fn as_str(&self) -> &str {
         match self {
             Self::Text(text) | Self::Json(text) => text.as_str(),
+        }
+    }
+
+    /// The value to draw, on one line. Invisible characters show as `<U+202E>`.
+    pub fn shown(&self) -> String {
+        match self {
+            Self::Text(text) => with_codes(text.as_str(), &[]),
+            // JSON has these only between its values, where they mean nothing.
+            Self::Json(json) => with_codes(&json.as_str().replace(['\t', '\n', '\r'], " "), &[]),
         }
     }
 }
@@ -188,16 +215,17 @@ pub enum TextKind {
     Plain,
 }
 
+/// The date itself is the [`ClaimDate`] of `exp`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Expiration {
     NotSet,
     /// The time is at or after `exp`.
-    Expired(Moment),
-    NotExpired(Moment),
+    Expired,
+    NotExpired,
     /// `exp` repeats. RFC 7519 lets apps refuse the token or use the last value,
     /// so there is no single answer.
     Repeated,
-    /// `exp` is there, but it is not a date. Its [`ClaimDate`] says why.
+    /// `exp` is not a number, or is probably in milliseconds.
     Unclear,
 }
 
@@ -205,9 +233,7 @@ impl Expiration {
     /// What the answer depends on.
     pub fn note(&self) -> Option<&'static str> {
         match self {
-            Self::Expired(_) | Self::NotExpired(_) => {
-                Some("This depends on the clock of this computer.")
-            }
+            Self::Expired | Self::NotExpired => Some("This depends on the clock of this computer."),
             Self::Repeated => Some("Apps can refuse the token or use only the last date."),
             Self::NotSet | Self::Unclear => None,
         }
@@ -218,8 +244,8 @@ impl fmt::Display for Expiration {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::NotSet => "No expiration set",
-            Self::Expired(_) => "Expired",
-            Self::NotExpired(_) => "Not expired yet",
+            Self::Expired => "Expired",
+            Self::NotExpired => "Not expired yet",
             Self::Repeated => "More than one expiration set",
             Self::Unclear => "Expiration not clear",
         })
@@ -267,7 +293,10 @@ pub enum Reading {
     /// Has 13 digits before the point. Apps read it as seconds, tens of thousands
     /// of years away. The date is the one it has as milliseconds.
     ProbablyMilliseconds(Moment),
-    OutOfRange,
+    /// Before the first date that can be shown, close to the start of year -9999.
+    TooEarly,
+    /// After the last date that can be shown, on 9999-12-30.
+    TooLate,
     NotANumber,
 }
 
@@ -279,7 +308,7 @@ impl fmt::Display for Reading {
                 f,
                 "Probably milliseconds, but a JWT counts seconds. As milliseconds it is {moment}"
             ),
-            Self::OutOfRange => f.write_str("Too far away to show as a date"),
+            Self::TooEarly | Self::TooLate => f.write_str("Too far away to show as a date"),
             Self::NotANumber => f.write_str("Not a number, so not a date"),
         }
     }
@@ -297,6 +326,18 @@ pub enum JwtError {
          This has {0}. Copy the whole token again."
     )]
     WrongNumberOfParts(usize),
+    #[error("This holds more than one token. Paste one at a time.")]
+    SeveralTokens,
+    #[error(
+        "This has 5 parts like an encrypted token, but its header names no encryption. \
+         It was cut short or has other text attached. Copy the whole token and nothing else."
+    )]
+    NotEncrypted,
+    #[error(
+        "The {0} was shortened with the character \u{2026}, so some of it is missing. \
+         Copy the whole token again."
+    )]
+    Shortened(Part),
     #[error(
         "The {part} has {}, which a JWT never uses. Copy the token again.",
         name_character(*.character)
@@ -310,13 +351,62 @@ pub enum JwtError {
     UnknownZone(String),
 }
 
-/// Characters that cannot be seen get their code.
+/// Characters outside ASCII also get their code, because many of them look like others.
 fn name_character(character: char) -> String {
-    if character.is_alphanumeric() || character.is_ascii_graphic() {
+    if is_invisible(character) {
+        format!("the invisible character {}", code(character))
+    } else if character.is_ascii() {
         format!("the character {character}")
     } else {
-        format!("the hidden character U+{:04X}", u32::from(character))
+        format!("the character {character} ({})", code(character))
     }
+}
+
+/// Such as `U+202E`.
+fn code(character: char) -> String {
+    format!("U+{:04X}", u32::from(character))
+}
+
+/// Writes invisible characters as codes, except spaces and those in `kept`.
+fn with_codes(text: &str, kept: &[char]) -> String {
+    let mut shown = String::with_capacity(text.len());
+    for c in text.chars() {
+        if is_invisible(c) && c != ' ' && !kept.contains(&c) {
+            shown.push_str(&format!("<{}>", code(c)));
+        } else {
+            shown.push(c);
+        }
+    }
+    shown
+}
+
+/// Whether nothing is drawn for this character: white space, controls, everything
+/// Unicode calls `Default_Ignorable_Code_Point`, such as marks that turn the direction
+/// of the text, and two blanks that it leaves out.
+pub(super) fn is_invisible(c: char) -> bool {
+    c.is_whitespace()
+        || c.is_control()
+        || matches!(
+            c,
+            '\u{AD}'
+                | '\u{34F}'
+                | '\u{61C}'
+                | '\u{115F}'..='\u{1160}'
+                | '\u{17B4}'..='\u{17B5}'
+                | '\u{180B}'..='\u{180F}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{202A}'..='\u{202E}'
+                | '\u{2060}'..='\u{206F}'
+                | '\u{2800}'
+                | '\u{3164}'
+                | '\u{FE00}'..='\u{FE0F}'
+                | '\u{FEFF}'
+                | '\u{FFA0}'
+                | '\u{FFF0}'..='\u{FFFB}'
+                | '\u{1BCA0}'..='\u{1BCA3}'
+                | '\u{1D173}'..='\u{1D17A}'
+                | '\u{E0000}'..='\u{E0FFF}'
+        )
 }
 
 /// Reads a token without checking its signature.
@@ -332,16 +422,16 @@ pub fn decode(input: &str, now: Timestamp, zone: &str) -> Result<Decoded, JwtErr
     if token.is_empty() {
         return Err(JwtError::Empty);
     }
-    let parts: Vec<&str> = token.split('.').collect();
-    if !matches!(parts.len(), 3 | 5) {
-        return Err(JwtError::WrongNumberOfParts(parts.len()));
-    }
-    let header = read_header(parts[0])?;
-    let encrypted = parts.len() == 5 || header.iter().any(|field| field.name == "enc");
-    let contents = if encrypted {
-        Contents::Encrypted
-    } else {
-        read_contents(decode_part(parts[1], Part::Contents)?, now, &zone)
+    let (header, contents) = split(&token).map_err(|error| {
+        if holds_several_tokens(input) {
+            JwtError::SeveralTokens
+        } else {
+            error
+        }
+    })?;
+    let contents = match contents {
+        None => Contents::Encrypted,
+        Some(part) => read_contents(decode_part(part, Part::Contents)?, now, &zone),
     };
 
     let mut repeated = find_repeated(&header, Part::Header);
@@ -364,15 +454,49 @@ pub fn decode(input: &str, now: Timestamp, zone: &str) -> Result<Decoded, JwtErr
     })
 }
 
-/// Takes out what often comes along when a token is copied.
-fn clean(input: &str) -> (String, Vec<Removed>) {
-    let kind = |c: char| match c {
+/// The header, and the part with the contents, which is `None` if it is encrypted.
+fn split(token: &str) -> Result<(Vec<Field>, Option<&str>), JwtError> {
+    let parts: Vec<&str> = token.split('.').collect();
+    if !matches!(parts.len(), 3 | 5) {
+        return Err(JwtError::WrongNumberOfParts(parts.len()));
+    }
+    let header = read_header(parts[0])?;
+    let encrypted = header.iter().any(|field| field.name == "enc");
+    // RFC 7516, section 4.1.2: the header of an encrypted token always has `enc`.
+    if parts.len() == 5 && !encrypted {
+        return Err(JwtError::NotEncrypted);
+    }
+    Ok((header, (!encrypted).then_some(parts[1])))
+}
+
+/// Whether two or more whole tokens are here, with something between them that
+/// [`clean`] takes out.
+fn holds_several_tokens(input: &str) -> bool {
+    let is_whole = |piece: &&str| {
+        let (header, rest) = piece.split_once('.').unwrap_or_default();
+        rest.contains('.') && read_header(header).is_ok()
+    };
+    input
+        .split(|c| removed_as(c).is_some())
+        .filter(is_whole)
+        .nth(1)
+        .is_some()
+}
+
+fn removed_as(c: char) -> Option<Removed> {
+    match c {
         '\n' | '\r' => Some(Removed::LineBreaks),
         '"' | '\'' | '`' | '\u{2018}'..='\u{201F}' | '\u{AB}' | '\u{BB}' => Some(Removed::Quotes),
         _ if c.is_whitespace() => Some(Removed::Spaces),
         _ => None,
-    };
-    let start = input.find(|c| kind(c).is_none()).unwrap_or(input.len());
+    }
+}
+
+/// Takes out what often comes along when a token is copied.
+fn clean(input: &str) -> (String, Vec<Removed>) {
+    let start = input
+        .find(|c| removed_as(c).is_none())
+        .unwrap_or(input.len());
     let (before, rest) = input.split_at(start);
     let after_bearer = rest
         .split_at_checked("bearer".len())
@@ -385,7 +509,7 @@ fn clean(input: &str) -> (String, Vec<Removed>) {
     }
     let mut token = String::new();
     for c in before.chars().chain(after_bearer.unwrap_or(rest).chars()) {
-        match kind(c) {
+        match removed_as(c) {
             None => token.push(c),
             Some(kind) if !removed.contains(&kind) => removed.push(kind),
             Some(_) => {}
@@ -404,8 +528,10 @@ fn read_header(part: &str) -> Result<Vec<Field>, JwtError> {
 
 fn decode_part(text: &str, part: Part) -> Result<Vec<u8>, JwtError> {
     let is_allowed = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_');
-    if let Some(character) = text.chars().find(|&c| !is_allowed(c)) {
-        return Err(JwtError::BadCharacter { part, character });
+    match text.chars().find(|&c| !is_allowed(c)) {
+        Some('\u{2026}') => return Err(JwtError::Shortened(part)),
+        Some(character) => return Err(JwtError::BadCharacter { part, character }),
+        None => {}
     }
     URL_SAFE_NO_PAD
         .decode(text)
@@ -463,8 +589,7 @@ fn not_text(bytes: &[u8]) -> Contents {
 
 fn is_token(text: &str) -> bool {
     let (token, _) = clean(text);
-    let parts: Vec<&str> = token.split('.').collect();
-    matches!(parts.len(), 3 | 5) && read_header(parts[0]).is_ok()
+    split(&token).is_ok()
 }
 
 fn read_seconds(value: &Value, zone: &TimeZone) -> Reading {
@@ -481,7 +606,11 @@ fn read_seconds(value: &Value, zone: &TimeZone) -> Reading {
     {
         return Reading::ProbablyMilliseconds(moment);
     }
-    read(Unit::Seconds).map_or(Reading::OutOfRange, Reading::Date)
+    match read(Unit::Seconds) {
+        Some(moment) => Reading::Date(moment),
+        None if number.negative => Reading::TooEarly,
+        None => Reading::TooLate,
+    }
 }
 
 fn find_expiration(dates: &[ClaimDate], now: Timestamp) -> Expiration {
@@ -489,14 +618,22 @@ fn find_expiration(dates: &[ClaimDate], now: Timestamp) -> Expiration {
         .iter()
         .filter(|date| date.claim == DateClaim::Expires)
         .map(|date| date.reading);
-    match (expires.next(), expires.next()) {
-        (None, _) => Expiration::NotSet,
-        (Some(Reading::Date(moment)), None) if now >= moment.instant() => {
-            Expiration::Expired(moment)
-        }
-        (Some(Reading::Date(moment)), None) => Expiration::NotExpired(moment),
-        (Some(_), None) => Expiration::Unclear,
-        (Some(_), Some(_)) => Expiration::Repeated,
+    let Some(reading) = expires.next() else {
+        return Expiration::NotSet;
+    };
+    if expires.next().is_some() {
+        return Expiration::Repeated;
+    }
+    let expired = match reading {
+        Reading::Date(moment) => now >= moment.instant(),
+        Reading::TooEarly => true,
+        Reading::TooLate => false,
+        Reading::ProbablyMilliseconds(_) | Reading::NotANumber => return Expiration::Unclear,
+    };
+    if expired {
+        Expiration::Expired
+    } else {
+        Expiration::NotExpired
     }
 }
 
