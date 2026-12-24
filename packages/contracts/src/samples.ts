@@ -11,6 +11,30 @@ type Notices<T extends { [M in keyof T]: { params: unknown } }> = {
 };
 
 export const interfaceRequests: Requests<sneck.InterfaceRequests> = {
+  "app.run": {
+    "params": [
+      {
+        "command": "open-settings"
+      },
+      {
+        "command": "check-for-update"
+      },
+      {
+        "command": "quit"
+      }
+    ],
+    "replies": [
+      {
+        "message": null
+      },
+      {
+        "message": "This is the newest version"
+      },
+      {
+        "message": null
+      }
+    ]
+  },
   "approval.answer": {
     "params": [
       {

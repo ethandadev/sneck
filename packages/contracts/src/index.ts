@@ -106,6 +106,11 @@ export type InterfaceRequests = {
     params: Hello;
     reply: Welcome;
   };
+  "app.run": {
+    from: "main-window" | "settings-window";
+    params: RunLauncherCommand;
+    reply: LauncherCommandRan;
+  };
   "approval.answer": {
     from: "approval-window";
     params: AnswerApproval;
@@ -1602,6 +1607,22 @@ export type LaunchReason = "person" | "background";
 export type Launched = Record<symbol, never>;
 
 /**
+ * What Sneck does with itself. None of these is an action: they have no entry in
+ * the catalog and no operation, and no action, extension or model can ask for
+ * one.
+ */
+export type LauncherCommand = "open-settings" | "check-for-update" | "quit";
+
+/**
+ * It worked. If it did not, the reply is a problem, such as being offline.
+ */
+export type LauncherCommandRan = {
+/**
+ * What the person should read now, such as that this is the newest version.
+ */
+message?: string | null, };
+
+/**
  * What happens to the launcher's own window.
  */
 export type LauncherWindow = "stays" | "hides-first";
@@ -2316,6 +2337,13 @@ fallback_text?: string | null,
  * What an earlier form had when it was closed without submitting.
  */
 draft?: { [key in string]: KeptField } | null, };
+
+/**
+ * The person picked something in the launcher's own menu. The window has the
+ * words for each entry. The menus of the tray icon and of the menu bar icon have
+ * the same list, and the launcher draws those itself.
+ */
+export type RunLauncherCommand = { command: LauncherCommand, };
 
 /**
  * Runs an AI tool of an extension. Its approval was given for exactly this
