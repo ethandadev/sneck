@@ -32,8 +32,10 @@ export function readMarkdown(source: string): Block[] {
   return blocksOf(source.replace(/\r\n?/g, "\n").replaceAll("\t", "    ").split("\n"), 0);
 }
 
+// Texts come from extensions and pages, so none of these may take longer than
+// the text is long. That is why some things here are loops and not patterns.
 const fence = /^ {0,3}(`{3,}|~{3,})\s*([^`\s]*)[^`]*$/;
-const heading = /^ {0,3}(#{1,6})(?:\s+(.*?))?(?:\s+#+)?\s*$/;
+const heading = /^ {0,3}(#{1,6})(?:\s+(.*))?$/;
 const rule = /^ {0,3}(?:(?:\*\s*){3,}|(?:-\s*){3,}|(?:_\s*){3,})$/;
 const bullet = /^( {0,3})([-*+]|\d{1,9}[.)])( +|$)(.*)$/;
 const quote = /^ {0,3}> ?(.*)$/;
@@ -61,8 +63,13 @@ function blocksOf(lines: string[], depth: number): Block[] {
     }
     const title = heading.exec(now);
     if (title) {
-      const [, marks = "", text = ""] = title;
-      blocks.push({ kind: "heading", level: marks.length, inline: inlineOf(text) });
+      const [, marks = "", words = ""] = title;
+      const text = words.trimEnd();
+      // Marks may stand at the end too.
+      const inner = withoutEnd(text, "#");
+      const isClosed = inner === "" || inner !== inner.trimEnd();
+      const inline = inlineOf(isClosed ? inner.trimEnd() : text);
+      blocks.push({ kind: "heading", level: marks.length, inline });
       at += 1;
       continue;
     }
@@ -172,9 +179,36 @@ const entities: Record<string, string> = {
   apos: "'",
   nbsp: "\u00a0",
 };
+const endOfSentence = ".,;:!?'\")]*_~";
 const address = /^(?:https?:\/\/|mailto:)[^\s<>]+/i;
 
+/** The text without those of the letters that stand at its end. */
+function withoutEnd(text: string, letters: string): string {
+  let end = text.length;
+  while (end > 0 && letters.includes(text.charAt(end - 1))) end -= 1;
+  return text.slice(0, end);
+}
+
+/** For every bracket that opens, the place of the one that closes it. */
+function bracketsOf(text: string): ReadonlyMap<number, number> {
+  const pairs = new Map<number, number>();
+  const open: number[] = [];
+  for (let at = 0; at < text.length; at += 1) {
+    const letter = text.charAt(at);
+    if (letter === "\\") at += 1;
+    else if (letter === "[") open.push(at);
+    else if (letter === "]") {
+      const from = open.pop();
+      if (from !== undefined) pairs.set(from, at);
+    }
+  }
+  return pairs;
+}
+
 export function inlineOf(text: string, depth = 0): Inline[] {
+  const brackets = bracketsOf(text);
+  // A mark that nothing closes is not closed for a later one either.
+  const unclosed = new Set<string>();
   const parts: Inline[] = [];
   let plain = "";
   const add = (part: Inline) => {
@@ -192,8 +226,9 @@ export function inlineOf(text: string, depth = 0): Inline[] {
       continue;
     }
     if (letter === "\n") {
-      const isBreak = / {2,}$/.test(plain) || plain.endsWith("\\");
-      plain = plain.replace(isBreak ? /(?: +|\\)$/ : / +$/, "");
+      const isMarked = plain.endsWith("\\");
+      const isBreak = isMarked || plain.endsWith("  ");
+      plain = isMarked ? plain.slice(0, -1) : withoutEnd(plain, " ");
       if (isBreak) add({ kind: "break" });
       else plain += " ";
       at += 1;
@@ -224,7 +259,7 @@ export function inlineOf(text: string, depth = 0): Inline[] {
       continue;
     }
     if (depth < DEEPEST) {
-      const link = /^!?\[/.test(rest) ? linkAt(rest, depth) : undefined;
+      const link = linkAt(text, at, brackets, depth);
       if (link) {
         add(link.part);
         at += link.length;
@@ -236,14 +271,14 @@ export function inlineOf(text: string, depth = 0): Inline[] {
         at += own[0].length;
         continue;
       }
-      const bare = /[\p{L}\p{N}]$/u.test(plain) ? null : address.exec(rest);
+      const bare = /[\p{L}\p{N}]/u.test(plain.slice(-1)) ? null : address.exec(rest);
       if (bare) {
-        const url = bare[0].replace(/[.,;:!?'")\]*_~]+$/, "");
+        const url = withoutEnd(bare[0], endOfSentence);
         add({ kind: "link", url, inline: [{ kind: "text", text: url }] });
         at += url.length;
         continue;
       }
-      const span = spanAt(text, at);
+      const span = spanAt(text, at, unclosed);
       if (span) {
         add({ kind: span.kind, inline: inlineOf(span.inner, depth + 1) });
         at += span.length;
@@ -265,10 +300,10 @@ const spans = [
   ["_", "emphasis"],
 ] as const;
 
-function spanAt(text: string, at: number) {
+function spanAt(text: string, at: number, unclosed: Set<string>) {
   const before = text.charAt(at - 1);
   for (const [mark, kind] of spans) {
-    if (!text.startsWith(mark, at)) continue;
+    if (unclosed.has(mark) || !text.startsWith(mark, at)) continue;
     const from = at + mark.length;
     if (/^\s?$/.test(text.charAt(from))) return undefined;
     // An underscore inside a word is part of a name.
@@ -280,32 +315,32 @@ function spanAt(text: string, at: number) {
       if (mark.startsWith("_") && /[\p{L}\p{N}]/u.test(after)) continue;
       return { kind, inner: text.slice(from, end), length: end + mark.length - at };
     }
+    unclosed.add(mark);
   }
   return undefined;
 }
 
-function linkAt(rest: string, depth: number): { part: Inline; length: number } | undefined {
-  const isImage = rest.startsWith("!");
-  const from = isImage ? 2 : 1;
-  let open = 1;
-  let end = from;
-  for (; end < rest.length && open > 0; end += 1) {
-    const letter = rest.charAt(end);
-    if (letter === "\\") end += 1;
-    else if (letter === "[") open += 1;
-    else if (letter === "]") open -= 1;
-  }
-  if (open > 0) return undefined;
-  const words = rest.slice(from, end - 1);
-  const target = /^\(\s*(?:<([^<>\n]*)>|((?:[^\s()\\]|\\.|\([^\s()]*\))*))(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)/.exec(
-    rest.slice(end),
-  );
-  if (!target) return undefined;
-  const url = (target[1] ?? target[2] ?? "").replace(/\\(.)/g, "$1");
+const target =
+  /^\(\s{0,9}(?:<([^<>\n]*)>|((?:[^\s()\\]|\\.|\([^\s()]*\))*))(?:\s{1,9}(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s{0,9}\)/;
+
+function linkAt(
+  text: string,
+  at: number,
+  brackets: ReadonlyMap<number, number>,
+  depth: number,
+): { part: Inline; length: number } | undefined {
+  const isImage = text.charAt(at) === "!";
+  const from = isImage ? at + 1 : at;
+  const end = brackets.get(from);
+  if (end === undefined || text.charAt(end + 1) !== "(") return undefined;
+  const words = text.slice(from + 1, end);
+  const found = target.exec(text.slice(end + 1));
+  if (!found) return undefined;
+  const url = (found[1] ?? found[2] ?? "").replace(/\\(.)/g, "$1");
   return {
     part: isImage
       ? { kind: "image", url, words }
       : { kind: "link", url, inline: inlineOf(words, depth + 1) },
-    length: end + target[0].length,
+    length: end + 1 + found[0].length - at,
   };
 }

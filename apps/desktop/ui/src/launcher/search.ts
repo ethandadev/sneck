@@ -45,6 +45,8 @@ export class SearchModel {
   #stop: AbortController | undefined;
   #waiting: { run: () => void; at: number }[] = [];
   #before: { text: string; selected: ItemKey | undefined } | undefined;
+  /** The row to come back to, if the next results still have it. */
+  #returnsTo: ItemKey | undefined;
 
   constructor(host: SearchHost) {
     this.#host = host;
@@ -92,6 +94,7 @@ export class SearchModel {
     this.text = this.#before?.text ?? "";
     this.#ask();
     this.selected = this.#before?.selected;
+    this.#returnsTo = this.selected;
     this.#before = undefined;
     this.#changed();
     return true;
@@ -130,7 +133,9 @@ export class SearchModel {
     this.failed = results.failed;
     this.problem = undefined;
     const isThere = this.rows.some((row) => row.key === this.selected);
-    if (isFirst && !(isThere && this.text === "")) {
+    const isBack = isThere && this.#returnsTo === this.selected;
+    if (isFirst) this.#returnsTo = undefined;
+    if (isFirst && !isBack && !(isThere && this.text === "")) {
       // An empty field runs nothing by itself.
       const isAsking = this.text !== "" || this.inside !== undefined;
       this.selected = isAsking ? this.rows[0]?.key : undefined;
@@ -184,6 +189,7 @@ export class SearchModel {
     this.#stop = stop;
     // Keys for the results of an older text mean nothing for the new ones.
     this.#waiting = [];
+    this.#returnsTo = undefined;
     this.problem = undefined;
     const generation = this.#host.nextGeneration();
     this.#asked = generation;

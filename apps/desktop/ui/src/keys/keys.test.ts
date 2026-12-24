@@ -41,35 +41,35 @@ const holds = Array.from({ length: 16 }, (_, bits) => ({
 }));
 
 describe.each(systems)("on %s", (system) => {
-  test("every key has a rule in every place and with every focus", () => {
-    let count = 0;
+  /** Everything that can be pressed, with the words for a failure. */
+  const presses = keys.flatMap(([key, code]) =>
+    holds.map((held) => {
+      const press = readPress(down(key, code, held), system);
+      if (!press) throw new Error(`${key} is no press`);
+      return { press, words: `${key} ${JSON.stringify(held)}` };
+    }),
+  );
+  /** What happens for each press in each place that is not among the expected. */
+  const others = (isComposed: boolean, expected: string[]) => {
+    const found: string[] = [];
     for (const place of places) {
       for (const focus of focuses) {
-        for (const [key, code] of keys) {
-          for (const held of holds) {
-            const press = readPress(down(key, code, held), system);
-            if (!press) throw new Error(`${key} is no press`);
-            const { kind } = decide(place, press, focus, system, false);
-            expect(["intent", "native", "system", "nothing"]).toContain(kind);
-            count += 1;
-          }
+        for (const { press, words } of presses) {
+          const { kind } = decide(place, press, focus, system, isComposed);
+          if (!expected.includes(kind)) found.push(`${place} ${focus} ${words}: ${kind}`);
         }
       }
     }
-    expect(count).toBe(places.length * focuses.length * keys.length * 16);
+    return found;
+  };
+
+  test("every key has a rule in every place and with every focus", () => {
+    expect(presses).toHaveLength(keys.length * 16);
+    expect(others(false, ["intent", "native", "system", "nothing"])).toEqual([]);
   });
 
   test("no key does anything while an input method composes", () => {
-    for (const place of places) {
-      for (const focus of focuses) {
-        for (const [key, code] of keys) {
-          for (const held of holds) {
-            const press = readPress(down(key, code, held), system);
-            if (press) expect(decide(place, press, focus, system, true).kind).toBe("composing");
-          }
-        }
-      }
-    }
+    expect(others(true, ["composing"])).toEqual([]);
   });
 
   // What a web view would do with these is not what this window is for.

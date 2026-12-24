@@ -168,6 +168,10 @@ describe("the search", () => {
     model.receive(results(3, [first, { ...second, has_more: true }]));
     expect(model.text).toBe("a");
     expect(model.selected).toBe("b");
+    // Typing something else starts at the top again.
+    model.type("ab");
+    model.receive(results(4, rows("a", "b")));
+    expect(model.selected).toBe("a");
   });
 
   test("forgets everything, and no late answer brings it back", () => {
