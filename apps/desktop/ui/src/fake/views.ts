@@ -31,7 +31,7 @@ const defaults: Defaults = {
   list: { shows_detail: false },
   "list-item": { accessories: [], keywords: [] },
   "grid-item": { keywords: [] },
-  detail: { loading: false, loads_pictures: false },
+  detail: { loading: false, loads_pictures: false, pictures: [] },
   "text-field": { ...field, lines: false, secret: false, markdown: false },
   checkbox: field,
   dropdown: { ...field, loading: false },
@@ -41,7 +41,7 @@ const defaults: Defaults = {
   "file-picker": { ...field, files: true, folders: false, several: false, hidden_files: false },
   form: { keeps_draft: false },
   "panel-action": { style: "plain", submits: false, selected: false },
-  "panel-menu": { filters: true, loading: false },
+  "panel-menu": { filters: true, loading: false, selected: false },
   "exact-text": { monospaced: true, marks: [] },
   drawing: { values: {} },
 };
@@ -75,6 +75,7 @@ export class OpenSample {
   #revision = 0;
   #next: NodeId = 1;
   #seen = 0;
+  #toasts = 0;
   #changes: ViewChange[] = [];
   #pages: NodeId[] = [];
   readonly #menus = new Map<string, Node>();
@@ -123,8 +124,15 @@ export class OpenSample {
     this.#changes.push(change);
   }
 
+  /** Shows a new message, or takes the last one away. */
   toast(toast: Toast | null): void {
-    this.#core.notify("view.toast", { view: this.id, toast });
+    if (toast) this.#toasts += 1;
+    this.changeToast(toast);
+  }
+
+  /** Gives the last message other words. It is still the same one. */
+  changeToast(toast: Toast | null): void {
+    this.#core.notify("view.toast", { view: this.id, number: this.#toasts, toast });
   }
 
   /** Sends what has changed, and an empty update if nothing has. */

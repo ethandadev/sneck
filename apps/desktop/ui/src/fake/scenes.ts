@@ -280,19 +280,23 @@ function settingsWindow({ scene, system }: Wish): FakeCore {
 
 // The approval window.
 
-function card(more: Partial<ApprovalCard["question"]>, reach: ApprovalCard["reach"]): ApprovalCard {
+function card(
+  reach: ApprovalCard["reach"],
+  shown: ApprovalCard["call"],
+  more: Partial<ApprovalCard["question"]>,
+): ApprovalCard {
   return {
     id: "a1",
     number: "4F2A",
     reach,
     expires_at: Date.now() + 300_000,
+    call: shown,
     question: {
       asked: "Who was in the thread I copied? Add them to my note.",
       model: "Claude",
       earlier: [{ title: "Your question went to Claude", left_at: Date.now() - 60_000 }],
       step: 2,
       title: "Extract links and emails",
-      call: call(),
       result_goes_to: "api.anthropic.com",
       choices: ["run-and-show", "run-and-send", "skip", "stop"],
       ...more,
@@ -301,62 +305,72 @@ function card(more: Partial<ApprovalCard["question"]>, reach: ApprovalCard["reac
 }
 
 const cards: { [scene: string]: () => ApprovalCard } = {
-  usual: () => card({}, "here"),
+  usual: () => card("here", call(), {}),
   sends: () =>
     card(
-      {
-        title: "Convert a currency",
-        call: call({
-          operation: { extension: null, action: "convert-currency", operation: "convert" },
-          does: "Fetches the rates of today and converts 100 dollars to rupees.",
-          input: {
-            values: { amount: "100", from: "USD", to: "INR" },
-            sources: { amount: "assistant", from: "assistant", to: "assistant" },
-          },
-          reads: [],
-          sends: [{ to: "www.ecb.europa.eu", inputs: [] }],
-        }),
-      },
       "outside",
+      call({
+        operation: { extension: null, action: "convert-currency", operation: "convert" },
+        does: "Fetches the rates of today and converts 100 dollars to rupees.",
+        input: {
+          values: { amount: "100", from: "USD", to: "INR" },
+          sources: { amount: "assistant", from: "assistant", to: "assistant" },
+        },
+        reads: [],
+        sends: [{ to: "www.ecb.europa.eu", inputs: [] }],
+      }),
+      { title: "Convert a currency" },
     ),
   destroys: () =>
     card(
-      {
-        title: "Empty the Trash",
-        step: 1,
-        earlier: [],
-        call: call({
-          risk: "destroy",
-          does: "Deletes 214 items for good, 3.2 GB. This cannot be undone.",
-          input: { values: {}, sources: {} },
-          reads: [],
-          targets: trash,
-        }),
-      },
       "computer",
+      call({
+        risk: "destroy",
+        does: "Deletes 214 items for good, 3.2 GB. This cannot be undone.",
+        input: { values: {}, sources: {} },
+        reads: [],
+        targets: trash,
+      }),
+      { title: "Empty the Trash", step: 1, earlier: [] },
     ),
   hidden: () =>
     card(
-      {
-        model: "Local model",
-        result_goes_to: null,
-        title: "Open a link",
-        call: call({
-          risk: "change",
-          does: "Opens a link in your browser.",
-          input: {
-            values: {
-              link: "https://ex\u200bample.com/a\u202egnp.exe",
-              note: `One line\nand the next, ${"with a lot of words that go on ".repeat(12)}\n`,
-            },
-            sources: { link: "assistant", note: "assistant" },
-          },
-          tool_input: { due: { day: "friday" }, radius: 0.5 },
-          sends: [{ to: "example.com", inputs: ["link"] }],
-          notes: ["The link has hidden characters"],
-        }),
-      },
       "outside",
+      call({
+        risk: "change",
+        does: "Opens a link in your browser.",
+        input: {
+          values: {
+            link: "https://ex\u200bample.com/a\u202egnp.exe",
+            note: `One line\nand the next, ${"with a lot of words that go on ".repeat(12)}\n`,
+          },
+          sources: { link: "assistant", note: "assistant" },
+        },
+        tool_input: { due: { day: "friday" }, radius: 0.5 },
+        sends: [{ to: "example.com", inputs: ["link"] }],
+        notes: ["The link has hidden characters"],
+      }),
+      { model: "Local model", result_goes_to: null, title: "Open a link" },
+    ),
+  // The model runs on another computer at home, and that is outside as well.
+  "sends-home": () =>
+    card(
+      "computer",
+      call({
+        operation: { extension: null, action: "rename-files", operation: "take-back" },
+        risk: "change",
+        does: "Gives 2 files their old names again.",
+        input: { values: { list: "r-12" }, sources: { list: "earlier" } },
+        reads: [],
+        targets: ["Northern warehouse.txt", "Doors.txt"].map((name) => ({
+          kind: "file",
+          id: `/Users/sample/Documents/${name}`,
+          name,
+          facts: {},
+          shown: ["Renamed at 14:01"],
+        })),
+      }),
+      { model: "Model at home", result_goes_to: "192.168.1.20:11434", title: "Take a rename back" },
     ),
 };
 
@@ -369,12 +383,12 @@ function approvalWindow({ scene, system }: Wish): FakeCore {
   greet(core, system);
   core.isUnreachable = scene === "unreachable";
   const shown = makeCard(scene);
-  const guard = cardGuard(shown.question.call.risk === "destroy");
+  const guard = cardGuard(shown.call.risk === "destroy");
   core.hear("approval.shown", () => guard.shown());
   core.hear("approval.hold", ({ held }) => guard.held(held));
   core.on("approval.answer", ({ choice }) => {
     const runs = choice === "run-and-show" || choice === "run-and-send";
-    guard.check(runs && shown.question.call.risk === "destroy");
+    guard.check(runs && shown.call.risk === "destroy");
     return {};
   });
   core.whenReady(() => {

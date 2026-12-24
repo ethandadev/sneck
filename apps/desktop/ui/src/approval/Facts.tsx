@@ -44,6 +44,7 @@ const sources: Record<InputSource, string> = {
   clipboard: "copied text",
   files: "selected files",
   assistant: "written by the assistant",
+  earlier: "from what was done before",
   default: "the usual value",
 };
 

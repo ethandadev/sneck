@@ -129,9 +129,9 @@ export class Approval {
 
 /** The rows of the card, in the order the launcher gave them. */
 export function choicesOf(card: ApprovalCard, hasSeenAll: boolean): Choice[] {
-  const { question, reach } = card;
-  const destroys = question.call.risk === "destroy";
-  const what = destroys ? `Hold to destroy ${namedTargets(question.call)}` : "Run it";
+  const { call, question, reach } = card;
+  const destroys = call.risk === "destroy";
+  const what = destroys ? `Hold to destroy ${namedTargets(call)}` : "Run it";
   const running = {
     reach,
     disabledBecause: hasSeenAll ? undefined : "Read to the end first",

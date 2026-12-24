@@ -79,6 +79,7 @@ function Source({
       return <Drawing name={source.name} />;
     case "swatch":
       return <span className="picture-swatch" style={swatchStyle(source.color)} />;
+    case "data":
     case "asset":
     case "file":
     case "file-icon":
@@ -87,7 +88,13 @@ function Source({
       return (
         <img
           className="picture-image"
-          src={address(source)}
+          // An SVG can hold more than a picture, and inside an image element
+          // nothing of that runs or loads.
+          src={
+            source.from === "data"
+              ? `data:${source.media_type};base64,${source.base64}`
+              : address(source)
+          }
           alt=""
           loading="lazy"
           decoding="async"

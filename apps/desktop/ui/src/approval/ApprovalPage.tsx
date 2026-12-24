@@ -107,17 +107,17 @@ function Card({ card, approval }: { card: ApprovalCard; approval: Approval }) {
               </ol>
             </Fact>
           )}
-          <CallFacts call={question.call} />
-          {question.result_goes_to == null && (
-            <Fact label="Then">
+          <CallFacts call={card.call} />
+          <Fact label="Then">
+            {question.result_goes_to == null ? (
               <p>The result stays on this computer.</p>
-            </Fact>
-          )}
-          {question.result_goes_to != null && (
-            <Fact label="Then">
-              <p>{question.model} gets the result only if you send it.</p>
-            </Fact>
-          )}
+            ) : (
+              <p>
+                {question.model} gets the result only if you send it. It then leaves this computer
+                and goes to <Exact text={question.result_goes_to} />.
+              </p>
+            )}
+          </Fact>
         </dl>
         <div ref={end} className="card-end" />
       </main>
