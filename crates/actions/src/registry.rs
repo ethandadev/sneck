@@ -145,3 +145,146 @@ pub fn handlers() -> Vec<ActionHandlers> {
         crate::a100_do_nothing::handlers(),
     ]
 }
+
+/// A test in here counts only if this program would run it. The other rules are
+/// in `tests/registry`, which cannot see the tests of this crate.
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+    use std::process::Command;
+
+    use sneck_contracts::action::State;
+
+    use super::*;
+
+    /// What `cargo test -- --list` prints. With `--ignored`, the ones that wait
+    /// for somebody to ask for them.
+    fn listed(arguments: &[&str]) -> BTreeSet<String> {
+        let program = std::env::current_exe().unwrap();
+        let all = ["--list", "--format", "terse"].iter().chain(arguments);
+        let output = Command::new(program).args(all).output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let text = String::from_utf8(output.stdout).unwrap();
+        let names = text.lines().filter_map(|line| line.strip_suffix(": test"));
+        names.map(str::to_owned).collect()
+    }
+
+    fn run_every_time() -> BTreeSet<String> {
+        &listed(&[]) - &listed(&["--ignored"])
+    }
+
+    /// Every ready operation without a test. A test belongs to the operation
+    /// whose id its name starts with, such as `hash_file_reads_in_pieces` to
+    /// `hash-file`, and it is in the file of the action.
+    fn untested(specs: &[ActionSpec], tests: &BTreeSet<String>) -> Vec<String> {
+        let snake = |id: &str| id.replace('-', "_");
+        let mut untested = Vec::new();
+        for spec in specs {
+            let number = spec.number.unwrap_or_default();
+            let file = format!("a{number:03}_{}", snake(spec.id.as_str()));
+            let ids = || {
+                spec.operations
+                    .iter()
+                    .map(|operation| operation.id.as_str())
+            };
+            let owner = |test: &String| {
+                let name = test
+                    .strip_prefix(&format!("{file}::"))?
+                    .rsplit("::")
+                    .next()?;
+                let fits = |id: &&str| format!("{name}_").starts_with(&format!("{}_", snake(id)));
+                ids().filter(fits).max_by_key(|id| id.len())
+            };
+            let tested: BTreeSet<_> = tests.iter().filter_map(owner).collect();
+            for operation in &spec.operations {
+                let id = operation.id.as_str();
+                if operation.state == State::Ready && !tested.contains(id) {
+                    let name = snake(id);
+                    untested.push(format!(
+                        "{id} is ready but no test in {file}.rs starts with {name}"
+                    ));
+                }
+            }
+        }
+        untested
+    }
+
+    #[test]
+    fn every_ready_operation_has_a_test() {
+        let specs = catalog(CATALOG).unwrap();
+        assert_eq!(untested(&specs, &run_every_time()), Vec::<String>::new());
+    }
+
+    /// The next test looks for this one and must not find it.
+    #[ignore = "it shows that an ignored test does not count"]
+    #[test]
+    fn ignored_above() {}
+
+    #[test]
+    #[ignore = "it shows that an ignored test does not count"]
+    fn ignored_below() {}
+
+    /*
+    #[test]
+    fn commented_out() {}
+    */
+
+    #[test]
+    fn a_test_that_never_runs_does_not_count() {
+        let start = "registry::tests::";
+        let names = run_every_time();
+        let mut here = names.iter().filter_map(|name| name.strip_prefix(start));
+        assert!(
+            here.clone()
+                .any(|name| name == "a_test_that_never_runs_does_not_count")
+        );
+        assert!(!here.any(|name| name.contains("ignored") || name.contains("commented")));
+        assert!(listed(&["--ignored"]).contains(&format!("{start}ignored_above")));
+    }
+
+    #[test]
+    fn a_test_counts_for_one_operation_of_its_own_file() {
+        let mut specs = catalog(CATALOG).unwrap();
+        let spec = &mut specs[15];
+        assert_eq!(spec.id.as_str(), "hash-text-or-a-file");
+        let file = spec
+            .operations
+            .iter_mut()
+            .find(|one| one.id.as_str() == "hash-file");
+        file.unwrap().state = State::Ready;
+        let is_tested = |test: &str| {
+            let faults = untested(&specs, &BTreeSet::from([test.to_owned()]));
+            assert!(faults.len() <= 1, "{faults:?}");
+            faults.is_empty()
+        };
+        assert!(is_tested(
+            "a016_hash_text_or_a_file::tests::hash_file_reads_in_pieces"
+        ));
+        assert!(is_tested("a016_hash_text_or_a_file::tests::hash_file"));
+        for test in [
+            "a016_hash_text_or_a_file::tests::hash_text_works",
+            "a016_hash_text_or_a_file::tests::hash_files",
+            "a016_hash_text_or_a_file::tests::the_hash_file_works",
+            "a044_compress_files::tests::hash_file_reads_in_pieces",
+            "logic::a016_hash_text_or_a_file::tests::hash_file_reads_in_pieces",
+        ] {
+            assert!(!is_tested(test), "{test}");
+        }
+    }
+
+    /// `show` is not tested by the test of `show-lists`.
+    #[test]
+    fn a_test_counts_for_the_longest_name_that_fits() {
+        let mut specs = catalog(CATALOG).unwrap();
+        let operations = &mut specs[87].operations;
+        operations[0].id = sneck_contracts::names::OperationId::fixed("show");
+        operations[0].state = State::Ready;
+        operations[1].id = sneck_contracts::names::OperationId::fixed("show-lists");
+        let test = "a088_play_meeting_bingo::tests::show_lists_works".to_owned();
+        let faults = untested(&specs, &BTreeSet::from([test]));
+        assert_eq!(
+            faults,
+            ["show is ready but no test in a088_play_meeting_bingo.rs starts with show"]
+        );
+    }
+}

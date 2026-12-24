@@ -1,10 +1,11 @@
 //! Action 15: Generate UUIDs.
 
 use std::str::FromStr;
-use std::time::SystemTime;
 
+use sneck_contracts::clock::Clock;
+use sneck_contracts::random::SecureRandom;
 use thiserror::Error;
-use uuid::Uuid;
+use uuid::{Builder, Uuid};
 
 /// Our own limit. The format has none.
 pub const MAX_COUNT: usize = 10_000;
@@ -107,55 +108,154 @@ impl UuidList {
     }
 }
 
-/// Makes a list from the ids that `next` gives. The app passes [`from_system`].
-pub fn generate(
-    version: Version,
-    count: Count,
-    mut next: impl FnMut(Version) -> Result<Uuid, UuidError>,
-) -> Result<UuidList, UuidError> {
-    (0..count.0)
-        .map(|_| next(version))
-        .collect::<Result<_, _>>()
-        .map(UuidList)
+/// A version 7 id has 74 random bits, 12 before the variant and 62 after it.
+const LOW_BITS: u32 = 62;
+const LOW: u128 = (1 << LOW_BITS) - 1;
+const RANDOM_BITS: u32 = 12 + LOW_BITS;
+
+/// Makes the ids. Keep one for as long as the app runs, because version 7 ids
+/// sort in the order they were made and it knows the last one. Nothing is
+/// promised about the order of ids from two runs of the app.
+#[derive(Debug, Default)]
+pub struct Generator {
+    /// The time in milliseconds and the random bits of the last version 7 id.
+    last: Option<(u64, u128)>,
 }
 
-/// One new id from the system's secure random source, and its clock for version 7.
-///
-/// Version 7 ids sort in the order they were made while the app keeps running.
-/// Nothing is promised about the order of ids from two runs of the app.
-pub fn from_system(version: Version) -> Result<Uuid, UuidError> {
-    // The uuid crate panics where these two checks return an error.
-    getrandom::fill(&mut [0; 16]).map_err(|_| UuidError::NoRandomness)?;
-    if SystemTime::now() < SystemTime::UNIX_EPOCH {
-        return Err(UuidError::ClockBefore1970);
+impl Generator {
+    /// `random` and `clock` are the ones that the context gives.
+    pub fn list(
+        &mut self,
+        version: Version,
+        count: Count,
+        random: &dyn SecureRandom,
+        clock: &dyn Clock,
+    ) -> Result<UuidList, UuidError> {
+        (0..count.0)
+            .map(|_| match version {
+                Version::V4 => {
+                    bytes(random).map(|bytes| Builder::from_random_bytes(bytes).into_uuid())
+                }
+                Version::V7 => self.version_7(random, clock),
+            })
+            .collect::<Result<_, _>>()
+            .map(UuidList)
     }
-    Ok(match version {
-        Version::V4 => Uuid::new_v4(),
-        Version::V7 => Uuid::now_v7(),
-    })
+
+    /// Within a millisecond, and while the clock is behind the last id, the
+    /// random bits count up by a random step, as RFC 9562 describes in section
+    /// 6.2.
+    fn version_7(
+        &mut self,
+        random: &dyn SecureRandom,
+        clock: &dyn Clock,
+    ) -> Result<Uuid, UuidError> {
+        let now = u64::try_from(clock.now().0).map_err(|_| UuidError::ClockBefore1970)?;
+        let fresh = {
+            let [a, b, low @ ..] = bytes::<10>(random)?;
+            u128::from(u16::from_be_bytes([a, b]) & 0xFFF) << LOW_BITS
+                | u128::from(u64::from_be_bytes(low)) & LOW
+        };
+        let (time, bits) = match self.last {
+            Some((time, bits)) if now <= time => {
+                let bits = bits + u128::from(u32::from_be_bytes(bytes(random)?)) + 1;
+                match bits >> RANDOM_BITS {
+                    0 => (time, bits),
+                    _ => (time + 1, fresh),
+                }
+            }
+            _ => (now, fresh),
+        };
+        self.last = Some((time, bits));
+        let around_the_variant = (bits >> LOW_BITS) << 64 | bits & LOW;
+        let [.., b0, b1, b2, b3, b4, b5, b6, b7, b8, b9] = around_the_variant.to_be_bytes();
+        let random = [b0, b1, b2, b3, b4, b5, b6, b7, b8, b9];
+        Ok(Builder::from_unix_timestamp_millis(time, &random).into_uuid())
+    }
+}
+
+fn bytes<const N: usize>(random: &dyn SecureRandom) -> Result<[u8; N], UuidError> {
+    let mut bytes = [0; N];
+    random
+        .fill(&mut bytes)
+        .map_err(|_| UuidError::NoRandomness)?;
+    Ok(bytes)
 }
 
 #[cfg(test)]
 mod tests {
     use std::collections::HashSet;
 
+    use std::sync::Mutex;
+    use std::time::Duration;
+
     use proptest::prelude::*;
-    use uuid::Builder;
+    use sneck_contracts::random::RandomError;
+    use sneck_contracts::task::BoxFuture;
+    use sneck_contracts::value::Timestamp;
 
     use super::*;
 
-    /// The example inputs of RFC 9562, appendix A.3 and A.6.
-    fn from_rfc_9562(version: Version) -> Result<Uuid, UuidError> {
-        Ok(match version {
-            Version::V4 => Builder::from_random_bytes(
-                0x9191_08F7_52D1_3320_5BAC_F847_DB41_48A8_u128.to_be_bytes(),
-            ),
-            Version::V7 => Builder::from_unix_timestamp_millis(
-                1_645_557_742_000,
-                &[0x0C, 0xC3, 0x18, 0xC4, 0xDC, 0x0C, 0x0C, 0x07, 0x39, 0x8F],
-            ),
+    /// Gives these bytes one after another and then fails.
+    struct Bytes(Mutex<Vec<u8>>);
+
+    impl Bytes {
+        fn new(bytes: &[u8]) -> Self {
+            Self(Mutex::new(bytes.to_vec()))
         }
-        .into_uuid())
+    }
+
+    impl SecureRandom for Bytes {
+        fn fill(&self, bytes: &mut [u8]) -> Result<(), RandomError> {
+            let mut left = self.0.lock().unwrap();
+            if left.len() < bytes.len() {
+                return Err(RandomError);
+            }
+            bytes.copy_from_slice(&left[..bytes.len()]);
+            left.drain(..bytes.len());
+            Ok(())
+        }
+    }
+
+    struct System;
+
+    impl SecureRandom for System {
+        fn fill(&self, bytes: &mut [u8]) -> Result<(), RandomError> {
+            getrandom::fill(bytes).map_err(|_| RandomError)
+        }
+    }
+
+    struct At(i64);
+
+    impl Clock for At {
+        fn now(&self) -> Timestamp {
+            Timestamp(self.0)
+        }
+
+        fn elapsed(&self) -> Duration {
+            Duration::ZERO
+        }
+
+        fn boot(&self) -> String {
+            String::new()
+        }
+
+        fn time_zone(&self) -> String {
+            "UTC".to_owned()
+        }
+
+        fn wait(&self, _time: Duration) -> BoxFuture<'_, ()> {
+            Box::pin(std::future::ready(()))
+        }
+    }
+
+    /// The time of the example in RFC 9562, appendix A.6.
+    const RFC_TIME: At = At(1_645_557_742_000);
+    const RFC_BYTES: [u8; 10] = [0x0C, 0xC3, 0x18, 0xC4, 0xDC, 0x0C, 0x0C, 0x07, 0x39, 0x8F];
+    const RFC_ID: &str = "017f22e2-79b0-7cc3-98c4-dc0c0c07398f";
+
+    fn one(version: Version, random: &[u8], clock: &At) -> Result<UuidList, UuidError> {
+        Generator::default().list(version, count(1), &Bytes::new(random), clock)
     }
 
     fn count(count: usize) -> Count {
@@ -164,19 +264,23 @@ mod tests {
 
     #[test]
     fn gives_the_examples_of_rfc_9562() {
-        let text = |version| {
-            generate(version, count(1), from_rfc_9562)
-                .unwrap()
-                .text(Style::default())
+        let text = |version, random| {
+            let list = one(version, random, &RFC_TIME).unwrap();
+            list.text(Style::default())
         };
-        assert_eq!(text(Version::V4), "919108f7-52d1-4320-9bac-f847db4148a8");
-        assert_eq!(text(Version::V7), "017f22e2-79b0-7cc3-98c4-dc0c0c07398f");
+        let random = 0x9191_08F7_52D1_3320_5BAC_F847_DB41_48A8_u128.to_be_bytes();
+        assert_eq!(
+            text(Version::V4, &random),
+            "919108f7-52d1-4320-9bac-f847db4148a8"
+        );
+        assert_eq!(text(Version::V7, &RFC_BYTES), RFC_ID);
     }
 
     #[test]
-    fn shipped_version_7_ids_differ_and_are_sorted() {
-        let list = generate(Version::V7, count(1_000), from_system).unwrap();
-        let text = list.text(Style::default());
+    fn version_7_ids_differ_and_are_sorted_within_a_millisecond() {
+        let mut generator = Generator::default();
+        let list = generator.list(Version::V7, count(1_000), &System, &RFC_TIME);
+        let text = list.unwrap().text(Style::default());
         let lines: Vec<&str> = text.split('\n').collect();
         assert_eq!(lines.len(), 1_000);
         assert!(lines.windows(2).all(|pair| pair[0] < pair[1]));
@@ -189,8 +293,33 @@ mod tests {
     }
 
     #[test]
-    fn shipped_version_4_ids_differ() {
-        let list = generate(Version::V4, count(MAX_COUNT), from_system).unwrap();
+    fn version_7_ids_stay_sorted_when_the_clock_goes_back() {
+        let mut generator = Generator::default();
+        let mut next = |time| {
+            let list = generator.list(Version::V7, count(1), &System, &At(time));
+            list.unwrap().ids()[0]
+        };
+        let ids = [5_000, 4_000, 4_999, 5_000, 5_001, 1].map(&mut next);
+        assert!(ids.is_sorted_by(|a, b| a < b), "{ids:?}");
+    }
+
+    /// Counting up from the highest random bits would run into the time.
+    #[test]
+    fn a_millisecond_that_is_full_goes_on_in_the_next() {
+        let random = [&[0xFF; 10][..], &RFC_BYTES, &[0; 4]].concat();
+        let mut generator = Generator::default();
+        let list = generator.list(Version::V7, count(2), &Bytes::new(&random), &RFC_TIME);
+        assert_eq!(
+            list.unwrap().text(Style::default()),
+            "017f22e2-79b0-7fff-bfff-ffffffffffff\n017f22e2-79b1-7cc3-98c4-dc0c0c07398f"
+        );
+    }
+
+    #[test]
+    fn version_4_ids_differ() {
+        let mut generator = Generator::default();
+        let list = generator.list(Version::V4, count(MAX_COUNT), &System, &RFC_TIME);
+        let list = list.unwrap();
         assert_eq!(list.ids().iter().collect::<HashSet<_>>().len(), MAX_COUNT);
         for id in list.ids() {
             assert_eq!(id.get_version_num(), 4);
@@ -198,23 +327,19 @@ mod tests {
         }
     }
 
-    /// With its "fast-rng" feature, uuid would use the rand crate instead of
-    /// asking the system each time. Any crate in the workspace could turn it on.
     #[test]
-    fn uuid_takes_its_random_bytes_from_the_system() {
-        let lock = include_str!("../../../../Cargo.lock");
-        let uuid = lock
-            .split("[[package]]")
-            .find(|package| package.contains("\nname = \"uuid\"\n"))
-            .unwrap();
-        assert!(uuid.contains("\n \"getrandom"), "{uuid}");
-        assert!(!uuid.contains("\n \"rand"), "{uuid}");
-        assert!(!uuid.contains("uuid-rng-internal-lib"), "{uuid}");
+    fn a_clock_before_1970_makes_version_4_only() {
+        let before = At(-1);
+        assert_eq!(
+            one(Version::V7, &[0; 10], &before),
+            Err(UuidError::ClockBefore1970)
+        );
+        assert!(one(Version::V4, &[0; 16], &before).is_ok());
     }
 
     #[test]
     fn styles_change_the_text_and_not_the_ids() {
-        let list = generate(Version::V7, count(2), from_rfc_9562).unwrap();
+        let list = UuidList(vec![RFC_ID.parse().unwrap(); 2]);
         let text = |uppercase, no_hyphens| {
             list.text(Style {
                 uppercase,
@@ -241,16 +366,11 @@ mod tests {
 
     #[test]
     fn a_source_that_fails_gives_no_list() {
-        let mut left = 3;
-        let result = generate(Version::V4, count(5), |version| {
-            left -= 1;
-            if left == 0 {
-                return Err(UuidError::NoRandomness);
-            }
-            from_rfc_9562(version)
-        });
-        assert_eq!(result, Err(UuidError::NoRandomness));
-        assert_eq!(left, 0);
+        for version in [Version::V4, Version::V7] {
+            let random = Bytes::new(&[7; 40]);
+            let list = Generator::default().list(version, count(5), &random, &RFC_TIME);
+            assert_eq!(list, Err(UuidError::NoRandomness));
+        }
     }
 
     #[test]
@@ -300,9 +420,7 @@ mod tests {
             uppercase: bool,
             no_hyphens: bool,
         ) {
-            let mut source = ids.iter().copied();
-            let list = generate(Version::V4, count(ids.len()), |_| Ok(source.next().unwrap())).unwrap();
-            let text = list.text(Style { uppercase, no_hyphens });
+            let text = UuidList(ids.clone()).text(Style { uppercase, no_hyphens });
             let read: Vec<Uuid> = text.split('\n').map(|line| line.parse().unwrap()).collect();
             prop_assert_eq!(read, ids);
         }

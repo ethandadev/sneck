@@ -250,38 +250,17 @@ fn plans_and_milestones() {
     });
 }
 
-/// Makes the hash of a file ready, with these handlers and this source.
-fn ready(all: &mut Registry, handlers: ActionHandlers, source: &str) {
-    all.action(16).operations[1].state = State::Ready;
-    all.handlers[15] = handlers;
-    let file = "a016_hash_text_or_a_file.rs".to_owned();
-    all.sources.insert(file, source.to_owned());
-}
-
 #[test]
 fn ready_operations() {
     let handlers = || ActionHandlers::new("hash-text-or-a-file").on("hash-file", does_nothing());
-    let test = "#[test]\nfn hash_file_reads_in_pieces() {}";
     let mut fine = Registry::real();
-    ready(&mut fine, handlers(), test);
+    fine.action(16).operations[1].state = State::Ready;
+    fine.handlers[15] = handlers();
     assert_eq!(fine.faults(), Vec::<String>::new());
 
     finds("hash-file is ready but has no code", |all| {
-        ready(all, ActionHandlers::new("hash-text-or-a-file"), test);
+        all.action(16).operations[1].state = State::Ready;
     });
-    let without = [
-        "",
-        "fn hash_file_reads_in_pieces() {}",
-        "#[test]\nfn hash_text_works() {}",
-        "#[test]\nfn hash_files() {}",
-        "// #[test]\n// fn hash_file_reads_in_pieces() {}",
-        "#[test]\n#[ignore]\nfn hash_file_reads_in_pieces() {}",
-    ];
-    for source in without {
-        finds("hash-file is ready but no test", |all| {
-            ready(all, handlers(), source);
-        });
-    }
     finds("hash-files is not in the catalog", |all| {
         all.handlers[15] = handlers().on("hash-files", does_nothing());
     });
@@ -296,46 +275,55 @@ fn ready_operations() {
     });
 }
 
-/// `show` is not tested by the test of `show-lists`.
+/// `tests/past_the_guard.rs` does the same for what clippy finds.
 #[test]
-fn a_test_counts_for_the_longest_name_that_fits() {
-    finds("show is ready but no test", |all| {
-        let spec = all.action(88);
-        spec.operations[1].id = OperationId::fixed("show-lists");
-        spec.operations[0].state = State::Ready;
-        let test = "#[test]\nfn show_lists_works() {}";
-        let file = "a088_play_meeting_bingo.rs".to_owned();
-        all.sources.insert(file, test.to_owned());
-    });
-}
-
-#[test]
-fn code_that_goes_past_the_guard() {
+fn code_that_clippy_does_not_see() {
     let codes = [
-        "std::fs::write(path, text)",
-        "use std::{collections::BTreeMap, fs};",
-        "std::process::Command::new(program)",
-        "TcpStream::connect(host)",
-        "use sneck_platform::macos;",
-        "#[cfg(target_os = \"macos\")]",
+        "#[cfg(target_os = \"macos\")]\nmod keys;",
+        "#[cfg(any(windows, target_vendor = \"apple\"))]",
+        "#[cfg(not(test))]\nmod real;",
+        "#[cfg(test)]\nuse std::fs;",
+        "#[cfg(test)]\nreturn Ok(Outcome::default());",
         "if cfg!(windows) {",
-        "unsafe { call() }",
+        "if cfg!(test) {",
+        "if cfg!(debug_assertions) {",
+        "use core::cfg as when;",
+        "cfg_select! { unix => {} _ => {} }",
+        "#[cfg_attr(windows, path = \"windows.rs\")]\nmod keys;",
+        "#[path = \"../../hidden.rs\"]\nmod keys;",
+        "include!(\"../../hidden.rs\");",
+        "if std::env::consts::OS == \"macos\" {",
     ];
     for code in codes {
-        for file in ["a027_lock_the_screen.rs", "logic/a043/names.rs"] {
-            finds(&format!("{file} goes past the guard"), |all| {
-                all.sources.insert(file.to_owned(), code.to_owned());
+        for file in ["a027_lock_the_screen.rs", "logic/a043/names.rs", "lib.rs"] {
+            finds(&format!("{file} hides code from the checks"), |all| {
+                let source = all.sources.entry(file.to_owned()).or_default();
+                source.push_str(code);
             });
         }
     }
+    finds("lib.rs does not forbid what clippy.toml refuses", |all| {
+        let source = all.sources.get_mut("lib.rs").unwrap();
+        *source = source.replace("forbid(clippy", "deny(clippy");
+    });
+    // Another file with these lines is not lib.rs.
+    finds("logic/mod.rs hides code from the checks", |all| {
+        let line =
+            "#![cfg_attr(test, allow(clippy::disallowed_methods, clippy::disallowed_types))]";
+        all.sources
+            .insert("logic/mod.rs".to_owned(), line.to_owned());
+    });
+
     let mut fine = Registry::real();
-    let mut add = |file: &str, code: &str| fine.sources.insert(file.to_owned(), code.to_owned());
-    add(
-        "logic/a002.rs",
-        "use std::net::Ipv4Addr;\nlet processes = platform.processes();",
-    );
-    add("logic/a055.rs", "#[cfg(test)]\nmod make_cities;");
-    add("logic/a055/make_cities.rs", "std::fs::write(path, text)");
+    for code in [
+        "#[cfg(test)]\nmod tests {",
+        "#[cfg(test)]\npub(crate) mod make_cities;",
+        "use std::f64::consts::PI;",
+        "include_str!(\"words.txt\")",
+    ] {
+        let source = fine.sources.entry("logic/a002.rs".to_owned());
+        source.or_default().push_str(code);
+    }
     assert_eq!(fine.faults(), Vec::<String>::new());
 }
 

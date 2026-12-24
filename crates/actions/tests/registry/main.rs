@@ -3,6 +3,11 @@
 //!
 //! `mistakes` breaks each rule on purpose, so that none can stop working
 //! unnoticed.
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    reason = "clippy.toml is for the actions, and these tests read their files"
+)]
 
 mod mistakes;
 mod reads;

@@ -139,13 +139,22 @@ const TITLES_FOR_EACH_SYSTEM: &[u16] = &[33, 40];
 /// Parts of an action that come later than the rest of it.
 const LATER: Table = &[(16, &["hash-file"]), (94, &["beep"])];
 
-/// A handler reaches the system only through its `Context`, which refuses what
-/// goes beyond the catalog. These would go past it. `cfg` would hide the code of
-/// one system from the tests on the other.
-const PAST_THE_GUARD: &str = concat!(
-    r"std::(fs|process)\b|std::\{[^;]*\b(fs|process)\b|sneck_platform|\bunsafe\b",
-    r"|\bTcp(Stream|Listener)\b|\bUdpSocket\b|\bcfg!?\((windows|unix|target_|not\()",
-);
+/// `clippy.toml` refuses what goes past the `Context` of a handler. It cannot
+/// see code that is left out of one build, such as that of another system, or of
+/// a release. So every file is the same in each build, apart from its tests. It
+/// has no lint for a constant either, and one of them names the system.
+const NOT_SEEN_BY_CLIPPY: &str = r"\bcfg\w*|#!?\[\s*path\b|\binclude\s*!|\bconsts::\w*";
+
+/// What the scan leaves out: a module of tests, and the numbers pi and e.
+const FINE: &str = r"#\[cfg\(test\)\]\s*(pub(\(\w+\))?\s+)?mod\s|\bf(32|64)::consts\b";
+
+/// In lib.rs. After a `forbid`, an `allow` further down does not compile.
+const FORBIDS: &str = "#![cfg_attr(
+    not(test),
+    forbid(clippy::disallowed_methods, clippy::disallowed_types)
+)]
+#![cfg_attr(test, allow(clippy::disallowed_methods, clippy::disallowed_types))]
+";
 
 fn is_in(table: Table, number: u16, operation: &str) -> bool {
     let mut rows = table.iter();
@@ -168,14 +177,6 @@ fn files(folder: &Path, ending: &str) -> Vec<(PathBuf, String)> {
         (path, text)
     };
     paths.into_iter().map(read).collect()
-}
-
-/// The names of the tests in a file. One that is ignored does not count.
-fn tests_in(source: &str) -> Vec<String> {
-    static TEST: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"(?m)^\s*#\[test\]\s*fn (\w+)\(").unwrap());
-    let names = TEST.captures_iter(source);
-    names.map(|found| found[1].to_owned()).collect()
 }
 
 impl Registry {
@@ -319,62 +320,38 @@ impl Registry {
         }
     }
 
-    /// In every file of the crate, apart from modules that are only there in
-    /// tests.
     fn past_the_guard(&self) -> Vec<String> {
-        static PAST: LazyLock<Regex> = LazyLock::new(|| Regex::new(PAST_THE_GUARD).unwrap());
-        static IN_TESTS: LazyLock<Regex> =
-            LazyLock::new(|| Regex::new(r"#\[cfg\(test\)\]\s*mod (\w+);").unwrap());
-        let sources = self.sources.values();
-        let in_tests: BTreeSet<_> = sources
-            .flat_map(|source| IN_TESTS.captures_iter(source))
-            .map(|found| format!("{}.rs", &found[1]))
-            .collect();
+        static FOUND: LazyLock<Regex> = LazyLock::new(|| Regex::new(NOT_SEEN_BY_CLIPPY).unwrap());
+        static LEFT_OUT: LazyLock<Regex> = LazyLock::new(|| Regex::new(FINE).unwrap());
         let mut faults = Vec::new();
         for (path, source) in &self.sources {
-            let name = path.rsplit('/').next().unwrap_or_default();
-            if let Some(found) = PAST.find(source).filter(|_| !in_tests.contains(name)) {
+            let mut source = source.clone();
+            if path == "lib.rs" {
+                let without = source.replacen(FORBIDS, "", 1);
+                if without == source {
+                    faults.push("lib.rs does not forbid what clippy.toml refuses".to_owned());
+                }
+                source = without;
+            }
+            if let Some(found) = FOUND.find(&LEFT_OUT.replace_all(&source, "")) {
                 let found = found.as_str();
-                faults.push(format!("{path} goes past the guard with {found}"));
+                faults.push(format!("{path} hides code from the checks with {found}"));
             }
         }
         faults
     }
 
     /// Its handlers work on both systems, because they ask the platform and not
-    /// the compiler which one it is. A test belongs to the operation whose id its
-    /// name starts with, such as `hash_file_reads_in_pieces` to `hash-file`.
+    /// the compiler which one it is. `src/registry.rs` looks for the tests.
     fn code(&self, number: u16, spec: &ActionSpec) -> Vec<String> {
         let mut faults = Vec::new();
         match self.handlers.iter().find(|one| one.action == spec.id) {
             Some(handlers) => faults.extend(handlers.faults(spec)),
             None => faults.push("nothing returns its handlers".to_owned()),
         }
-        let snake = |id: &str| id.replace('-', "_");
-        let file = format!("a{number:03}_{}.rs", snake(spec.id.as_str()));
-        let Some(source) = self.sources.get(&file) else {
+        let file = format!("a{number:03}_{}.rs", spec.id.as_str().replace('-', "_"));
+        if !self.sources.contains_key(&file) {
             faults.push(format!("there is no src/{file}"));
-            return faults;
-        };
-
-        let tests = tests_in(source);
-        let owner = |test: &String| {
-            let ids = spec
-                .operations
-                .iter()
-                .map(|operation| operation.id.as_str());
-            let fits = |id: &&str| format!("{test}_").starts_with(&format!("{}_", snake(id)));
-            ids.filter(fits).max_by_key(|id| id.len())
-        };
-        let tested: BTreeSet<_> = tests.iter().filter_map(owner).collect();
-        for operation in &spec.operations {
-            let id = operation.id.as_str();
-            if operation.state == State::Ready && !tested.contains(id) {
-                let name = snake(id);
-                faults.push(format!(
-                    "{id} is ready but no test in {file} starts with {name}"
-                ));
-            }
         }
         let has_both = System::ALL
             .iter()

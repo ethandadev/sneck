@@ -4,6 +4,12 @@
 //! own here with the code of its operations. `spec/` holds what each one has to do.
 
 #![forbid(unsafe_code)]
+// clippy.toml says what goes past the Context. Nothing here can allow it again.
+#![cfg_attr(
+    not(test),
+    forbid(clippy::disallowed_methods, clippy::disallowed_types)
+)]
+#![cfg_attr(test, allow(clippy::disallowed_methods, clippy::disallowed_types))]
 
 pub mod logic;
 mod registry;
