@@ -71,6 +71,30 @@ fn a_value_that_cannot_be_used_gives_the_safe_side_and_stays() {
     assert_eq!((missing.value, missing.problem), (true, None));
 }
 
+/// `[[clipboard]]` is an easy mistake for `[clipboard]`, and without a word about
+/// it `keep = false` would count for nothing.
+#[test]
+fn a_section_that_is_none_is_a_problem_for_each_of_its_settings() {
+    for setting in ALL {
+        let (section, name) = setting.key().split_once('.').unwrap();
+        for text in [
+            format!("[[{section}]]\n{name} = 1"),
+            format!("{section} = \"a\""),
+            format!("{section} = false"),
+        ] {
+            let mut file = Document::parse(&text).unwrap();
+            let reading = setting.read(&file);
+            assert!(reading.problem.is_some(), "{text}");
+            let saved = setting.change(&mut file, Some(reading.value));
+            assert!(matches!(saved, Err(SettingsError::InTheWay(_))), "{text}");
+        }
+        let empty = Document::parse(&format!("[{section}]")).unwrap();
+        assert_eq!(setting.read(&empty).problem, None, "{section}");
+    }
+    let file = Document::parse("[[clipboard]]\nkeep = false").unwrap();
+    assert!(!file.get(&CLIPBOARD_KEEP).value);
+}
+
 /// The action writes to this file, and a path on a server would already connect
 /// there.
 #[test]
