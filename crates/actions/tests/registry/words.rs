@@ -1,5 +1,8 @@
 //! The words that people get to see.
 
+use std::collections::BTreeSet;
+use std::sync::LazyLock;
+
 use serde_json::Value;
 
 /// Every text in an entry with the way to it, such as `/operations/0/title`. It
@@ -50,26 +53,32 @@ pub fn faults(text: &str) -> Vec<String> {
 /// The names from `action-rules.md` and those of the launchers that Sneck takes
 /// nothing from. Capitals, spaces and hyphens do not hide one.
 fn banned_name(text: &str) -> Option<&'static str> {
-    const NAMES: [&str; 12] = [
-        "Pomodoro",
-        "Magic 8",
-        "TypeRacer",
-        "Zalgo",
-        "SpongeBob",
-        "Diceware",
-        "whatthecommit",
-        "Raycast",
-        "Vicinae",
-        "OpenRay",
-        "SuperCmd",
-        "PowerToys",
-    ];
-    let squeeze = |text: &str| {
-        let kept = text.chars().filter(|letter| letter.is_alphanumeric());
-        kept.collect::<String>().to_lowercase()
-    };
+    static SQUEEZED: LazyLock<Vec<(&str, String)>> =
+        LazyLock::new(|| BANNED.iter().map(|name| (*name, squeeze(name))).collect());
     let text = squeeze(text);
-    NAMES.into_iter().find(|name| text.contains(&squeeze(name)))
+    let mut names = SQUEEZED.iter();
+    let found = names.find(|(_, squeezed)| text.contains(squeezed))?;
+    Some(found.0)
+}
+
+const BANNED: [&str; 12] = [
+    "Pomodoro",
+    "Magic 8",
+    "TypeRacer",
+    "Zalgo",
+    "SpongeBob",
+    "Diceware",
+    "whatthecommit",
+    "Raycast",
+    "Vicinae",
+    "OpenRay",
+    "SuperCmd",
+    "PowerToys",
+];
+
+fn squeeze(text: &str) -> String {
+    let kept = text.chars().filter(|letter| letter.is_alphanumeric());
+    kept.collect::<String>().to_lowercase()
 }
 
 /// Goes by endings and not only by known words, so a new word that is fine can
@@ -80,19 +89,18 @@ fn is_uk_spelling(word: &str) -> bool {
         let mut stems = endings.split(' ').filter_map(|end| word.strip_suffix(end));
         stems.any(&fits) || fits(word)
     }
-    let is_in = |list: &str, word: &str| list.split_whitespace().any(|known| known == word);
 
     let has_our = leaves(
         word,
         "s ed ing er ers able ful ite ites less y hood",
-        |stem| stem.ends_with("our") && !is_in(FINE_WITH_OUR, stem),
+        |stem| stem.ends_with("our") && !FINE_WITH_OUR.contains(stem),
     );
     let has_ise = [
         "isation", "isations", "ise", "ised", "iser", "isers", "ises", "ising",
     ]
     .iter()
     .filter_map(|end| word.strip_suffix(end))
-    .any(|stem| !is_in(FINE_WITH_ISE, &format!("{stem}ise")));
+    .any(|stem| !FINE_WITH_ISE.contains(&*format!("{stem}ise")));
     let has_yse = ["yse", "ysed", "yser", "yses", "ysing"]
         .iter()
         .any(|end| word.ends_with(end));
@@ -104,23 +112,43 @@ fn is_uk_spelling(word: &str) -> bool {
     let has_two_l = ["led", "ler", "lers", "ling"]
         .iter()
         .filter_map(|end| word.strip_suffix(end))
-        .any(|stem| is_in(ONE_L, stem));
-    has_our || has_ise || has_yse || has_re || has_two_l || is_in(OTHERS, word)
+        .any(|stem| ONE_L.contains(stem));
+    has_our || has_ise || has_yse || has_re || has_two_l || OTHERS.contains(word)
 }
 
-const FINE_WITH_OUR: &str = "contour detour devour downpour flour four glamour hour our outpour \
-    pour scour sour tour your";
+static FINE_WITH_OUR: Words = LazyLock::new(|| {
+    words(
+        "contour detour devour downpour flour four glamour hour our outpour \
+    pour scour sour tour your",
+    )
+});
 
-const FINE_WITH_ISE: &str = "advertise advise appraise arise braise bruise clockwise comprise \
+static FINE_WITH_ISE: Words = LazyLock::new(|| {
+    words(
+        "advertise advise appraise arise braise bruise clockwise comprise \
     compromise concise cruise demise despise devise disguise enterprise excise exercise expertise \
     franchise guise improvise likewise merchandise noise otherwise paradise poise praise precise \
-    premise promise raise revise rise supervise surprise televise tortoise turquoise wise";
+    premise promise raise revise rise supervise surprise televise tortoise turquoise wise",
+    )
+});
 
 /// Verbs that keep one L in the US.
-const ONE_L: &str = "cancel channel counsel dial fuel label level model signal travel tunnel";
+static ONE_L: Words = LazyLock::new(|| {
+    words("cancel channel counsel dial fuel label level model signal travel tunnel")
+});
 
-const OTHERS: &str = "aeroplane ageing aluminium amongst analogue catalogue catalogues cheque \
+static OTHERS: Words = LazyLock::new(|| {
+    words(
+        "aeroplane ageing aluminium amongst analogue catalogue catalogues cheque \
     cheques cosy defence enrol focussed fulfil grey greyed greys greyscale instalment instalments \
     jewellery judgement kerb learnt licence licences marvellous maths mould moustache offence \
     plough practise practised pretence programme programmes pyjamas sceptical skilful sombre spelt \
-    storey towards tyre tyres whilst";
+    storey towards tyre tyres whilst",
+    )
+});
+
+type Words = LazyLock<BTreeSet<&'static str>>;
+
+fn words(list: &'static str) -> BTreeSet<&'static str> {
+    list.split_whitespace().collect()
+}
