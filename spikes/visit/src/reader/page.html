@@ -8,9 +8,9 @@
     <link rel="stylesheet" href="page.css">
     <script src="page.js" defer></script>
   </head>
-  <body>
+  <body data-over="{over}">
     <main>
-      <h1><label for="field">{heading}</label></h1>
+      <h1><label id="heading" for="field">{heading}</label></h1>
       <textarea id="field" rows="12" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" autofocus></textarea>
       <p id="state" role="status">Ready. This page only talks to the test app on this computer.</p>
     </main>

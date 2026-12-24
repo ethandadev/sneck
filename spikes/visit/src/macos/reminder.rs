@@ -9,10 +9,13 @@ use objc2::runtime::{Bool, NSObject, NSObjectProtocol, ProtocolObject};
 use objc2::{AnyThread, define_class, msg_send};
 use objc2_foundation::{NSArray, NSBundle, NSError, NSString};
 use objc2_user_notifications::{
-    UNAuthorizationOptions, UNMutableNotificationContent, UNNotification,
+    UNAuthorizationOptions, UNErrorCode, UNMutableNotificationContent, UNNotification,
     UNNotificationPresentationOptions, UNNotificationRequest, UNTimeIntervalNotificationTrigger,
     UNUserNotificationCenter, UNUserNotificationCenterDelegate,
 };
+
+use crate::outcome::Value;
+use crate::sleep::Allowed;
 
 const ID: &str = "sneck.launcher.visit.reminder";
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -63,21 +66,36 @@ pub fn show_always() {
 }
 
 /// macOS asks the owner once. Do not call it on the main thread.
-pub fn ask() -> bool {
+pub fn ask() -> Allowed {
     let (sender, receiver) = mpsc::channel();
-    let answered = RcBlock::new(move |allowed: Bool, _: *mut NSError| {
+    let answered = RcBlock::new(move |allowed: Bool, error: *mut NSError| {
         // The receiver may have stopped waiting.
-        let _ = sender.send(allowed.as_bool());
+        let _ = sender.send((allowed.as_bool(), code(error)));
     });
     UNUserNotificationCenter::currentNotificationCenter()
         .requestAuthorizationWithOptions_completionHandler(
             UNAuthorizationOptions::Alert,
             &answered,
         );
-    receiver.recv_timeout(ANSWER).unwrap_or(false)
+    match receiver.recv_timeout(ANSWER) {
+        Ok((true, _)) => Allowed::Yes,
+        Ok((false, None)) => Allowed::No,
+        Ok((false, Some(code))) if code == UNErrorCode::NotificationsNotAllowed.0 as i64 => {
+            Allowed::No
+        }
+        Ok((false, Some(code))) => Allowed::Unknown(Value::Count(code)),
+        Err(_) => Allowed::Unknown(Value::Word("no answer")),
+    }
 }
 
-pub fn schedule(title: &str, text: &str, after: Duration) -> bool {
+/// The number of an error, if there is one.
+fn code(error: *mut NSError) -> Option<i64> {
+    // SAFETY: macOS hands over an error or nothing, valid for the time of this call.
+    unsafe { error.as_ref() }.map(|error| error.code() as i64)
+}
+
+/// An error says why macOS did not accept it.
+pub fn schedule(title: &str, text: &str, after: Duration) -> Result<(), Value> {
     let content = UNMutableNotificationContent::new();
     content.setTitle(&NSString::from_str(title));
     content.setBody(&NSString::from_str(text));
@@ -93,11 +111,15 @@ pub fn schedule(title: &str, text: &str, after: Duration) -> bool {
     let (sender, receiver) = mpsc::channel();
     let added = RcBlock::new(move |error: *mut NSError| {
         // The receiver may have stopped waiting.
-        let _ = sender.send(error.is_null());
+        let _ = sender.send(code(error));
     });
     UNUserNotificationCenter::currentNotificationCenter()
         .addNotificationRequest_withCompletionHandler(&request, Some(&added));
-    receiver.recv_timeout(PATIENCE).unwrap_or(false)
+    match receiver.recv_timeout(PATIENCE) {
+        Ok(None) => Ok(()),
+        Ok(Some(code)) => Err(Value::Count(code)),
+        Err(_) => Err(Value::Word("no answer")),
+    }
 }
 
 /// How many of our notifications macOS has shown and still lists.

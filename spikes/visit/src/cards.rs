@@ -1,7 +1,9 @@
 //! Every word the guide shows.
 
+use crate::first::Miss;
 use crate::guide::{Card, Press, Tone};
-use crate::outcome::Outcome;
+use crate::keeper::Refused;
+use crate::outcome::{Outcome, Verdict};
 use crate::plan::{System, Test};
 
 /// How often each paste test pastes.
@@ -32,16 +34,24 @@ fn computer(system: System) -> &'static str {
     }
 }
 
+/// The way back from the page, which may cover the whole screen.
+fn leave_full_screen(system: System) -> String {
+    format!(
+        "Leave full screen with {} and go back to Sneck",
+        full_screen(system)
+    )
+}
+
 fn start(card: Card) -> Card {
     card.button(Press::Start, "Start")
         .button(Press::Skip, "Skip")
 }
 
 /// What a test does and what the owner has to do for it, before it starts.
-/// `updated` says that the app has been replaced since the permissions test.
+/// `updated` says that the app has been replaced since the visit began.
 pub fn intro(system: System, test: Test, updated: bool) -> Card {
     const CLIPBOARD: &str = "The clipboard, for a minute. What you had copied is put back, and clipboard managers are told to skip the test text.";
-    const CLIPBOARD_IN_ELECTRON: &str = "The clipboard, for a minute. What you had copied is put back. To read the text back, the test copies it inside that app, so a clipboard manager may keep the test text. In the document it is deleted at the end.";
+    const CLIPBOARD_IN_ELECTRON: &str = "The clipboard, for a minute. What you had copied is put back. To look whether the text area is empty and to read the test text back, the test selects and copies everything in the field you clicked. So a clipboard manager may keep that. In the document the test text is deleted at the end.";
     let hotkey = hotkey(system, false);
     let paste = |title: &str, first: &str, changes: &str| {
         Card::new(title)
@@ -55,7 +65,7 @@ pub fn intro(system: System, test: Test, updated: bool) -> Card {
         Test::Permissions => Card::new("Give two permissions")
             .text("macOS asks for two permissions. The update test later shows whether they last.")
             .step("Accessibility: switch Sneck on in System Settings. The other tests need it to press keys.")
-            .step("Automation: choose Allow when macOS asks whether Sneck may control Finder.")
+            .step("Automation: choose Allow when macOS asks whether Sneck may control Finder. The test then asks Finder how many windows are open, and keeps only whether it answered.")
             .changes("Both permissions stay, because the finished app needs them too. You can take them back in System Settings. A test key is saved in your keychain. It opens nothing, and the last step removes it."),
         Test::Programs => Card::new("Start the bundled programs")
             .text(match system {
@@ -69,12 +79,19 @@ pub fn intro(system: System, test: Test, updated: bool) -> Card {
             "Paste into the browser",
             "Opens a test page from this computer in your usual browser.",
             CLIPBOARD,
+        )
+        .note(
+            Tone::Warning,
+            format!(
+                "First quit other launchers and any other app that opens with {hotkey}. Otherwise both open at once, and the paste tests fail because of that."
+            ),
         ),
         Test::FullScreen => paste(
             "Paste into a full-screen window",
             "Uses the same test page, with the browser window in full screen.",
             CLIPBOARD,
-        ),
+        )
+        .text(format!("The page says when the test is over. {}.", leave_full_screen(system))),
         Test::Terminal => paste(
             "Paste into the terminal",
             "Opens a new terminal window with a small program that only waits for text.",
@@ -89,17 +106,24 @@ pub fn intro(system: System, test: Test, updated: bool) -> Card {
             .text("Covers each screen with a see-through window and clicks five times below it.")
             .text("Hands off the mouse for a few seconds. Then you answer one question.")
             .changes("The place of the pointer, which is put back."),
-        Test::Reminder => Card::new("Get a notification after sleep")
+        Test::Reminder => Card::new("Get a notification after a short sleep")
             .text(format!(
                 "Optional, about 3 minutes. The app sets a notification that comes after 60 seconds. You put the {} to sleep before that and wake it after 2 minutes.",
                 computer(system)
             ))
+            .text(match system {
+                System::Windows => "It tests a short sleep only. Windows drops a notification that it could not show within 5 minutes, so the finished app will not rely on it for longer ones.",
+                _ => "It tests a short sleep only.",
+            })
             .changes(match system {
                 System::Macos => "macOS asks whether Sneck may send notifications, and keeps your answer. The test notification is removed afterwards.",
-                _ => "Nothing that stays. The test notification is removed afterwards.",
+                _ => "Nothing that stays. A first notification without a sound comes right away. Both are removed afterwards.",
             }),
+        Test::Update if system == System::Windows && updated => Card::new("The update is in")
+            .text("The new build is running, and your results are still here. You only answer one question.")
+            .changes("Nothing."),
         Test::Update if updated => Card::new("Look at the updated app")
-            .text("The update is in. The app now checks whether both permissions and the test key still work. It asks macOS in a way that shows no question.")
+            .text("The update is in. The app now checks whether both permissions and the test key still work. It asks macOS in a way that shows no question, and asks Finder how many windows are open.")
             .text("Then you answer one question.")
             .changes("Nothing."),
         Test::Update => Card::new("Update the app")
@@ -144,11 +168,17 @@ pub fn bring_up(system: System, test: Test, spare: bool, problem: Option<&str>) 
             .step("If the terminal later asks whether to paste, choose to paste. It is the test text."),
         _ => Card::new("Click into an Electron app")
             .step("Open a new, empty document or note. Do not use a chat, so that nobody gets the test text by accident.")
-            .step("Click into its empty text area."),
+            .step("Click into its empty text area. Everything in that field is copied for a moment, to see whether it is empty."),
     };
     let card = card
         .step(press)
-        .text("This window comes back when the test is over.")
+        .text(match test {
+            Test::FullScreen => format!(
+                "The page says when the test is over. {}.",
+                leave_full_screen(system)
+            ),
+            _ => "This window comes back when the test is over.".to_owned(),
+        })
         .button(Press::Stop, "Stop this test");
     match problem {
         Some(problem) => card.note(Tone::Warning, problem),
@@ -179,20 +209,68 @@ pub fn heading(system: System, test: Test, spare: bool) -> String {
     }
 }
 
-pub const LET_GO: &str = "A key was still down. Let go of all keys and press the hotkey again.";
-pub const NOT_IN_OUR_WINDOW: &str =
-    "This window was still in front. Click into the other one first.";
-pub const NOT_IN_THE_FIELD: &str =
-    "The text field of the test page did not have the keyboard. Click into it first.";
-pub const NOT_FULL_SCREEN: &str = "The browser window was not in full screen yet.";
-pub const NOT_CONNECTED: &str =
-    "The program in the terminal has not started yet. Wait until its text appears.";
-pub const NOT_IN_THE_TERMINAL: &str =
-    "Another window had the keyboard. Click into the terminal window that the test has opened.";
-pub const NOT_ELECTRON: &str =
-    "That app is not built with Electron. Try another one, or stop this test.";
-pub const NOT_EMPTY: &str =
-    "That text area was not empty. Nothing in it was changed. Use an empty one.";
+/// What the test page shows when the test is over. It may be in full screen then and
+/// cover this window.
+pub fn over(system: System, test: Test) -> String {
+    match test {
+        Test::FullScreen => format!("The test is over. {}", leave_full_screen(system)),
+        _ => "The test is over. Go back to Sneck".to_owned(),
+    }
+}
+
+/// Why a first press did not start the run.
+pub fn missed(system: System, miss: Miss) -> &'static str {
+    match miss {
+        Miss::NotShown => {
+            "The launcher did not appear. Press the hotkey again. If that happens twice, the test has failed."
+        }
+        Miss::NoKeyboard => {
+            "The launcher appeared, but another window kept the keyboard. Press the hotkey again. If that happens twice, the test has failed."
+        }
+        Miss::NotBack => {
+            "The other window did not come back to the front after the launcher was hidden. Click into it and press the hotkey again. If that happens twice, the test has failed."
+        }
+        Miss::KeyboardNotBack => {
+            "The page came back, but its text field did not get the keyboard back. Click into it and press the hotkey again. If that happens twice, the test has failed."
+        }
+        Miss::OurWindow => "This window was still in front. Click into the other one first.",
+        Miss::KeyHeld => "A key was still down. Let go of all keys and press the hotkey again.",
+        Miss::NotElectron => {
+            "That app is not built with Electron. Try another one, or stop this test."
+        }
+        Miss::NotInTheField => {
+            "The text field of the test page did not have the keyboard. Click into it first."
+        }
+        Miss::NotFullScreen => "The browser window was not in full screen yet.",
+        Miss::NotConnected => {
+            "The program in the terminal has not started yet. Wait until its text appears."
+        }
+        Miss::NotInTheTerminal => {
+            "Another window had the keyboard. Click into the terminal window that the test has opened."
+        }
+        Miss::NotEmpty => {
+            "That text area was not empty. Nothing in it was changed. Use an empty one."
+        }
+        Miss::NotCopied => {
+            "The test pasted one word and could not copy it back. If you see a word that starts with sneck-, delete it. Then use another empty document."
+        }
+        Miss::JustCopied => {
+            "You copied something after the test had started. Sneck keeps that now and puts it back at the end. Press the hotkey again."
+        }
+        Miss::IconGone => match system {
+            System::Macos => {
+                "The other window lost the front when the icon of Sneck left the Dock. That happens only once. Click into it and press the hotkey again."
+            }
+            _ => "The other window lost the front. Click into it and press the hotkey again.",
+        },
+        Miss::NotKept => {
+            "You copied something that Sneck cannot keep. Copy a short text anywhere, then press the hotkey again."
+        }
+        Miss::ClipboardBusy => {
+            "Another app is using the clipboard. Wait a moment and press the hotkey again."
+        }
+    }
+}
 
 /// Shown while the clipboard is kept, which macOS may ask about.
 pub fn keeping(system: System) -> Card {
@@ -203,11 +281,55 @@ pub fn keeping(system: System) -> Card {
     }
 }
 
-pub fn clipboard_not_kept() -> Card {
-    Card::new("The clipboard holds something the app cannot put back")
-        .text("Copy a short text anywhere, then try again. Nothing was changed.")
-        .button(Press::Again, "Try again")
+pub fn clipboard_not_kept(why: Refused) -> Card {
+    const COPY: &str = "Copy a short text anywhere, then try again. Nothing was changed.";
+    let card = match why {
+        Refused::Denied => Card::new("macOS does not let Sneck read the clipboard")
+            .text("Sneck has to keep what you had copied before the test uses the clipboard. So the test has not started, and nothing was changed.")
+            .step("Open System Settings, Privacy & Security, Paste from Other Apps, and allow it for Sneck.")
+            .step("Try again. If macOS asks whether Sneck may paste, allow it."),
+        Refused::Unreadable => {
+            Card::new("The clipboard holds something the app cannot put back").text(COPY)
+        }
+        Refused::TooLarge => Card::new("What you copied is too large to keep").text(COPY),
+        Refused::Busy => Card::new("Another app is using the clipboard")
+            .text("Wait a moment, then try again. Nothing was changed."),
+        Refused::NoKeeper => Card::new("The clipboard could not be kept")
+            .text("The part of the app that keeps it did not start. Try again. If it happens again, go on with the next test. Nothing was changed."),
+    };
+    card.button(Press::Again, "Try again")
         .button(Press::Next, "Next test")
+}
+
+pub fn giving_back() -> Card {
+    Card::new("Putting back what you had copied").text("This takes a moment.")
+}
+
+/// Shown if the clipboard changed after an app should have copied something for the
+/// test and did not do it in time.
+pub fn whose_copy() -> Card {
+    Card::new("Did you copy something yourself just now?")
+        .text("The clipboard has changed, and the test cannot tell whether that was you or the test. With Yes it stays as it is. With No you get back what you had copied before the test.")
+        .button(Press::Yes, "Yes")
+        .button(Press::No, "No")
+}
+
+pub fn not_put_back() -> Card {
+    Card::new("What you had copied is not back yet")
+        .text("Another app may be using the clipboard. Sneck still has it. Try again, and close other apps if it goes on.")
+        .text("If you give up, it is lost, and the test counts as not passed.")
+        .button(Press::Again, "Try again")
+        .button(Press::Next, "Give up")
+}
+
+pub fn another_app(system: System, spare: bool) -> Card {
+    Card::new("Did another app open too?")
+        .text(format!(
+            "The test did not pass. One reason could be another app that opens with {}, such as another launcher.",
+            hotkey(system, spare)
+        ))
+        .button(Press::Yes, "Yes")
+        .button(Press::No, "No")
 }
 
 pub fn clicking() -> Card {
@@ -237,7 +359,12 @@ pub fn go_to_sleep(system: System) -> Card {
             System::Macos => "Choose Sleep in the Apple menu.",
             _ => "Open the Start menu, choose Power, then Sleep.",
         })
-        .step(format!("Wake the {computer} after 2 minutes and sign in."))
+        .step(match system {
+            System::Windows => {
+                "Wake the PC after 2 minutes and sign in. After more than 5 minutes Windows drops the notification.".to_owned()
+            }
+            _ => format!("Wake the {computer} after 2 minutes and sign in."),
+        })
         .step("Look for a notification with the title Sneck test.")
         .button(Press::Stop, "Stop this test")
 }
@@ -253,15 +380,34 @@ pub fn seen_notification() -> Card {
         .button(Press::No, "Not at all")
 }
 
-pub const UPDATE: &str = "bash install-macos.sh --version 0.0.2";
+/// The line that installs the second build.
+pub fn update_line(system: System) -> &'static str {
+    match system {
+        System::Windows => {
+            "powershell -ExecutionPolicy Bypass -File install-windows.ps1 -Version 0.0.2"
+        }
+        _ => "bash install-macos.sh --version 0.0.2",
+    }
+}
 
-pub fn update() -> Card {
-    Card::new("Run the install script")
-        .step("Open Terminal in the folder where you saved the script, usually your home folder.")
-        .step("Paste this line and press Return. If macOS asks to use your signing key, choose Always Allow.")
-        .step("The new build opens by itself. This window closes.")
-        .exact(UPDATE)
-        .button(Press::Stop, "Stop this test")
+pub fn update(system: System) -> Card {
+    let card = Card::new("Run the install script")
+        .step("Open Terminal in the folder where you saved the script, usually your home folder.");
+    match system {
+        System::Windows => card.step("Paste this line and press Enter."),
+        _ => card.step("Paste this line and press Return. If macOS asks to use your signing key, choose Always Allow."),
+    }
+    .step("The new build opens by itself. This window closes.")
+    .exact(update_line(system))
+    .button(Press::Stop, "Stop this test")
+}
+
+/// The only question after the update on Windows, where no permission can get lost.
+pub fn updated_by_itself() -> Card {
+    Card::new("Did the app close and open again by itself?")
+        .text("Choose No if Windows showed a warning, or if you had to close or open anything yourself.")
+        .button(Press::Yes, "Yes")
+        .button(Press::No, "No")
 }
 
 pub fn seen_question() -> Card {
@@ -273,16 +419,33 @@ pub fn seen_question() -> Card {
 
 /// Shown when a test did not pass, with what was measured.
 pub fn problem(test: Test, outcome: &Outcome) -> Card {
-    Card::new(format!("{}: not passed", test.name()))
-        .text("This is a result too, so you can go on. Repeat it if you moved the mouse or pressed a key.")
-        .note(Tone::Danger, outcome.facts().join(", "))
+    let (word, text, tone) = match outcome.verdict {
+        Verdict::Fail => (
+            "not passed",
+            "This is a result too, so you can go on. Repeat it if you moved the mouse or pressed a key.",
+            Tone::Danger,
+        ),
+        Verdict::NotRun => (
+            "did not run",
+            "Nothing was tested. You can repeat it or go on.",
+            Tone::Warning,
+        ),
+        _ => (
+            "not proved",
+            "The test did not see enough to say whether it works. Repeat it if you can.",
+            Tone::Warning,
+        ),
+    };
+    Card::new(format!("{}: {word}", test.name()))
+        .text(text)
+        .note(tone, outcome.facts().join(", "))
         .button(Press::Next, "Next test")
         .button(Press::Again, "Repeat")
 }
 
 pub fn finish(system: System, result: &str, open: usize, cleaned: Option<bool>) -> Card {
     let card = Card::new("Copy the result into the chat")
-        .text("It holds numbers, pass or fail and system versions. It is also in the file sneck-visit.txt in your home folder.")
+        .text("It holds numbers, pass or fail for each try and system versions. It is also in the file sneck-visit.txt in your home folder.")
         .exact(result);
     let card = match open {
         0 => card,
@@ -318,13 +481,14 @@ pub fn all(system: System) -> Vec<Card> {
     let failed = Outcome::passed_if(false)
         .with("pasted", 12_u32)
         .with("stopped", "paste did not arrive");
+    let not_proved = Outcome::not_proved("awake when it came due").with("seen", "once");
+    cards.push(intro(system, Test::Update, true));
     if system == System::Macos {
         cards.extend([
-            intro(system, Test::Update, true),
             wait_for_accessibility(),
             wait_for_finder(),
             wait_for_notifications(),
-            update(),
+            clipboard_not_kept(Refused::Denied),
             seen_question(),
         ]);
     }
@@ -336,21 +500,38 @@ pub fn all(system: System) -> Vec<Card> {
     ] {
         cards.push(bring_up(system, test, false, None));
     }
-    let result = "Sneck visit, build 0.0.2\nsystem 26.5.1, build 25F80, screens 2\nPaste, browser: pass. pasted 50 of 50, left to you 0, missing 0, repeated 0";
+    for miss in Miss::ALL {
+        let problem = missed(system, miss);
+        cards.push(bring_up(system, Test::Electron, true, Some(problem)));
+    }
+    for why in [
+        Refused::Unreadable,
+        Refused::TooLarge,
+        Refused::Busy,
+        Refused::NoKeeper,
+    ] {
+        cards.push(clipboard_not_kept(why));
+    }
+    let result = "Sneck visit, build 0.0.2\nsystem 26.5.1, build 25F80, screens 2\nPaste, browser: try 2 of 2, pass. sent 50 of 50, pasted 50 of 50, missing 0, repeated 0\n  try 1, FAIL. sent 12 of 50, pasted 11 of 50, missing 1, stopped paste did not arrive";
     cards.extend([
-        bring_up(system, Test::Electron, true, Some(NOT_ELECTRON)),
-        bring_up(system, Test::Terminal, true, Some(NOT_IN_THE_TERMINAL)),
         keeping(system),
         working(Test::Programs),
         pasting(system, false, 18, ROUNDS),
-        clipboard_not_kept(),
+        giving_back(),
+        whose_copy(),
+        not_put_back(),
+        another_app(system, false),
         clicking(),
         seen_circles(1),
         seen_circles(2),
         go_to_sleep(system),
         look_for_notification(),
         seen_notification(),
+        update(system),
+        updated_by_itself(),
         problem(Test::Terminal, &failed),
+        problem(Test::Reminder, &not_proved),
+        problem(Test::Overlay, &Outcome::stopped("the windows did not open")),
         finish(system, result, 2, None),
         finish(system, result, 0, Some(true)),
         finish(system, result, 1, Some(false)),
@@ -381,6 +562,51 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_page_in_full_screen_says_how_to_get_back() {
+        for (system, keys) in [
+            (System::Macos, "Control+Command+F"),
+            (System::Windows, "F11"),
+        ] {
+            let over = over(system, Test::FullScreen);
+            let way_back = format!("Leave full screen with {keys} and go back to Sneck");
+            assert_eq!(over, format!("The test is over. {way_back}"));
+            for card in [
+                intro(system, Test::FullScreen, false),
+                bring_up(system, Test::FullScreen, false, None),
+            ] {
+                assert!(card.text.iter().any(|text| text.contains(&way_back)));
+            }
+        }
+    }
+
+    #[test]
+    fn each_system_gets_its_own_line_for_the_update() {
+        for (system, script) in [
+            (System::Macos, "install-macos.sh"),
+            (System::Windows, "install-windows.ps1"),
+        ] {
+            assert!(system.tests().contains(&Test::Update));
+            let line = update(system).exact.unwrap();
+            assert!(line.contains(script) && line.ends_with("0.0.2"), "{line}");
+        }
+    }
+
+    #[test]
+    fn a_result_that_proves_nothing_does_not_look_like_a_failure() {
+        let card = problem(
+            Test::Reminder,
+            &Outcome::not_proved("awake when it came due"),
+        );
+        assert_eq!(card.title, "Notification, short sleep: not proved");
+        assert_eq!(card.note.unwrap().tone, Tone::Warning);
+        let card = problem(
+            Test::Reminder,
+            &Outcome::passed_if(false).with("seen", "never"),
+        );
+        assert_eq!(card.note.unwrap().tone, Tone::Danger);
     }
 
     #[test]

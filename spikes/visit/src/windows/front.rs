@@ -67,6 +67,11 @@ fn holds_electron_app(folder: &Path) -> bool {
 }
 
 impl Front {
+    /// Whether this window gets the keys. On Windows that is the one in front.
+    pub fn has_keyboard(self) -> Option<bool> {
+        Some(front() == Some(self))
+    }
+
     pub fn handle(self) -> HWND {
         HWND(self.window as *mut _)
     }

@@ -2,6 +2,7 @@
 
 pub mod certificates;
 pub mod clipboard;
+pub mod finder;
 pub mod front;
 pub mod keys;
 pub mod lock;

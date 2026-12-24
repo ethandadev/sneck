@@ -57,7 +57,7 @@ impl System {
                 Lock,
             ],
             Self::Windows => &[
-                Programs, Browser, FullScreen, Terminal, Electron, Overlay, Reminder,
+                Programs, Browser, FullScreen, Terminal, Electron, Overlay, Reminder, Update,
             ],
             Self::Other => &[Programs],
         }
@@ -74,7 +74,7 @@ impl Test {
             Self::Electron => "Paste, Electron app",
             Self::Overlay => "Click through",
             Self::Programs => "Bundled programs",
-            Self::Reminder => "Notification and sleep",
+            Self::Reminder => "Notification, short sleep",
             Self::Update => "Update",
             Self::Lock => "Lock the screen",
         }

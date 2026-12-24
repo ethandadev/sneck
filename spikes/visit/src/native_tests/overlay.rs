@@ -10,7 +10,7 @@ use crate::cards;
 use crate::desk::Desk;
 use crate::guide::Press;
 use crate::native::{front, keys, panel, system};
-use crate::outcome::{Outcome, Value};
+use crate::outcome::{Outcome, Value, Verdict};
 
 /// Where to click in the window below, as parts of its width and height.
 const SPOTS: [(f64, f64); 5] = [(0.5, 0.5), (0.1, 0.1), (0.9, 0.1), (0.1, 0.9), (0.9, 0.9)];
@@ -55,10 +55,7 @@ pub fn run(desk: &Desk) -> Outcome {
     }
     let seen = desk.ask_button(cards::seen_circles(measured.screens)) == Press::Yes;
     close(desk, pairs);
-    let passed = measured.passed() && seen;
-    let mut outcome = Outcome::passed_if(passed);
-    outcome = measured.facts(outcome);
-    outcome.with("seen on every screen", seen)
+    measured.outcome(seen).with("seen on every screen", seen)
 }
 
 /// The same without the question, for a machine that nobody looks at.
@@ -68,26 +65,29 @@ pub fn unattended(desk: &Desk) -> Outcome {
     };
     let measured = measure(desk, &pairs);
     close(desk, pairs);
-    measured.facts(Outcome::passed_if(measured.passed()))
+    measured.outcome(true)
 }
 
 impl Measured {
-    fn passed(&self) -> bool {
-        self.screens > 0
-            && self.arrived == self.clicks
-            && self.caught == 0
+    /// `seen` is what the owner says about the circles.
+    fn outcome(&self, seen: bool) -> Outcome {
+        let good = seen
+            && self.screens > 0
+            && self.arrived + self.left_out == self.clicks
             && self.covered == self.screens
-            && self.motion_follows
-    }
-
-    fn facts(&self, outcome: Outcome) -> Outcome {
-        outcome
+            && self.motion_follows;
+        let outcome = Outcome::new(if good { Verdict::Pass } else { Verdict::Fail })
             .with("clicks through", Value::Of(self.arrived, self.clicks))
             .with("clicks caught", self.caught)
             .with("clicks left out", self.left_out)
             .with("screens covered", Value::Of(self.covered, self.screens))
             .with("reduced motion", self.reduced)
-            .with("motion follows it", self.motion_follows)
+            .with("motion follows it", self.motion_follows);
+        if self.left_out > 0 {
+            outcome.doubt("not every click could be sent")
+        } else {
+            outcome
+        }
     }
 }
 
@@ -261,15 +261,17 @@ fn measure(desk: &Desk, pairs: &[Pair]) -> Measured {
         for spot in SPOTS {
             measured.clicks += 1;
             pair.cover(desk);
-            let Ok(target) = pair.target(spot) else {
-                continue;
-            };
             // If our window is not where it should be, the click would do something
             // in another program.
-            if !desk.on_main(move || front::is_ours_at(target)) {
+            let target = pair.target(spot).ok();
+            let target = target.filter(|at| {
+                let at = *at;
+                desk.on_main(move || front::is_ours_at(at))
+            });
+            let Some(target) = target else {
                 measured.left_out += 1;
                 continue;
-            }
+            };
             desk.forget_signals();
             keys::click(target);
             let landed = desk.wait(CLICK, |signal| match signal {

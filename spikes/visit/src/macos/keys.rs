@@ -168,6 +168,16 @@ pub fn all_up() -> bool {
             .any(|code| CGEventSource::key_state(state, *code))
 }
 
+/// Lets go of the keys that this module presses, if they count as down. A test that
+/// ends between two key events leaves them like that.
+pub fn release() {
+    for code in [COMMAND, OPTION, CONTROL, SPACE, RETURN, DELETE, RIGHT] {
+        if CGEventSource::key_state(CGEventSourceStateID::HIDSystemState, code) {
+            post(code, false, CGEventFlags::empty());
+        }
+    }
+}
+
 /// Where the pointer is, in points from the top left of the main screen.
 pub fn pointer() -> (f64, f64) {
     let point = CGEvent::location(CGEvent::new(None).as_deref());

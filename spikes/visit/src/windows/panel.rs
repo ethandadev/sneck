@@ -123,6 +123,17 @@ pub fn show(label: &str) {
     let _ = unsafe { SetForegroundWindow(window) };
 }
 
+/// Brings a window of ours to the front if Windows allows it. Tauri's `set_focus`
+/// must not do this over the window of another program: if Windows refuses, it
+/// presses and releases Alt to get its way, and the other program receives that.
+pub fn to_front(window: &WebviewWindow) {
+    if let Ok(handle) = window.hwnd() {
+        // SAFETY: the window is ours. If Windows refuses, its button in the taskbar
+        // blinks and the owner finds it there.
+        let _ = unsafe { SetForegroundWindow(handle) };
+    }
+}
+
 /// Hides the launcher and gives the keyboard back. Only the program in front may
 /// do that, so it happens before hiding.
 pub fn hide(label: &str, back_to: Option<Front>) {

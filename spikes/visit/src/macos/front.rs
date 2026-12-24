@@ -3,7 +3,7 @@
 
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSApplication, NSRunningApplication, NSWindow, NSWorkspace};
-use objc2_application_services::AXUIElement;
+use objc2_application_services::{AXError, AXUIElement};
 use objc2_core_foundation::{CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType};
 use objc2_core_graphics::{
     CGWindowListCopyWindowInfo, CGWindowListOption, kCGNullWindowID, kCGWindowLayer,
@@ -22,7 +22,7 @@ fn number(window: &CFDictionary<CFString, CFType>, key: &CFString) -> Option<i64
     window.get(key)?.downcast_ref::<CFNumber>()?.as_i64()
 }
 
-/// The app that has the keyboard and its frontmost normal window. Call it on the
+/// The app in front and its frontmost normal window. Call it on the
 /// main thread, where macOS keeps this up to date.
 pub fn front() -> Option<Front> {
     let app = NSWorkspace::sharedWorkspace().frontmostApplication()?;
@@ -75,6 +75,25 @@ fn attribute(element: &AXUIElement, name: &'static str) -> Option<CFRetained<CFT
 }
 
 impl Front {
+    /// Whether this app gets the keys. A panel of another app can take them while this
+    /// one stays in front. None if macOS does not say. It needs the Accessibility
+    /// permission.
+    pub fn has_keyboard(self) -> Option<bool> {
+        /// In seconds, for an app that does not answer.
+        const PATIENCE: f32 = 0.5;
+        // SAFETY: it takes nothing.
+        let system = unsafe { AXUIElement::new_system_wide() };
+        // SAFETY: a positive number of seconds is allowed.
+        unsafe { system.set_messaging_timeout(PATIENCE) };
+        let focused = attribute(&system, "AXFocusedApplication")?
+            .downcast::<AXUIElement>()
+            .ok()?;
+        let mut process = 0;
+        // SAFETY: `process` is a valid place for the answer.
+        let read = unsafe { focused.pid(NonNull::from(&mut process)) };
+        (read == AXError::Success).then(|| u32::try_from(process) == Ok(self.process))
+    }
+
     /// Needs the Accessibility permission. Without it the answer is no.
     pub fn is_full_screen(self) -> bool {
         let Ok(process) = i32::try_from(self.process) else {

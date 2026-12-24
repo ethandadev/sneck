@@ -7,8 +7,10 @@
 //! - `cards` holds every word the owner reads.
 
 pub mod app;
+pub mod borrowed;
 pub mod cards;
 pub mod desk;
+pub mod first;
 pub mod guide;
 pub mod keeper;
 pub mod marks;
@@ -18,6 +20,8 @@ pub mod programs;
 pub mod reader;
 pub mod rounds;
 pub mod saved;
+pub mod sleep;
+pub mod update;
 pub mod visit;
 
 #[cfg(target_os = "macos")]

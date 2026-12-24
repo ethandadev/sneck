@@ -17,6 +17,7 @@ use crate::plan::{System, Test};
 pub struct Granted {
     pub build: String,
     pub accessibility: bool,
+    /// Whether Finder answered.
     pub automation: bool,
     /// The test key in the keychain. It opens nothing.
     pub key: Option<Vec<u8>>,
@@ -24,7 +25,13 @@ pub struct Granted {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Saved {
-    pub outcomes: BTreeMap<Test, Outcome>,
+    /// Every try of each test, the newest last.
+    tries: BTreeMap<Test, Vec<Outcome>>,
+    /// The test that is running. If it is there when the app starts, the app ended in
+    /// the middle.
+    pub running: Option<Test>,
+    /// The build that the visit began with.
+    pub first_build: Option<String>,
     pub granted: Option<Granted>,
 }
 
@@ -76,24 +83,58 @@ impl Store {
 }
 
 impl Saved {
+    /// Adds a result and keeps the ones before. Skipping is no result, so it counts
+    /// only as long as there is no other.
+    pub fn record(&mut self, test: Test, outcome: Outcome) {
+        let tries = self.tries.entry(test).or_default();
+        if outcome.verdict == Verdict::Skipped && !tries.is_empty() {
+            return;
+        }
+        tries.retain(|before| before.verdict != Verdict::Skipped);
+        tries.push(outcome);
+    }
+
+    pub fn has_run(&self, test: Test) -> bool {
+        self.tries.contains_key(&test)
+    }
+
+    /// How the last try went, and how many there were.
+    pub fn last(&self, test: Test) -> Option<(Verdict, usize)> {
+        let tries = self.tries.get(&test)?;
+        Some((tries.last()?.verdict, tries.len()))
+    }
+
     /// The text for the chat. `system` holds lines such as the system version.
     pub fn result(&self, build: &str, system: &Outcome) -> String {
         let mut lines = vec![format!("Sneck visit, build {build}")];
         lines.push(system.facts().join(", "));
         for test in System::HERE.tests() {
-            lines.push(match self.outcomes.get(test) {
-                Some(outcome) if outcome.facts().is_empty() => {
-                    format!("{}: {}", test.name(), outcome.verdict)
-                }
-                Some(outcome) => {
-                    let facts = outcome.facts().join(", ");
-                    format!("{}: {}. {facts}", test.name(), outcome.verdict)
-                }
-                None => format!("{}: {}", test.name(), Verdict::NotRun),
-            });
+            let name = test.name();
+            let Some((last, before)) = self.tries.get(test).and_then(|tries| tries.split_last())
+            else {
+                lines.push(format!("{name}: {}", Verdict::NotRun));
+                continue;
+            };
+            if before.is_empty() {
+                lines.push(format!("{name}: {}", line(last)));
+                continue;
+            }
+            // A pass after a failure must not look like a clean one.
+            let count = before.len() + 1;
+            lines.push(format!("{name}: try {count} of {count}, {}", line(last)));
+            for (number, outcome) in before.iter().enumerate() {
+                lines.push(format!("  try {}, {}", number + 1, line(outcome)));
+            }
         }
         lines.push(String::new());
         lines.join("\n")
+    }
+}
+
+fn line(outcome: &Outcome) -> String {
+    match outcome.facts() {
+        [] => outcome.verdict.to_string(),
+        facts => format!("{}. {}", outcome.verdict, facts.join(", ")),
     }
 }
 
@@ -109,7 +150,9 @@ mod tests {
 
         let mut saved = Saved::default();
         let outcome = Outcome::passed_if(true).with("node", true);
-        saved.outcomes.insert(Test::Programs, outcome);
+        saved.record(Test::Programs, outcome);
+        saved.running = Some(Test::Update);
+        saved.first_build = Some("0.0.1".to_owned());
         saved.granted = Some(Granted {
             build: "0.0.1".to_owned(),
             accessibility: true,
@@ -141,11 +184,34 @@ mod tests {
     fn the_result_names_every_test() {
         let mut saved = Saved::default();
         let outcome = Outcome::passed_if(false).with("node", false);
-        saved.outcomes.insert(Test::Programs, outcome);
+        saved.record(Test::Programs, outcome);
         let system = Outcome::new(Verdict::Info).with("screens", 2_u32);
         let result = saved.result("0.0.1", &system);
         assert!(result.starts_with("Sneck visit, build 0.0.1\nscreens 2\n"));
         assert!(result.contains("\nBundled programs: FAIL. node no\n"));
         assert_eq!(result.lines().count(), 2 + System::HERE.tests().len());
+    }
+
+    #[test]
+    fn a_pass_after_a_failure_names_the_failure() {
+        let mut saved = Saved::default();
+        let failed = Outcome::passed_if(false).with("stopped", "paste did not arrive");
+        saved.record(Test::Programs, failed);
+        saved.record(Test::Programs, Outcome::passed_if(true).with("node", true));
+        assert_eq!(saved.last(Test::Programs), Some((Verdict::Pass, 2)));
+        let result = saved.result("0.0.1", &Outcome::new(Verdict::Info));
+        let expected = "\nBundled programs: try 2 of 2, pass. node yes\n  try 1, FAIL. stopped paste did not arrive\n";
+        assert!(result.ends_with(expected), "{result}");
+    }
+
+    #[test]
+    fn skipping_never_replaces_a_result() {
+        let mut saved = Saved::default();
+        assert_eq!(saved.last(Test::Lock), None);
+        saved.record(Test::Lock, Outcome::new(Verdict::Skipped));
+        assert_eq!(saved.last(Test::Lock), Some((Verdict::Skipped, 1)));
+        saved.record(Test::Lock, Outcome::passed_if(false));
+        saved.record(Test::Lock, Outcome::new(Verdict::Skipped));
+        assert_eq!(saved.last(Test::Lock), Some((Verdict::Fail, 1)));
     }
 }

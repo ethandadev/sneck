@@ -123,14 +123,30 @@ pub fn copy(_: Layout) {
     chord(&[VK_CONTROL], VK_C);
 }
 
+fn is_down(code: VIRTUAL_KEY) -> bool {
+    // SAFETY: any key code is allowed.
+    let state = unsafe { GetAsyncKeyState(code.0.into()) };
+    // The highest bit says that it is down.
+    state < 0
+}
+
 /// Whether no key is down that would change what a paste means.
 pub fn all_up() -> bool {
-    [
+    ![
         VK_CONTROL, VK_MENU, VK_SHIFT, VK_LWIN, VK_RWIN, VK_SPACE, VK_RETURN,
     ]
-    .iter()
-    // SAFETY: any key code is allowed. The highest bit says that it is down.
-    .all(|code| unsafe { GetAsyncKeyState(code.0.into()) } >= 0)
+    .into_iter()
+    .any(is_down)
+}
+
+/// Lets go of the keys that this module presses, if they count as down. A test that
+/// ends between two key events leaves them like that.
+pub fn release() {
+    for code in [VK_CONTROL, VK_MENU, VK_SPACE, VK_RETURN, VK_BACK, VK_RIGHT] {
+        if is_down(code) {
+            press(code, false);
+        }
+    }
 }
 
 /// Where the pointer is, in pixels.

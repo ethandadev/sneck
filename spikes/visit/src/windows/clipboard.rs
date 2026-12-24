@@ -3,7 +3,7 @@
 use std::thread::sleep;
 use std::time::Duration;
 
-use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL, HWND};
+use windows::Win32::Foundation::{ERROR_SUCCESS, GetLastError, GlobalFree, HANDLE, HGLOBAL, HWND};
 use windows::Win32::Graphics::Gdi::{
     DeleteEnhMetaFile, GetEnhMetaFileBits, HENHMETAFILE, SetEnhMetaFileBits,
 };
@@ -20,13 +20,15 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, w};
 
+use crate::keeper::{self, Refused};
+
 const TEXT: u32 = 13;
 const BITMAP: u32 = 2;
 const METAFILE: u32 = 3;
 const PALETTE: u32 = 9;
 const ENHANCED_METAFILE: u32 = 14;
-const OWNER_DISPLAY: u32 = 0x80;
-const DISPLAY_FORMATS: std::ops::RangeInclusive<u32> = 0x81..=0x8e;
+/// Only the program that wrote these can draw or read them.
+const DISPLAY_FORMATS: std::ops::RangeInclusive<u32> = 0x80..=0x8e;
 const PRIVATE_FORMATS: std::ops::RangeInclusive<u32> = 0x200..=0x3ff;
 /// Tells our own entries from everything else.
 const OURS: PCWSTR = w!("sneck.launcher.visit");
@@ -189,6 +191,23 @@ fn belongs_to_ole(format: u32) -> bool {
     ["DataObject", "Ole Private Data"].contains(&name.as_str())
 }
 
+/// The clipboard for the tests.
+pub struct Board;
+
+impl crate::borrowed::Board for Board {
+    fn changes(&mut self) -> i64 {
+        changes()
+    }
+
+    fn write_test(&mut self, text: &str) -> Option<i64> {
+        write_test(text)
+    }
+
+    fn read(&mut self) -> Option<String> {
+        read()
+    }
+}
+
 enum Data {
     Bytes(Vec<u8>),
     Metafile(Vec<u8>),
@@ -208,43 +227,54 @@ fn metafile() -> Option<Vec<u8>> {
     }
 }
 
-impl crate::keeper::Clipboard for Kept {
-    fn remember(&mut self) -> bool {
-        let Some(_open) = Open::new() else {
-            return false;
-        };
-        let mut total = 0;
+impl keeper::Clipboard for Kept {
+    fn remember(&mut self) -> Result<keeper::Kept, Refused> {
+        let _open = Open::new().ok_or(Refused::Busy)?;
+        let (mut total, mut left_out) = (0, 0);
         let mut format = 0;
-        let mut only_unusable = false;
         loop {
             // SAFETY: the clipboard is open.
             format = unsafe { EnumClipboardFormats(format) };
-            match format {
+            let data = match format {
+                // SAFETY: it takes nothing.
+                0 if unsafe { GetLastError() } != ERROR_SUCCESS => return Err(Refused::Busy),
                 0 => break,
                 // Windows makes these again from the picture formats that are kept.
-                BITMAP | METAFILE | PALETTE => {}
-                OWNER_DISPLAY => only_unusable = true,
-                _ if PRIVATE_FORMATS.contains(&format)
-                    || DISPLAY_FORMATS.contains(&format)
-                    || belongs_to_ole(format) => {}
-                ENHANCED_METAFILE => {
-                    self.0
-                        .extend(metafile().map(|bytes| (format, Data::Metafile(bytes))));
-                }
-                _ => {
-                    // A format can be promised and turn out to be empty.
-                    let Some(bytes) = bytes(format) else {
-                        continue;
-                    };
-                    total += bytes.len();
-                    if total > MOST_BYTES {
-                        return false;
-                    }
-                    self.0.push((format, Data::Bytes(bytes)));
-                }
+                BITMAP | METAFILE | PALETTE => continue,
+                _ if belongs_to_ole(format) => continue,
+                _ if PRIVATE_FORMATS.contains(&format) || DISPLAY_FORMATS.contains(&format) => None,
+                ENHANCED_METAFILE => metafile().map(Data::Metafile),
+                _ => bytes(format).map(Data::Bytes),
+            };
+            let Some(data) = data else {
+                left_out += 1;
+                continue;
+            };
+            total += match &data {
+                Data::Bytes(bytes) | Data::Metafile(bytes) => bytes.len(),
+            };
+            if total > MOST_BYTES {
+                return Err(Refused::TooLarge);
             }
+            self.0.push((format, data));
         }
-        !(only_unusable && self.0.is_empty())
+        if self.0.is_empty() && left_out > 0 {
+            return Err(Refused::Unreadable);
+        }
+        Ok(keeper::Kept {
+            // Nobody else can change it while we have it open.
+            changes: changes(),
+            forms: u32::try_from(self.0.len()).unwrap_or(u32::MAX),
+            left_out,
+        })
+    }
+
+    fn changes(&mut self) -> i64 {
+        changes()
+    }
+
+    fn release_keys(&mut self) {
+        super::keys::release();
     }
 
     fn is_ours(&mut self) -> bool {

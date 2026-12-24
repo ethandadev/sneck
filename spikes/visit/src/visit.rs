@@ -5,6 +5,8 @@ use crate::app::{GUIDE, window};
 use crate::cards;
 use crate::desk::Desk;
 use crate::guide::{Answer, Press};
+#[cfg(windows)]
+use crate::outcome::Value;
 use crate::outcome::{Outcome, Verdict};
 use crate::plan::{System, Test};
 use crate::programs::Programs;
@@ -23,13 +25,16 @@ pub fn run(mut desk: Desk) {
     }
 
     let mut cleaned = None;
-    let mut test = first(&desk);
+    let build = desk.build();
+    desk.saved.first_build.get_or_insert(build);
+    let updated = desk.updated();
+    let mut test = first(&mut desk.saved, updated);
     desk.show_guide();
 
     loop {
         desk.set_current(test);
         let answer = match test {
-            Some(test) => desk.ask(cards::intro(System::HERE, test, updated(&desk))),
+            Some(test) => desk.ask(cards::intro(System::HERE, test, desk.updated())),
             None => desk.ask(finish_card(&desk, cleaned)),
         };
         match (answer, test) {
@@ -41,10 +46,7 @@ pub fn run(mut desk: Desk) {
                 test = try_out(&mut desk, now);
             }
             (Answer::Button(Press::Skip), Some(now)) => {
-                desk.saved
-                    .outcomes
-                    .entry(now)
-                    .or_insert_with(|| Outcome::new(Verdict::Skipped));
+                desk.saved.record(now, Outcome::new(Verdict::Skipped));
                 save(&desk);
                 test = next(&desk.saved, Some(now));
             }
@@ -57,12 +59,16 @@ pub fn run(mut desk: Desk) {
 /// Runs a test, saves what it found and returns the next one.
 fn try_out(desk: &mut Desk, test: Test) -> Option<Test> {
     loop {
+        // If the app ends in the middle, the next start says so.
+        desk.saved.running = Some(test);
+        save(desk);
         let outcome = run_test(desk, test);
+        desk.saved.running = None;
         let good = matches!(
             outcome.verdict,
             Verdict::Pass | Verdict::Info | Verdict::Skipped
         );
-        desk.saved.outcomes.insert(test, outcome.clone());
+        desk.saved.record(test, outcome.clone());
         save(desk);
         if good || desk.ask_button(cards::problem(test, &outcome)) != Press::Again {
             return next(&desk.saved, Some(test));
@@ -70,13 +76,18 @@ fn try_out(desk: &mut Desk, test: Test) -> Option<Test> {
     }
 }
 
-/// Where to go on when the app starts. The update replaces the app in the middle
-/// of its own test.
-fn first(desk: &Desk) -> Option<Test> {
-    let waiting = updated(desk) && !desk.saved.outcomes.contains_key(&Test::Update);
-    waiting
-        .then_some(Test::Update)
-        .or_else(|| next(&desk.saved, None))
+/// Where to go on when the app starts. If it ended in the middle of a test, that is
+/// a result too, except in the update test, where the install script ends it.
+fn first(saved: &mut Saved, updated: bool) -> Option<Test> {
+    match saved.running.take() {
+        Some(Test::Update) if updated => Some(Test::Update),
+        Some(test) if test != Test::Update => {
+            saved.record(test, Outcome::stopped("the app ended during the test"));
+            Some(test)
+        }
+        _ if updated && !saved.has_run(Test::Update) => Some(Test::Update),
+        _ => next(saved, None),
+    }
 }
 
 /// The first test after `last` that has not run, or else the first of all.
@@ -88,22 +99,15 @@ fn next(saved: &Saved, last: Option<Test>) -> Option<Test> {
     tests[after..]
         .iter()
         .chain(&tests[..after])
-        .find(|test| !saved.outcomes.contains_key(test))
+        .find(|test| !saved.has_run(**test))
         .copied()
-}
-
-/// Whether this is a newer build than the one that got the permissions.
-fn updated(desk: &Desk) -> bool {
-    let build = desk.build();
-    let granted = desk.saved.granted.as_ref();
-    granted.is_some_and(|granted| granted.build != build)
 }
 
 fn finish_card(desk: &Desk, cleaned: Option<bool>) -> crate::guide::Card {
     let open = System::HERE
         .tests()
         .iter()
-        .filter(|test| !desk.saved.outcomes.contains_key(test))
+        .filter(|test| !desk.saved.has_run(**test))
         .count();
     cards::finish(System::HERE, &desk.result(), open, cleaned)
 }
@@ -146,7 +150,9 @@ fn run_test(desk: &mut Desk, test: Test) -> Outcome {
         #[cfg(target_os = "macos")]
         Test::Permissions => crate::mac_tests::update::give(desk),
         #[cfg(target_os = "macos")]
-        Test::Update => crate::mac_tests::update::run(desk, updated(desk)),
+        Test::Update => crate::update::run(desk, crate::mac_tests::update::look),
+        #[cfg(windows)]
+        Test::Update => crate::update::run(desk, crate::update::by_itself),
         #[cfg(target_os = "macos")]
         Test::Lock => crate::mac_tests::lock::run(desk),
         #[allow(unreachable_patterns, reason = "macOS has every test")]
@@ -180,7 +186,7 @@ pub fn programs(desk: &Desk) -> Outcome {
             .with("text recognition", found.read_correctly)
             .with("recognition languages", found.languages);
         match found.error {
-            Some(error) => outcome.with("recognition error", i64::from(error)),
+            Some(error) => outcome.with("recognition error", Value::Error(error)),
             None => outcome,
         }
     };
@@ -197,12 +203,43 @@ mod tests {
         let mut saved = Saved::default();
         assert_eq!(next(&saved, None), tests.first().copied());
         for (place, test) in tests.iter().enumerate() {
-            saved.outcomes.insert(*test, Outcome::new(Verdict::Pass));
+            saved.record(*test, Outcome::new(Verdict::Pass));
             assert_eq!(next(&saved, Some(*test)), tests.get(place + 1).copied());
         }
-        if let [first, .., last] = tests {
-            saved.outcomes.remove(first);
-            assert_eq!(next(&saved, Some(*last)), Some(*first));
+        let Some((first, rest)) = tests.split_first() else {
+            return;
+        };
+        let mut saved = Saved::default();
+        for test in rest {
+            saved.record(*test, Outcome::new(Verdict::Pass));
         }
+        assert_eq!(next(&saved, tests.last().copied()), Some(*first));
+    }
+
+    #[test]
+    fn a_test_in_which_the_app_ended_is_a_result_and_comes_first() {
+        let mut saved = Saved::default();
+        saved.running = Some(Test::Programs);
+        assert_eq!(first(&mut saved, false), Some(Test::Programs));
+        assert_eq!(saved.last(Test::Programs), Some((Verdict::NotRun, 1)));
+        assert_eq!(saved.running, None);
+    }
+
+    #[test]
+    fn after_the_update_the_visit_goes_on_with_it() {
+        for running in [None, Some(Test::Update)] {
+            let mut saved = Saved::default();
+            saved.running = running;
+            assert_eq!(first(&mut saved, true), Some(Test::Update));
+            assert_eq!(saved.last(Test::Update), None);
+        }
+        // Build A was closed while it waited for the script. The test is still open.
+        let mut saved = Saved::default();
+        saved.running = Some(Test::Update);
+        assert_eq!(
+            first(&mut saved, false),
+            System::HERE.tests().first().copied()
+        );
+        assert_eq!(saved.last(Test::Update), None);
     }
 }

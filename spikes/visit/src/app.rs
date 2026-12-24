@@ -9,7 +9,10 @@ use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 use tauri::utils::config::BackgroundThrottlingPolicy;
-use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{
+    AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    WindowEvent,
+};
 
 use crate::desk::Desk;
 use crate::guide::{Answer, View};
@@ -186,6 +189,30 @@ pub fn window<'a>(
     builder
 }
 
+/// Brings the guide to the front, after a test or when the owner opens Sneck again.
+pub fn show_guide(app: &AppHandle) {
+    let Some(guide) = app.get_webview_window(GUIDE) else {
+        return;
+    };
+    // If the system refuses, the owner finds it behind the other window.
+    let _ = guide.unminimize();
+    let _ = guide.show();
+    #[cfg(windows)]
+    crate::native::panel::to_front(&guide);
+    #[cfg(not(windows))]
+    let _ = guide.set_focus();
+}
+
+/// Ends the app when the test thread ends, also if that was not planned. Otherwise
+/// a window that covers the screen or the hotkey could stay without a guide.
+struct EndsTheApp(AppHandle);
+
+impl Drop for EndsTheApp {
+    fn drop(&mut self) {
+        self.0.exit(1);
+    }
+}
+
 /// Tells the windows that draw it that something changed.
 pub fn tell<T: Serialize + Clone>(app: &AppHandle, window: &str, event: &str, what: T) {
     // It fails only if the window is gone, and then nobody waits for an answer.
@@ -219,9 +246,8 @@ pub fn main() -> ExitCode {
         .plugin(tauri_plugin_single_instance::init(|app, options, _| {
             if options.iter().any(|option| option == CLOSE_RUNNING_COPY) {
                 app.exit(0);
-            } else if let Some(guide) = app.get_webview_window(GUIDE) {
-                let _ = guide.show();
-                let _ = guide.set_focus();
+            } else {
+                show_guide(app);
             }
         }))
         .manage(Shared {
@@ -250,8 +276,19 @@ pub fn main() -> ExitCode {
     }
     let mut waiting = Some((given, received));
     let code = app.run_return(move |handle, event| {
-        if !matches!(event, tauri::RunEvent::Ready) {
-            return;
+        match event {
+            RunEvent::Ready => {}
+            // Without the guide nobody can go on or stop a test. The hidden launcher
+            // would keep the app alive. When it ends, the system takes the windows and
+            // the hotkey away, and the keeper puts the clipboard back.
+            RunEvent::WindowEvent {
+                label,
+                event: WindowEvent::Destroyed,
+                ..
+            } if label == GUIDE => return handle.exit(0),
+            #[cfg(target_os = "macos")]
+            RunEvent::Reopen { .. } => return show_guide(handle),
+            _ => return,
         }
         let Some((given, received)) = waiting.take() else {
             return;
@@ -259,6 +296,7 @@ pub fn main() -> ExitCode {
         let handle = handle.clone();
         // The tests wait a lot, and the main thread has to draw the windows.
         thread::spawn(move || {
+            let _end = EndsTheApp(handle.clone());
             let paths = handle.path();
             let (Ok(data), Ok(home)) = (paths.app_local_data_dir(), paths.home_dir()) else {
                 eprintln!("the folders of this account could not be found");
@@ -286,7 +324,7 @@ fn keep_clipboard() {
 /// Refuses, so the caller does not touch the clipboard.
 #[cfg(not(any(target_os = "macos", windows)))]
 fn keep_clipboard() {
-    println!("cannot");
+    println!("cannot {}", keeper::Refused::NoKeeper.word());
 }
 
 #[cfg(any(target_os = "macos", windows))]

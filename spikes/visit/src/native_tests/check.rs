@@ -5,9 +5,11 @@
 use std::time::{Duration, Instant};
 
 use crate::app::{LAUNCHER, Signal};
+use crate::borrowed::{Borrowed, GivenBack, Question};
 use crate::desk::Desk;
-use crate::keeper::{Keeper, Restored};
-use crate::native::{clipboard, front, panel};
+use crate::keeper::Keeper;
+use crate::native::clipboard::{self, Board};
+use crate::native::{front, panel};
 use crate::outcome::{Outcome, Value, Verdict};
 use crate::plan::Test;
 use crate::visit;
@@ -26,6 +28,8 @@ pub fn run(desk: Desk) -> i32 {
     report("launcher", launcher(&desk), true);
     #[cfg(target_os = "macos")]
     report("lock", lock(), true);
+    #[cfg(windows)]
+    report("notifications", notifications(), false);
     // Nobody has seen these on the machines of GitHub yet, so they only report.
     #[cfg(target_os = "macos")]
     let may_press = crate::native::permissions::accessibility();
@@ -51,25 +55,39 @@ pub fn run(desk: Desk) -> i32 {
 /// for a test text and looks whether the first one comes back.
 fn keep_and_restore() -> Outcome {
     const BEFORE: &str = "copied before the test, \u{e4}\u{1f600}";
-    let written = clipboard::write(BEFORE);
-    let Some(keeper) = Keeper::start() else {
-        return Outcome::passed_if(false).with("kept", false);
-    };
-    let test_text =
-        clipboard::write_test("sneck").is_some() && clipboard::read().as_deref() == Some("sneck");
-    let put_back =
-        keeper.restore() == Restored::PutBack && clipboard::read().as_deref() == Some(BEFORE);
+    const NEWER: &str = "copied during the test";
+    let holds = |text: &str| clipboard::read().as_deref() == Some(text);
+    let nobody = &mut |_: Question| false;
 
-    let newer = Keeper::start().is_some_and(|keeper| {
-        clipboard::write_test("sneck");
-        clipboard::write("copied during the test");
-        keeper.restore() == Restored::Newer
-            && clipboard::read().as_deref() == Some("copied during the test")
+    let written = clipboard::write(BEFORE);
+    let mut test_text = false;
+    let put_back = Borrowed::new(Board, Keeper::start).is_ok_and(|mut borrowed| {
+        test_text = borrowed.write("sneck").is_ok() && holds("sneck");
+        matches!(borrowed.give_back(nobody), GivenBack::PutBack { .. }) && holds(BEFORE)
     });
-    Outcome::passed_if(written && test_text && put_back && newer)
+    // The app ends right after another app has copied something for a test.
+    let after_the_end = Keeper::start().is_ok_and(|mut keeper| {
+        let copied = keeper.changing() && clipboard::write("copied for the test");
+        drop(keeper);
+        copied && holds(BEFORE)
+    });
+    let newer = Borrowed::new(Board, Keeper::start).is_ok_and(|mut borrowed| {
+        borrowed.write("sneck").is_ok()
+            && clipboard::write(NEWER)
+            && borrowed.give_back(nobody) == GivenBack::Newer
+            && holds(NEWER)
+    });
+    Outcome::passed_if(written && test_text && put_back && after_the_end && newer)
         .with("test text", test_text)
         .with("put back", put_back)
+        .with("put back after the app ended", after_the_end)
         .with("newer copy kept", newer)
+}
+
+/// What Windows says about notifications before and after the first one.
+#[cfg(windows)]
+fn notifications() -> Outcome {
+    super::reminder::prepare().unwrap_or_else(|stopped| stopped)
 }
 
 fn hotkey(desk: &Desk) -> Outcome {

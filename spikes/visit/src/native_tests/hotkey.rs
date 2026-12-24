@@ -35,6 +35,11 @@ fn keys(spare: bool) -> HotKey {
 /// Takes the usual hotkey, or the spare one if another program has it. Returns
 /// whether it is the spare one, or None if both are taken. Call it on the main
 /// thread.
+///
+/// Windows gives a hotkey to one program only. macOS says that it is taken only if
+/// the other program asked for it alone, which most do not. Then both open at the
+/// same press, and only the owner can see that (Carbon, `CarbonEvents.h`,
+/// `RegisterEventHotKey`).
 pub fn register(app: &AppHandle) -> Option<bool> {
     let handle = app.clone();
     GlobalHotKeyEvent::set_event_handler(Some(move |event: GlobalHotKeyEvent| {

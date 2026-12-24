@@ -3,38 +3,79 @@
 //! It needs the Start menu shortcut that the install script makes, because
 //! Windows takes the name of the app from there.
 
+use std::thread::sleep;
 use std::time::Duration;
 
 use windows::Data::Xml::Dom::XmlDocument;
 use windows::Foundation::DateTime;
 use windows::UI::Notifications::{
-    NotificationSetting, ScheduledToastNotification, ToastNotificationManager, ToastNotifier,
+    NotificationSetting, ScheduledToastNotification, ToastNotification, ToastNotificationManager,
+    ToastNotifier,
 };
 use windows::Win32::System::SystemInformation::GetSystemTimePreciseAsFileTime;
 use windows::core::{HSTRING, Result, h};
 
+use crate::outcome::Value;
+use crate::sleep::Allowed;
+
 const APP: &HSTRING = h!("sneck.launcher");
 const GROUP: &HSTRING = h!("visit");
 const TAG: &HSTRING = h!("reminder");
+const FIRST: &HSTRING = h!("first");
+/// Long enough for Windows to take note of the first notification.
+const A_MOMENT: Duration = Duration::from_secs(3);
 
 fn notifier() -> Result<ToastNotifier> {
     ToastNotificationManager::CreateToastNotifierWithId(APP)
 }
 
-/// Windows shows notifications of installed programs without asking. This says
-/// whether they are switched on.
-pub fn ask() -> bool {
-    notifier().and_then(|notifier| notifier.Setting()) == Ok(NotificationSetting::Enabled)
+/// Whether notifications are switched on for Sneck. Windows does not ask the owner.
+/// It may answer with the error 0x80070490, not found, as long as a program that is
+/// no package has never shown one.
+pub fn setting() -> Allowed {
+    match notifier().and_then(|notifier| notifier.Setting()) {
+        Ok(NotificationSetting::Enabled) => Allowed::Yes,
+        Ok(_) => Allowed::No,
+        Err(error) => Allowed::Unknown(Value::Error(error.code().0)),
+    }
 }
 
-pub fn schedule(title: &str, text: &str, after: Duration) -> bool {
-    let schedule = || -> Result<()> {
-        let content = XmlDocument::new()?;
-        // Both texts are ours and hold no characters with a meaning in XML.
-        content.LoadXml(&HSTRING::from(format!(
-            "<toast><visual><binding template=\"ToastGeneric\">\
-             <text>{title}</text><text>{text}</text></binding></visual></toast>"
-        )))?;
+fn content(title: &str, text: &str, more: &str) -> Result<XmlDocument> {
+    let content = XmlDocument::new()?;
+    // All texts are ours and hold no characters with a meaning in XML.
+    content.LoadXml(&HSTRING::from(format!(
+        "<toast><visual><binding template=\"ToastGeneric\">\
+         <text>{title}</text><text>{text}</text></binding></visual>{more}</toast>"
+    )))?;
+    Ok(content)
+}
+
+/// Shows a notification without a sound and takes it away again. Windows gets to
+/// know the program that way. Before, it may drop a scheduled notification without
+/// a word.
+pub fn show_first() -> std::result::Result<(), Value> {
+    let show = || -> Result<()> {
+        let content = content(
+            "Sneck gets ready",
+            "The notification of the test comes later.",
+            "<audio silent=\"true\"/>",
+        )?;
+        let toast = ToastNotification::CreateToastNotification(&content)?;
+        toast.SetTag(FIRST)?;
+        toast.SetGroup(GROUP)?;
+        notifier()?.Show(&toast)?;
+        sleep(A_MOMENT);
+        // It may be gone already, and then this is an error.
+        let _ = ToastNotificationManager::History()
+            .and_then(|history| history.RemoveGroupedTagWithId(FIRST, GROUP, APP));
+        Ok(())
+    };
+    show().map_err(|error| Value::Error(error.code().0))
+}
+
+/// An error says why Windows did not accept it.
+pub fn schedule(title: &str, text: &str, after: Duration) -> std::result::Result<(), Value> {
+    let schedule = || -> Result<bool> {
         // SAFETY: it takes nothing.
         let now = unsafe { GetSystemTimePreciseAsFileTime() };
         let now = (i64::from(now.dwHighDateTime) << 32) | i64::from(now.dwLowDateTime);
@@ -42,12 +83,22 @@ pub fn schedule(title: &str, text: &str, after: Duration) -> bool {
             // Both count steps of 100 ns since 1601.
             UniversalTime: now + (after.as_nanos() / 100) as i64,
         };
+        let content = content(title, text, "")?;
         let toast = ScheduledToastNotification::CreateScheduledToastNotification(&content, when)?;
         toast.SetTag(TAG)?;
         toast.SetGroup(GROUP)?;
-        notifier()?.AddToSchedule(&toast)
+        let notifier = notifier()?;
+        notifier.AddToSchedule(&toast)?;
+        Ok(notifier
+            .GetScheduledToastNotifications()?
+            .into_iter()
+            .any(|toast| toast.Tag().is_ok_and(|tag| &tag == TAG)))
     };
-    schedule().is_ok()
+    match schedule() {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(Value::Word("not in the list")),
+        Err(error) => Err(Value::Error(error.code().0)),
+    }
 }
 
 /// How many of our notifications Windows has shown and still lists.

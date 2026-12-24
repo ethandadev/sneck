@@ -9,7 +9,7 @@ use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const PAGE: &str = include_str!("page.html");
 const SCRIPT: &str = include_str!("page.js");
@@ -29,13 +29,17 @@ struct Held {
     /// What was there before the run and does not count.
     before: String,
     connected: bool,
-    /// Whether the text field of the page has the keyboard.
-    focused: bool,
+    /// When the text field of the page got the keyboard (true) or lost it.
+    focus: Vec<(Instant, bool)>,
 }
 
 impl Held {
     fn text(&self) -> &str {
         self.all.strip_prefix(&self.before).unwrap_or(&self.all)
+    }
+
+    fn focused(&self) -> bool {
+        self.focus.last().is_some_and(|(_, focused)| *focused)
     }
 }
 
@@ -50,12 +54,13 @@ pub struct Reader {
 }
 
 impl Reader {
-    /// `heading` is a text of ours, without characters that mean something in HTML.
-    pub fn start(random: [u8; 16], heading: &str) -> std::io::Result<Arc<Self>> {
+    /// The page shows `heading`, and `over` when nobody answers it anymore. Both are
+    /// texts of ours, without characters that mean something in HTML.
+    pub fn start(random: [u8; 16], heading: &str, over: &str) -> std::io::Result<Arc<Self>> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
         let reader = Arc::new(Self {
             address: listener.local_addr()?,
-            page: PAGE.replace("{heading}", heading),
+            page: PAGE.replace("{heading}", heading).replace("{over}", over),
             secret: random.iter().map(|byte| format!("{byte:02x}")).collect(),
             held: Mutex::default(),
             changed: Condvar::new(),
@@ -117,7 +122,14 @@ impl Reader {
 
     /// Waits until the text field of the page has the keyboard.
     pub fn wait_for_keyboard(&self, limit: Duration) -> bool {
-        self.wait_until(limit, |held| held.focused)
+        self.wait_until(limit, Held::focused)
+    }
+
+    /// Whether the text field of the page had the keyboard at a moment.
+    pub fn had_keyboard(&self, at: Instant) -> bool {
+        let held = self.held();
+        let last = held.focus.iter().rfind(|(since, _)| *since <= at);
+        last.is_some_and(|(_, focused)| *focused)
     }
 
     /// Waits until the text fulfills a condition.
@@ -158,7 +170,8 @@ impl Reader {
                 respond(&stream, "200 OK", "text/plain", "")
             }
             ("POST", "focus") => {
-                self.held().focused = request.body == "yes";
+                let focused = request.body == "yes";
+                self.held().focus.push((Instant::now(), focused));
                 self.changed.notify_all();
                 respond(&stream, "200 OK", "text/plain", "")
             }
@@ -246,8 +259,6 @@ fn respond(mut stream: &TcpStream, status: &str, kind: &str, body: &str) -> std:
 
 #[cfg(test)]
 mod tests {
-    use std::time::Instant;
-
     use super::*;
 
     const SHORT: Duration = Duration::from_millis(20);
@@ -275,7 +286,7 @@ mod tests {
 
     #[test]
     fn what_was_there_before_the_run_does_not_count() {
-        let reader = Reader::start([7; 16], "Click here").unwrap();
+        let reader = Reader::start([7; 16], "Click here", "Go back").unwrap();
         assert!(!reader.connected());
         post(&reader, "text", "typed by accident");
         assert!(reader.connected());
@@ -293,7 +304,7 @@ mod tests {
 
     #[test]
     fn nobody_answers_after_the_end() {
-        let reader = Reader::start([6; 16], "Click here").unwrap();
+        let reader = Reader::start([6; 16], "Click here", "Go back").unwrap();
         post(&reader, "text", "");
         reader.stop();
         let start = Instant::now();
@@ -305,7 +316,7 @@ mod tests {
 
     #[test]
     fn waiting_ends_when_the_text_arrives_and_not_later_than_asked() {
-        let reader = Reader::start([8; 16], "Click here").unwrap();
+        let reader = Reader::start([8; 16], "Click here", "Go back").unwrap();
         let other = Arc::clone(&reader);
         let sender = thread::spawn(move || post(&other, "text", "mark"));
         assert!(reader.wait(PATIENCE, |text| text.contains("mark")));
@@ -315,20 +326,27 @@ mod tests {
 
     #[test]
     fn the_page_says_whether_its_field_has_the_keyboard() {
-        let reader = Reader::start([9; 16], "Click here").unwrap();
+        let reader = Reader::start([9; 16], "Click here", "Go back").unwrap();
         assert!(!reader.wait_for_keyboard(SHORT));
         post(&reader, "focus", "yes");
         assert!(reader.wait_for_keyboard(SHORT));
+        let with = Instant::now();
         post(&reader, "focus", "no");
         assert!(!reader.wait_for_keyboard(SHORT));
+        assert!(reader.had_keyboard(with));
+        assert!(!reader.had_keyboard(Instant::now()));
     }
 
     #[test]
     fn only_the_secret_address_under_its_own_name_answers() {
-        let reader = Reader::start([10; 16], "Click here").unwrap();
+        let reader = Reader::start([10; 16], "Click here", "Go back").unwrap();
         let host = reader.address.to_string();
         let page = format!("/{}/", reader.secret);
-        assert!(send(&reader, "GET", &page, &host, "").contains("<textarea"));
+        let shown = send(&reader, "GET", &page, &host, "");
+        assert!(
+            shown.contains("<textarea") && !shown.contains('{'),
+            "{shown}"
+        );
         for (path, host) in [
             ("/", host.as_str()),
             ("/text", &host),
@@ -342,7 +360,7 @@ mod tests {
 
     #[test]
     fn a_text_that_is_too_long_is_refused() {
-        let reader = Reader::start([11; 16], "Click here").unwrap();
+        let reader = Reader::start([11; 16], "Click here", "Go back").unwrap();
         let mut stream = TcpStream::connect(reader.address).unwrap();
         let path = format!("/{}/text", reader.secret);
         write!(

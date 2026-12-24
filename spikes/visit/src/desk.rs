@@ -51,6 +51,12 @@ impl Desk {
         self.app.package_info().version.to_string()
     }
 
+    /// Whether this is another build than the one the visit began with.
+    pub fn updated(&self) -> bool {
+        let first = self.saved.first_build.as_ref();
+        first.is_some_and(|first| *first != self.build())
+    }
+
     pub fn random<const LENGTH: usize>(&self) -> [u8; LENGTH] {
         let mut bytes = [0; LENGTH];
         getrandom::fill(&mut bytes).expect("the system gives random numbers");
@@ -85,10 +91,14 @@ impl Desk {
             tests: System::HERE
                 .tests()
                 .iter()
-                .map(|test| Row {
-                    test: *test,
-                    name: test.name(),
-                    verdict: self.saved.outcomes.get(test).map(|outcome| outcome.verdict),
+                .map(|test| {
+                    let last = self.saved.last(*test);
+                    Row {
+                        test: *test,
+                        name: test.name(),
+                        verdict: last.map(|(verdict, _)| verdict),
+                        tries: last.map_or(0, |(_, tries)| tries),
+                    }
                 })
                 .collect(),
             open,
@@ -175,12 +185,7 @@ impl Desk {
 
     /// Brings the guide back to the front after a test.
     pub fn show_guide(&self) {
-        if let Some(guide) = self.app.get_webview_window(GUIDE) {
-            // If the system refuses, the owner finds it behind the other window.
-            let _ = guide.unminimize();
-            let _ = guide.show();
-            let _ = guide.set_focus();
-        }
+        app::show_guide(&self.app);
     }
 
     pub fn save(&self) -> io::Result<()> {

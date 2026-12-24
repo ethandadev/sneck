@@ -9,14 +9,17 @@ use std::time::{Duration, Instant};
 use tauri::Manager;
 
 use crate::app::{LAUNCHER, Signal, window};
+use crate::borrowed::{Blocked, Borrowed, COPYING, Copied, GivenBack, Question};
 use crate::cards::{self, ROUNDS};
 use crate::desk::Desk;
+use crate::first::{Miss, Presses};
 use crate::guide::Press;
-use crate::keeper::{Keeper, Restored};
+use crate::keeper::Keeper;
 use crate::marks::{Marks, WORD};
+use crate::native::clipboard::Board;
 use crate::native::front::{self, Front};
 use crate::native::keys::{self, Layout};
-use crate::native::{clipboard, panel, system};
+use crate::native::{panel, system};
 use crate::outcome::{Outcome, Value, Verdict};
 use crate::plan::{System, Test};
 use crate::reader::{self, Reader};
@@ -35,6 +38,9 @@ const SETTLE: Duration = Duration::from_millis(30);
 const UNSEEN: Duration = Duration::from_millis(250);
 /// How long the page or the terminal may take to answer.
 const ANSWER: Duration = Duration::from_secs(1);
+/// The mark that is pasted into an Electron app before the run, to see whether it
+/// can be copied back.
+const FIRST_MARK: u32 = 0;
 
 /// How often to paste, and who brings the target up.
 #[derive(Clone, Copy)]
@@ -62,7 +68,11 @@ pub fn unattended(desk: &Desk, test: Test) -> Outcome {
         rounds: 10,
         alone: Some(Duration::from_secs(40)),
     };
-    run_with(desk, run)
+    let outcome = run_with(desk, run);
+    if outcome.verdict == Verdict::Skipped {
+        return Outcome::stopped("the target did not come to the front").and(outcome);
+    }
+    outcome
 }
 
 fn run_with(desk: &Desk, run: Run) -> Outcome {
@@ -77,14 +87,18 @@ fn run_with(desk: &Desk, run: Run) -> Outcome {
     let Some(spare) = desk.on_main(move || super::hotkey::register(&app)) else {
         return Outcome::stopped("both hotkeys are taken");
     };
-    let heading = cards::heading(System::HERE, run.test, spare);
-    let outcome = match Reader::start(desk.random(), &heading) {
+    let (heading, over) = (
+        cards::heading(System::HERE, run.test, spare),
+        cards::over(System::HERE, run.test),
+    );
+    let (outcome, clipboard) = match Reader::start(desk.random(), &heading, &over) {
         Ok(reader) => {
-            let outcome = with_reader(desk, run, spare, Arc::clone(&reader), &heading);
+            let found = with_reader(desk, run, spare, &reader, &heading);
+            // The page says now that the test is over. It may cover this app.
             reader.stop();
-            outcome
+            found
         }
-        Err(_) => Outcome::stopped("no local address"),
+        Err(_) => (Outcome::stopped("no local address"), None),
     };
     desk.shared().arm(None);
     desk.on_main(|| {
@@ -93,7 +107,31 @@ fn run_with(desk: &Desk, run: Run) -> Outcome {
     });
     set_background(desk, false);
     desk.show_guide();
-    outcome.with("spare hotkey", spare)
+
+    let person = run.alone.is_none();
+    let failed = outcome.verdict == Verdict::Fail;
+    let mut outcome = outcome.with("spare hotkey", spare);
+    if let Some(given_back) = clipboard.map(|clipboard| give_back(desk, person, clipboard)) {
+        outcome = given_back.note(outcome);
+    }
+    if person && failed {
+        let other = desk.ask_button(cards::another_app(System::HERE, spare)) == Press::Yes;
+        outcome = outcome.with("another app opened too", other);
+    }
+    outcome
+}
+
+fn give_back(desk: &Desk, person: bool, clipboard: Borrowed<Board>) -> GivenBack {
+    desk.show(cards::giving_back());
+    clipboard.give_back(&mut |question| ask(desk, person, question))
+}
+
+/// Asks the owner about the clipboard. Without one, whatever is there stays.
+fn ask(desk: &Desk, person: bool, question: Question) -> bool {
+    match question {
+        Question::IsItYours => !person || desk.ask_button(cards::whose_copy()) == Press::Yes,
+        Question::TryAgain => person && desk.ask_button(cards::not_put_back()) == Press::Again,
+    }
 }
 
 /// Makes the launcher once and keeps it, hidden and loaded.
@@ -133,15 +171,25 @@ fn set_background(desk: &Desk, background: bool) {
     let _ = (desk, background);
 }
 
-fn with_reader(desk: &Desk, run: Run, spare: bool, reader: Arc<Reader>, heading: &str) -> Outcome {
+/// Runs the test. The clipboard comes back too, unless it could not be kept.
+fn with_reader(
+    desk: &Desk,
+    run: Run,
+    spare: bool,
+    reader: &Arc<Reader>,
+    heading: &str,
+) -> (Outcome, Option<Borrowed<Board>>) {
     let test = run.test;
-    let keeper = loop {
+    let clipboard = loop {
         desk.show(cards::keeping(System::HERE));
-        match Keeper::start() {
-            Some(keeper) => break keeper,
-            None if run.alone.is_none()
-                && desk.ask_button(cards::clipboard_not_kept()) == Press::Again => {}
-            None => return Outcome::stopped("clipboard could not be kept"),
+        match Borrowed::new(Board, Keeper::start) {
+            Ok(clipboard) => break clipboard,
+            Err(refused) if run.alone.is_none() => {
+                if desk.ask_button(cards::clipboard_not_kept(refused)) != Press::Again {
+                    return (not_kept(refused.word()), None);
+                }
+            }
+            Err(refused) => return (not_kept(refused.word()), None),
         }
     };
     let mut terminal = None;
@@ -159,58 +207,73 @@ fn with_reader(desk: &Desk, run: Run, spare: bool, reader: Arc<Reader>, heading:
         },
         _ => true,
     };
-    let outcome = if opened {
-        set_background(desk, true);
-        let layout = desk.on_main(Layout::read);
-        let mut real = Real {
-            desk,
-            test,
-            spare,
-            reader,
-            layout,
-            front: None,
-            written: None,
-        };
-        match real.wait_for_first_press(run.alone) {
-            Some(first) => {
-                let marks = Marks::new(desk.random());
-                let electron = real.front.and_then(Front::is_electron);
-                let tally = rounds::run(&mut real, &marks, run.rounds);
-                real.empty(&marks, tally.text.as_deref());
-                tally
-                    .outcome(&marks)
-                    .with("first", Value::Times(vec![first]))
-                    .with("Electron", electron.unwrap_or(false))
-            }
-            None if run.alone.is_some() => Outcome::stopped("the target did not come to the front"),
-            None => Outcome::new(Verdict::Skipped),
+    if !opened {
+        return (Outcome::stopped("the target did not open"), Some(clipboard));
+    }
+    let marks = Marks::new(desk.random());
+    let mut real = Real {
+        desk,
+        run,
+        spare,
+        reader: Arc::clone(reader),
+        layout: desk.on_main(Layout::read),
+        marks: &marks,
+        front: None,
+        clipboard,
+        presses: Presses::default(),
+        held: None,
+        first_mark_gone: false,
+        unsure: 0,
+    };
+    let outcome = match real.wait_for_first_press() {
+        Some(first) => {
+            let tally = rounds::run(&mut real, &marks, run.rounds);
+            let outcome = tally
+                .outcome(&marks)
+                .with("first", Value::Times(vec![first]));
+            let outcome = real.note(outcome);
+            real.empty();
+            outcome
         }
-    } else {
-        Outcome::stopped("the target did not open")
+        None => real.presses.without_a_run(),
     };
     drop(terminal);
     #[cfg(target_os = "macos")]
-    let outcome = outcome.with("clipboard reading", clipboard::access());
-    outcome.with(
-        "clipboard",
-        match keeper.restore() {
-            Restored::PutBack => "put back",
-            Restored::Newer => "newer copy kept",
-            Restored::Failed => "NOT PUT BACK",
-        },
-    )
+    let outcome = outcome.with("clipboard reading", crate::native::clipboard::access());
+    (outcome, Some(real.clipboard))
+}
+
+fn not_kept(why: &'static str) -> Outcome {
+    Outcome::stopped("clipboard could not be kept").with("reason", why)
+}
+
+/// Whether the target is back after the launcher was hidden.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Back {
+    Yes,
+    /// It is, and somebody holds a key.
+    KeyHeld,
+    /// Another window is in front or has the keyboard.
+    Elsewhere,
 }
 
 struct Real<'desk> {
     desk: &'desk Desk,
-    test: Test,
+    run: Run,
     spare: bool,
     reader: Arc<Reader>,
     layout: Layout,
+    marks: &'desk Marks,
     /// The window that gets the text.
     front: Option<Front>,
-    /// The state of the clipboard after our last change. None before the first.
-    written: Option<i64>,
+    clipboard: Borrowed<Board>,
+    presses: Presses,
+    /// What the Electron app held at the end.
+    held: Option<String>,
+    /// The mark from before the run is not in that text anymore.
+    first_mark_gone: bool,
+    /// How often the system did not say who has the keyboard.
+    unsure: u32,
 }
 
 impl Real<'_> {
@@ -219,41 +282,56 @@ impl Real<'_> {
         self.desk.on_main(move || panel::hide(LAUNCHER, back_to));
     }
 
-    fn front_now(&self) -> Option<Front> {
-        self.desk.on_main(front::front)
+    /// Whether the target is in front and has the keyboard. If the system does not say
+    /// who has it, being in front is enough, and the second answer is false.
+    fn in_front(&self) -> (bool, bool) {
+        let now = self.desk.on_main(front::front);
+        match now.filter(|_| now == self.front).map(Front::has_keyboard) {
+            Some(Some(has)) => (has, true),
+            Some(None) => (true, false),
+            None => (false, true),
+        }
     }
 
     /// Waits until nobody holds a key.
-    fn released(&self) -> bool {
+    fn released(&self) {
         let start = Instant::now();
-        while !keys::all_up() {
-            if start.elapsed() > RETURN {
-                return false;
-            }
+        while !keys::all_up() && start.elapsed() < RETURN {
             sleep(Duration::from_millis(5));
         }
-        true
     }
 
-    /// Waits until the target is in front and nobody holds a key.
-    fn returned(&self) -> bool {
+    /// Waits until the target has the keyboard and nobody holds a key.
+    fn returned(&mut self) -> Back {
         let start = Instant::now();
-        while start.elapsed() < RETURN {
-            if self.front_now() == self.front && keys::all_up() {
+        loop {
+            let (mut there, _) = self.in_front();
+            if there && keys::all_up() {
                 sleep(SETTLE);
-                return self.front_now() == self.front && keys::all_up();
+                let (still, certain) = self.in_front();
+                if still && keys::all_up() {
+                    self.unsure += u32::from(!certain);
+                    return Back::Yes;
+                }
+                there = still;
+            }
+            if start.elapsed() >= RETURN {
+                return if there {
+                    Back::KeyHeld
+                } else {
+                    Back::Elsewhere
+                };
             }
             sleep(Duration::from_millis(5));
         }
-        false
     }
 
     /// Waits for the first press in the right window. Returns how long the
-    /// launcher took to appear, or None if the owner stopped the test or, without
-    /// an owner, if the time is over.
-    fn wait_for_first_press(&mut self, alone: Option<Duration>) -> Option<Duration> {
+    /// launcher took to appear, or None if the test ends without a run.
+    fn wait_for_first_press(&mut self) -> Option<Duration> {
         let start = Instant::now();
-        let (test, spare) = (self.test, self.spare);
+        let Run { test, alone, .. } = self.run;
+        let spare = self.spare;
         let card = |problem| cards::bring_up(System::HERE, test, spare, problem);
         self.desk.forget_answers();
         self.desk.forget_signals();
@@ -280,57 +358,101 @@ impl Real<'_> {
             let Some((pressed, front)) = pressed else {
                 continue;
             };
-            let first = front.and_then(|_| {
-                self.desk.wait(APPEAR, |signal| match signal {
-                    Signal::Drawn { round: 0, at } => Some(at - pressed),
-                    _ => None,
-                })
-            });
-            self.front = front;
-            // The launcher takes the end of the key press, as it does when a person
-            // types something next.
-            self.released();
-            self.hide();
-            let problem = self.problem(front);
-            if problem.is_none() && first.is_some() {
-                self.reader.begin();
-                self.desk.shared().arm(Some(0));
-                return first;
+            match self.first_press(pressed, front) {
+                Ok(first) => {
+                    self.reader.begin();
+                    self.desk.shared().arm(Some(0));
+                    return Some(first);
+                }
+                Err(miss) => {
+                    if !self.presses.missed(miss) {
+                        return None;
+                    }
+                    self.desk
+                        .show(card(Some(cards::missed(System::HERE, miss))));
+                    // The other window may cover the reason.
+                    self.desk.show_guide();
+                }
             }
-            self.desk.show(card(problem));
-            // The other window may cover the reason.
-            self.desk.show_guide();
         }
     }
 
     /// Whether the page or the terminal is there and waits for keys.
     fn has_come_up(&self) -> bool {
-        match self.test {
+        match self.run.test {
             Test::Terminal => self.reader.connected(),
             _ => self.reader.wait_for_keyboard(Duration::ZERO),
         }
     }
 
-    /// Why a window is not the one the test needs. The launcher is hidden again,
-    /// so the page and the terminal can say themselves whether they get the keys.
-    fn problem(&mut self, front: Option<Front>) -> Option<&'static str> {
-        let Some(front) = front else {
-            return Some(cards::NOT_IN_OUR_WINDOW);
-        };
-        if self.test == Test::Electron && front.is_electron() == Some(false) {
-            return Some(cards::NOT_ELECTRON);
-        }
-        if !self.returned() {
-            return Some(cards::LET_GO);
-        }
-        match self.test {
-            Test::Electron => (!self.is_empty()).then_some(cards::NOT_EMPTY),
-            Test::Terminal if !self.reader.connected() => Some(cards::NOT_CONNECTED),
-            Test::Terminal => (!self.is_the_terminal()).then_some(cards::NOT_IN_THE_TERMINAL),
-            _ if !self.reader.wait_for_keyboard(ANSWER) => Some(cards::NOT_IN_THE_FIELD),
-            Test::FullScreen if !front.is_full_screen() => Some(cards::NOT_FULL_SCREEN),
+    /// Looks whether the launcher came up, whether this is the window that the test
+    /// needs, and whether that window got the keyboard back.
+    fn first_press(&mut self, pressed: Instant, front: Option<Front>) -> Result<Duration, Miss> {
+        let test = self.run.test;
+        let front = front.ok_or(Miss::OurWindow)?;
+        let shown = self.desk.wait(APPEAR, |signal| match signal {
+            Signal::Drawn { round: 0, at } => Some(at - pressed),
             _ => None,
+        });
+        let keyboard = self.desk.on_main(|| panel::has_keyboard(LAUNCHER));
+        self.front = Some(front);
+        // The launcher takes the end of the key press, as it does when a person types
+        // something next.
+        self.released();
+        self.hide();
+        let shown = shown.ok_or(Miss::NotShown)?;
+        if !keyboard {
+            return Err(Miss::NoKeyboard);
         }
+
+        // Only a target that had the keyboard can fail to get it back.
+        match test {
+            Test::Electron if front.is_electron() == Some(false) => return Err(Miss::NotElectron),
+            Test::Terminal if !self.reader.connected() => return Err(Miss::NotConnected),
+            Test::Browser | Test::FullScreen if !self.reader.had_keyboard(pressed) => {
+                return Err(Miss::NotInTheField);
+            }
+            _ => {}
+        }
+        self.is_back(Miss::NotBack)?;
+        self.catch_up()?;
+        match test {
+            Test::Electron => self.try_first_mark()?,
+            Test::Terminal if !self.is_the_terminal() => return Err(Miss::NotInTheTerminal),
+            Test::Browser | Test::FullScreen if !self.reader.wait_for_keyboard(ANSWER) => {
+                return Err(Miss::KeyboardNotBack);
+            }
+            Test::FullScreen if !front.is_full_screen() => return Err(Miss::NotFullScreen),
+            _ => {}
+        }
+        // The owner has read the page now, and the right window has been found.
+        set_background(self.desk, true);
+        self.is_back(Miss::IconGone)?;
+        Ok(shown)
+    }
+
+    fn is_back(&mut self, elsewhere: Miss) -> Result<(), Miss> {
+        match self.returned() {
+            Back::Yes => Ok(()),
+            Back::KeyHeld => Err(Miss::KeyHeld),
+            Back::Elsewhere => Err(elsewhere),
+        }
+    }
+
+    /// If the owner copied something after the test had started, that is kept instead.
+    /// It may bring up a question, so the owner presses the hotkey once more then.
+    fn catch_up(&mut self) -> Result<(), Miss> {
+        if self.clipboard.is_known() {
+            return Ok(());
+        }
+        let (desk, person) = (self.desk, self.run.alone.is_none());
+        self.clipboard
+            .catch_up(&mut |question| {
+                desk.show_guide();
+                ask(desk, person, question)
+            })
+            .map_err(|_| Miss::NotKept)?;
+        Err(Miss::JustCopied)
     }
 
     /// Presses an arrow key and looks whether it reaches our program, because another
@@ -343,47 +465,80 @@ impl Real<'_> {
         })
     }
 
-    /// Selects everything in the target and copies it. None if nothing was copied.
-    fn copy_all(&mut self) -> Option<String> {
-        if !self.returned() {
+    /// Selects everything in the target and copies it. None if the target is not in
+    /// front.
+    fn copy_all(&mut self) -> Option<Copied> {
+        if self.returned() != Back::Yes {
             return None;
         }
-        let before = clipboard::changes();
-        keys::select_all(self.layout);
-        sleep(Duration::from_millis(100));
-        keys::copy(self.layout);
-        // Else the next paste would replace what is selected.
-        keys::right();
-        let start = Instant::now();
-        while start.elapsed() < Duration::from_millis(800) {
-            if clipboard::changes() != before {
-                // The app may still be adding other forms of the text.
-                sleep(Duration::from_millis(100));
-                let text = clipboard::read();
-                // Marked as ours again, so that the keeper puts the old content back.
-                self.written = clipboard::write_test("");
-                return text;
-            }
-            sleep(Duration::from_millis(20));
-        }
-        None
+        let layout = self.layout;
+        Some(self.clipboard.copy(COPYING, || {
+            keys::select_all(layout);
+            sleep(Duration::from_millis(100));
+            keys::copy(layout);
+            // Else the next paste would replace what is selected.
+            keys::right();
+        }))
     }
 
-    /// Whether the Electron app has an empty text field. Some editors copy an
-    /// empty line when nothing is selected, so spaces do not count.
-    fn is_empty(&mut self) -> bool {
-        self.copy_all().is_none_or(|text| text.trim().is_empty())
+    /// Looks whether the Electron app has an empty text area, pastes one mark and
+    /// copies it back. Otherwise the text could not be read after the run, or it is
+    /// not a text area at all.
+    fn try_first_mark(&mut self) -> Result<(), Miss> {
+        let blocked = |blocked| match blocked {
+            Blocked::Newer => Miss::JustCopied,
+            Blocked::Busy => Miss::ClipboardBusy,
+        };
+        match self.copy_all().ok_or(Miss::NotBack)? {
+            // Some editors copy an empty line when nothing is selected.
+            Copied::Text(text) if text.trim().is_empty() => {}
+            Copied::Nothing => {}
+            Copied::Text(_) | Copied::Unreadable => return Err(Miss::NotEmpty),
+            Copied::Blocked(why) => return Err(blocked(why)),
+        }
+        self.clipboard
+            .write(&self.marks.pasted(FIRST_MARK))
+            .map_err(blocked)?;
+        self.is_back(Miss::NotBack)?;
+        if !self.clipboard.is_known() {
+            return Err(Miss::JustCopied);
+        }
+        keys::paste(self.layout);
+        sleep(UNSEEN);
+        match self.copy_all().ok_or(Miss::NotCopied)? {
+            Copied::Text(text) if text.trim() == self.marks.mark(FIRST_MARK) => Ok(()),
+            Copied::Blocked(why) => Err(blocked(why)),
+            _ => Err(Miss::NotCopied),
+        }
+    }
+
+    /// Adds what the run needs besides the pastes.
+    fn note(&self, outcome: Outcome) -> Outcome {
+        let mut outcome = self.presses.note(outcome);
+        outcome = outcome.with("keyboard not certain", self.unsure);
+        match self.run.test {
+            Test::Electron => match self.front.and_then(Front::is_electron) {
+                Some(electron) => outcome = outcome.with("Electron", electron),
+                None => outcome = outcome.doubt("not known whether the app is built with Electron"),
+            },
+            Test::FullScreen if !self.front.is_some_and(Front::is_full_screen) => {
+                outcome = outcome.doubt("the window did not stay in full screen");
+            }
+            _ => {}
+        }
+        if self.first_mark_gone {
+            outcome = outcome.with("mark from before the run", "gone").failed();
+        }
+        outcome
     }
 
     /// Takes our text out of the Electron app, if there is nothing else.
-    fn empty(&mut self, marks: &Marks, text: Option<&str>) {
-        if self.test == Test::Electron
-            && text.is_some_and(|text| marks.only_ours(text))
-            && self.returned()
-        {
+    fn empty(&mut self) {
+        let ours = |text: &String| self.marks.only_ours(text);
+        if self.held.as_ref().is_some_and(ours) && self.returned() == Back::Yes {
             keys::select_all(self.layout);
             sleep(Duration::from_millis(100));
-            if self.front_now() == self.front {
+            if self.in_front().0 {
                 keys::delete();
             }
         }
@@ -425,7 +580,7 @@ impl Stage for Real<'_> {
             return Err(Stop::Asked);
         }
         if !self.desk.on_main(|| panel::has_keyboard(LAUNCHER)) {
-            return Err(Stop::NotShown);
+            return Err(Stop::NoKeyboard);
         }
         Ok(drawn - started)
     }
@@ -457,22 +612,18 @@ impl Stage for Real<'_> {
     }
 
     fn paste(&mut self, text: &str) -> Sent {
-        if self
-            .written
-            .is_some_and(|ours| ours != clipboard::changes())
-        {
-            return Sent::NewClipboard;
+        match self.clipboard.write(text) {
+            Ok(()) => {}
+            Err(Blocked::Newer) => return Sent::NewClipboard,
+            Err(Blocked::Busy) => return Sent::ClipboardBusy,
         }
-        let Some(ours) = clipboard::write_test(text) else {
-            self.hide();
-            return Sent::Left;
-        };
-        self.written = Some(ours);
         self.hide();
-        if !self.returned() {
-            return Sent::Left;
+        match self.returned() {
+            Back::Yes => {}
+            Back::KeyHeld => return Sent::KeyHeld,
+            Back::Elsewhere => return Sent::Left,
         }
-        if clipboard::changes() != ours {
+        if !self.clipboard.is_known() {
             return Sent::NewClipboard;
         }
         keys::paste(self.layout);
@@ -480,12 +631,12 @@ impl Stage for Real<'_> {
     }
 
     fn arrived(&mut self, marks: &Marks, round: u32) -> bool {
-        if self.test == Test::Electron {
+        if self.run.test == Test::Electron {
             sleep(UNSEEN);
             return true;
         }
         // A terminal may ask before the first paste, and the owner answers.
-        let limit = match (self.test, round) {
+        let limit = match (self.run.test, round) {
             (Test::Terminal, 1) => Duration::from_secs(30),
             _ => Duration::from_secs(3),
         };
@@ -494,8 +645,15 @@ impl Stage for Real<'_> {
 
     fn text(&mut self) -> Option<String> {
         self.hide();
-        if self.test == Test::Electron {
-            return self.copy_all();
+        if self.run.test == Test::Electron {
+            let Some(Copied::Text(text)) = self.copy_all() else {
+                return None;
+            };
+            let first = self.marks.mark(FIRST_MARK);
+            self.first_mark_gone = !text.contains(&first);
+            let rest = text.replacen(&first, "", 1);
+            self.held = Some(text);
+            return Some(rest);
         }
         // A paste that arrives twice shows a moment later.
         sleep(UNSEEN);

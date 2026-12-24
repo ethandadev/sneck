@@ -116,8 +116,9 @@ impl Card {
 pub struct Row {
     pub test: Test,
     pub name: &'static str,
-    /// None as long as the test has not run.
+    /// How the last try went. None as long as the test has not run.
     pub verdict: Option<Verdict>,
+    pub tries: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

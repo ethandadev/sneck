@@ -8,6 +8,8 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSArray, NSData, NSString};
 
+use crate::keeper::{self, Refused};
+
 /// Clipboard managers leave out entries with these types (nspasteboard.org).
 const SKIP: [&str; 3] = [
     "org.nspasteboard.TransientType",
@@ -83,38 +85,88 @@ pub fn read() -> Option<String> {
     )
 }
 
+/// The clipboard for the tests.
+pub struct Board;
+
+impl crate::borrowed::Board for Board {
+    fn changes(&mut self) -> i64 {
+        changes()
+    }
+
+    fn write_test(&mut self, text: &str) -> Option<i64> {
+        write_test(text)
+    }
+
+    fn read(&mut self) -> Option<String> {
+        read()
+    }
+}
+
 /// What the owner had copied, with every type of every item.
 #[derive(Default)]
 pub struct Kept(Vec<Vec<(Retained<NSString>, Retained<NSData>)>>);
 
-impl crate::keeper::Clipboard for Kept {
-    fn remember(&mut self) -> bool {
+impl keeper::Clipboard for Kept {
+    fn remember(&mut self) -> Result<keeper::Kept, Refused> {
         let clipboard = NSPasteboard::generalPasteboard();
-        let before = clipboard.changeCount();
-        let mut bytes = 0;
-        for item in clipboard.pasteboardItems().iter().flatten() {
+        if clipboard.accessBehavior() == NSPasteboardAccessBehavior::AlwaysDeny {
+            return Err(Refused::Denied);
+        }
+        let changes = clipboard.changeCount();
+        // macOS lets every app see which types there are, but not what they hold.
+        let something = clipboard.types().is_some_and(|types| !types.is_empty());
+        let items = clipboard.pasteboardItems();
+        let (mut bytes, mut left_out) = (0, 0);
+        for item in items.iter().flatten() {
             let mut kept = Vec::new();
             for kind in &item.types() {
-                // A type can be promised and turn out to be empty. The app that
-                // promised it would give everybody else nothing too.
+                // The app that promised a type may have nothing for it, or macOS does
+                // not let us read it.
                 let Some(data) = item.dataForType(&kind) else {
+                    left_out += 1;
                     continue;
                 };
                 bytes += data.len();
                 if bytes > MOST_BYTES {
-                    return false;
+                    return Err(Refused::TooLarge);
                 }
                 kept.push((kind, data));
             }
-            self.0.push(kept);
+            if !kept.is_empty() {
+                self.0.push(kept);
+            }
         }
-        clipboard.changeCount() == before
+        if clipboard.changeCount() != changes {
+            return Err(Refused::Busy);
+        }
+        let forms: usize = self.0.iter().map(Vec::len).sum();
+        if forms == 0 && (something || items.is_none()) {
+            let allowed = clipboard.accessBehavior() == NSPasteboardAccessBehavior::AlwaysAllow;
+            return Err(if allowed {
+                Refused::Unreadable
+            } else {
+                Refused::Denied
+            });
+        }
+        Ok(keeper::Kept {
+            changes: changes as i64,
+            forms: u32::try_from(forms).unwrap_or(u32::MAX),
+            left_out,
+        })
+    }
+
+    fn changes(&mut self) -> i64 {
+        changes()
     }
 
     fn is_ours(&mut self) -> bool {
         NSPasteboard::generalPasteboard()
             .types()
             .is_some_and(|types| types.iter().any(|kind| kind.to_string() == OURS))
+    }
+
+    fn release_keys(&mut self) {
+        super::keys::release();
     }
 
     fn put_back(&mut self) -> bool {

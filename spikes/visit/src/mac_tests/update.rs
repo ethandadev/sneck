@@ -1,5 +1,5 @@
 //! Whether permissions and a saved key survive an update. Build A gets them, and
-//! build B, installed by the install script, looks without asking.
+//! build B, installed by the install script, looks without asking the owner.
 
 use std::thread::sleep;
 use std::time::Duration;
@@ -7,9 +7,10 @@ use std::time::Duration;
 use crate::cards;
 use crate::desk::Desk;
 use crate::guide::Press;
-use crate::native::{permissions, system, test_key};
+use crate::native::{finder, permissions, system, test_key};
 use crate::outcome::{Outcome, Verdict};
 use crate::saved::Granted;
+use crate::update::{Parts, judge};
 
 pub fn give(desk: &mut Desk) -> Outcome {
     if !permissions::accessibility() {
@@ -29,7 +30,7 @@ pub fn give(desk: &mut Desk) -> Outcome {
     }
 
     desk.show(cards::wait_for_finder());
-    let automation = permissions::finder(true);
+    let automation = finder_answers(desk, true);
     let key: [u8; 32] = desk.random();
     let saved = test_key::save(&key) && test_key::read_quietly().is_ok_and(|read| read == key);
     desk.saved.granted = Some(Granted {
@@ -44,40 +45,36 @@ pub fn give(desk: &mut Desk) -> Outcome {
         .with("test key", saved)
 }
 
-pub fn run(desk: &mut Desk, updated: bool) -> Outcome {
-    if desk.saved.granted.is_none() {
-        return Outcome::stopped("permissions were skipped");
-    }
-    if updated {
-        return look(desk);
-    }
-    // The install script closes this app, and the new build goes on from the
-    // saved state. So the only way back here is the button.
-    desk.ask_button(cards::update());
-    Outcome::new(Verdict::Skipped)
+/// Whether Finder answers. With `ask`, macOS may ask the owner first.
+fn finder_answers(desk: &Desk, ask: bool) -> bool {
+    permissions::finder(ask) && desk.on_main(finder::answers)
 }
 
-fn look(desk: &Desk) -> Outcome {
+/// What the new build finds. Nothing here makes macOS ask.
+pub fn look(desk: &Desk) -> Outcome {
     let Some(before) = &desk.saved.granted else {
         return Outcome::stopped("permissions were skipped");
     };
-    let accessibility = permissions::accessibility();
-    let automation = permissions::finder(false);
+    if before.build == desk.build() {
+        return Outcome::stopped("permissions were given to this build");
+    }
     let read = test_key::read_quietly();
-    let key = read
-        .as_ref()
-        .is_ok_and(|key| Some(key) == before.key.as_ref());
+    let now = Parts {
+        accessibility: permissions::accessibility(),
+        automation: finder_answers(desk, false),
+        key: read
+            .as_ref()
+            .is_ok_and(|key| Some(key) == before.key.as_ref()),
+    };
+    let had = Parts {
+        accessibility: before.accessibility,
+        automation: before.automation,
+        key: before.key.is_some(),
+    };
     let asked = desk.ask_button(cards::seen_question()) == Press::Yes;
-    let kept = accessibility == before.accessibility
-        && automation == before.automation
-        && key == before.key.is_some();
-    let outcome = Outcome::passed_if(kept && !asked)
-        .with("accessibility kept", accessibility)
-        .with("automation kept", automation)
-        .with("test key readable", key)
-        .with("macOS asked again", asked);
+    let outcome = judge(had, now, asked);
     match read {
-        Err(error) => outcome.with("test key error", i64::from(error)),
-        Ok(_) => outcome,
+        Err(error) if had.key => outcome.with("test key error", i64::from(error)),
+        _ => outcome,
     }
 }
