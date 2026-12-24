@@ -98,6 +98,27 @@ A release holds:
 
 `scripts/tests` covers the scripts for packaging, installing, updating and going back with stand-ins for Apple's tools and a local server. On Linux the PowerShell tests need `pwsh` on the PATH, or its location in `SNECK_TEST_PWSH`, and are skipped without it.
 
+### Who can publish
+
+Everyone who can write to this repository: the owner, the collaborators, and each app, token or deploy key that was given write access. A program that signs in as the owner counts as the owner. There are two ways, and the install scripts accept both:
+
+- starting `release.yml` on main
+- pushing a tag that starts with `v`. It can point at any commit, also one that was never on main, and GitHub then runs the `release.yml` of that commit
+
+The scripts ask for GitHub's record of one of these two, so they refuse for example a release made by hand, or one that another workflow or another branch built.
+
+**Optional, for the owner: a rule for tags.** It is worth it once somebody else, or a program, can write to the repository. GitHub offers it for free in public repositories.
+
+1. On GitHub open Settings of the repository, then Rulesets under Code, planning, and automation, and then Rulesets again.
+2. Choose New ruleset, then New tag ruleset. Name it, and set the enforcement status to Active.
+3. Add Repository admin to the bypass list.
+4. Under Target tags add a target by pattern: `v*`.
+5. Select Restrict creations, Restrict updates and Restrict deletions, then Create.
+
+Then only the owner can create such a tag, and not even the workflow can. So publish by pushing the tag. Started by hand on main, the workflow would build everything and then fail in the last step. This is what GitHub's description says, and nobody has tried it here yet.
+
+The rule does not cover the main branch. Somebody who can push there can still change the code that you release next, unless main gets a rule of its own.
+
 ## The Node that ships with Sneck
 
 Extension processes use only the Node inside the app, never one from the PATH. `scripts/release/node-runtime.json` pins version 26.15.1 and the checksum of each file. They were compared on 2026-12-23 with `SHASUMS256.txt` from nodejs.org, whose signature was checked with GnuPG against the release keys that the Node project lists. Do the same for a new version.
