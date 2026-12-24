@@ -5,9 +5,15 @@ import { Button } from "./Button";
 /** How long an offer to undo stays, not counting the time it is held. */
 export const OFFER_MS = 8000;
 
-/** Counts down only while nobody points at it or has the keyboard in it. */
-export function useCountdown(key: unknown, onEnd: () => void) {
-  const [isHeld, setIsHeld] = useState(false);
+/** What to say after an undo that brings no words of its own. */
+export const UNDONE = "It is as it was before";
+
+/** Counts down only while nobody points at it or has the keyboard in it, and
+ * while nothing is `busy` that it still has to tell about. */
+export function useCountdown(key: unknown, onEnd: () => void, busy = false) {
+  const [isPointedAt, setIsPointedAt] = useState(false);
+  const [hasFocus, setHasFocus] = useState(false);
+  const isHeld = isPointedAt || hasFocus || busy;
   const left = useRef(OFFER_MS);
   const end = useRef(onEnd);
   useEffect(() => {
@@ -26,13 +32,10 @@ export function useCountdown(key: unknown, onEnd: () => void) {
     };
   }, [isHeld, key]);
   return {
-    isHeld,
-    hold: {
-      onPointerEnter: () => setIsHeld(true),
-      onPointerLeave: () => setIsHeld(false),
-      onFocus: () => setIsHeld(true),
-      onBlur: () => setIsHeld(false),
-    },
+    onPointerEnter: () => setIsPointedAt(true),
+    onPointerLeave: () => setIsPointedAt(false),
+    onFocus: () => setHasFocus(true),
+    onBlur: () => setHasFocus(false),
   };
 }
 
@@ -48,12 +51,13 @@ export function UndoStrip({
   text: ReactNode;
   /** Left out where nothing can be undone. */
   onUndo?: (() => void) | undefined;
-  undoing?: boolean;
+  undoing?: boolean | undefined;
   error?: string | undefined;
   onClose?: (() => void) | undefined;
   onEnd: () => void;
 }) {
-  const { hold } = useCountdown(text, onEnd);
+  // A failure is new to the person, so it gets the whole time as well.
+  const hold = useCountdown(error ?? text, onEnd, undoing);
   return (
     <div className="strip" {...hold}>
       <span className="strip-text" role="status">

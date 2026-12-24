@@ -15,6 +15,7 @@ import type { Link } from "../core/link";
 import { Peer, problemOf } from "../core/peer";
 import { applyLook, guessSurroundings, type Surroundings } from "../core/system";
 import type { NoteContent } from "../kit/Note";
+import { UNDONE } from "../kit/Strip";
 import { type Host, ViewModel } from "../view/model";
 import { SearchModel } from "./search";
 
@@ -60,7 +61,12 @@ export class Launcher {
     this.#peer = new Peer(link);
     this.search = new SearchModel({
       nextGeneration: () => (this.#generation += 1),
-      ask: (query, signal) => this.#peer.request("search.query", query, signal),
+      // Before the launcher has answered `hello` nothing else may be sent, and
+      // `start` asks again for whatever was typed by then.
+      ask: (query, signal) =>
+        this.state === "ready"
+          ? this.#peer.request("search.query", query, signal)
+          : new Promise(() => {}),
       now: () => performance.now(),
     });
     this.#listen();
@@ -113,7 +119,7 @@ export class Launcher {
   async run(row: Row): Promise<void> {
     if (this.starting !== undefined) return;
     this.starting = row.key;
-    this.note = undefined;
+    this.#tidyNote();
     this.#changed();
     const { generation, revision } = this.search;
     const request = this.#peer.request("operation.start-item", {
@@ -176,12 +182,24 @@ export class Launcher {
     if (!offer || this.isUndoing) return false;
     this.isUndoing = true;
     this.#changed();
-    const request = this.#peer.request("operation.undo", { id: offer.id });
+    const request = this.#peer
+      .request("operation.undo", { id: offer.id })
+      .then((started) =>
+        started.kind === "done" && started.message == null
+          ? { ...started, message: UNDONE }
+          : started,
+      );
     void this.#finish(request, () => this.undo(offer)).then(() => {
       this.isUndoing = false;
       this.#changed();
     });
     return true;
+  }
+
+  /** Takes an old message away when something new starts. A way back stays for
+   * as long as it was promised. */
+  #tidyNote(): void {
+    if (!this.note?.undo) this.note = undefined;
   }
 
   closeNote(): void {
@@ -315,7 +333,7 @@ export class Launcher {
       this.#views.set(opened.view, new ViewModel(opened, this.#host));
       this.#open = [...this.#open.filter((id) => id !== opened.view), opened.view];
       this.asking = undefined;
-      this.note = undefined;
+      this.#tidyNote();
       this.#changed();
     });
     peer.on("view.changed", (changed) => {

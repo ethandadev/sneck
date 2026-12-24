@@ -17,6 +17,8 @@ export class Approval {
   /** Why the window cannot be used, or why the last answer did not count. */
   problem: Problem | undefined;
   card: ApprovalCard | undefined;
+  /** Goes up with every card that is shown, also when it is the same one. */
+  shows = 0;
   /** The card is still there to read, but nobody can answer it any more. */
   isOver = false;
   /** Presses do not count yet. */
@@ -29,6 +31,8 @@ export class Approval {
   readonly #watchers = new Set<() => void>();
   #version = 0;
   #timer: ReturnType<typeof setTimeout> | undefined;
+  /** The launcher has closed the card. */
+  #isClosed = false;
 
   constructor(link: Link) {
     this.#peer = new Peer(link);
@@ -36,6 +40,8 @@ export class Approval {
       // The time of the card before must not run out for this one.
       clearTimeout(this.#timer);
       this.card = card;
+      this.shows += 1;
+      this.#isClosed = false;
       this.isOver = false;
       this.isTaken = false;
       this.isDeaf = true;
@@ -44,7 +50,11 @@ export class Approval {
       this.#changed();
     });
     this.#peer.on("approval.close", ({ id }) => {
-      if (this.card?.id === id) this.#end();
+      if (this.card?.id !== id) return;
+      this.#isClosed = true;
+      // The answer that is on its way counts or not, and only its reply knows.
+      if (!this.answering) this.isOver = true;
+      this.#changed();
     });
   }
 
@@ -100,18 +110,12 @@ export class Approval {
         problem.code === "not-approved" &&
         (problem.reason === "held-too-short" || problem.reason === "too-early");
       if (this.card?.id === card.id) {
-        this.problem = problem;
         this.answering = undefined;
-        if (!goesOn) this.isOver = true;
+        this.isOver = !goesOn || this.#isClosed;
+        // How to answer better is of no use once the card is closed.
+        this.problem = goesOn && this.#isClosed ? undefined : problem;
       }
     }
-    this.#changed();
-  }
-
-  #end(): void {
-    if (this.isTaken) return;
-    this.isOver = true;
-    this.answering = undefined;
     this.#changed();
   }
 

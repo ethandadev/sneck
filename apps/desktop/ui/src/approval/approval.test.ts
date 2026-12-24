@@ -1,6 +1,6 @@
 import { CARD_DEAF_MS } from "@sneck/contracts";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { FakeCore } from "../fake/core";
+import { FakeCore, Refusal } from "../fake/core";
 import { makeCard } from "../fake/scenes";
 import { Approval, choicesOf } from "./approval";
 import { exactPieces } from "./exact";
@@ -78,6 +78,49 @@ describe("the approval card", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(approval.isOver).toBe(true);
     expect(answers).toEqual([]);
+  });
+
+  test("says that nothing ran only when that is known", async () => {
+    for (const [reply, expected] of [
+      [undefined, { isTaken: true, isOver: false, problem: undefined }],
+      ["held-too-short", { isTaken: false, isOver: true, problem: undefined }],
+      ["expired", { isTaken: false, isOver: true, problem: { reason: "expired" } }],
+    ] as const) {
+      const { core, approval } = await opened();
+      const card = makeCard("usual");
+      let finish = () => {};
+      core.on("approval.answer", () =>
+        new Promise((done, fail) => {
+          finish = () =>
+            reply ? fail(new Refusal({ code: "not-approved", reason: reply })) : done({});
+        }),
+      );
+      core.notify("approval.show", { card });
+      approval.shown(card.id);
+      await vi.advanceTimersByTimeAsync(CARD_DEAF_MS + 1);
+      void approval.answer("run-and-show");
+      await vi.advanceTimersByTimeAsync(1);
+      core.notify("approval.close", { id: card.id });
+      expect(approval.isOver).toBe(false);
+      finish();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(approval).toMatchObject(expected);
+    }
+  });
+
+  test("the same card can be shown again and answered", async () => {
+    const { core, approval, answers } = await opened();
+    const card = makeCard("usual");
+    for (const shows of [1, 2]) {
+      core.notify("approval.show", { card });
+      // The page is drawn anew for each of them, and so it reports each.
+      expect(approval.shows).toBe(shows);
+      approval.shown(card.id);
+      await vi.advanceTimersByTimeAsync(CARD_DEAF_MS + 1);
+    }
+    void approval.answer("skip");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(answers).toEqual(["skip"]);
   });
 
   test("nothing runs before the end was on the screen, and the rest works", () => {

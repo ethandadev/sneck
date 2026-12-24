@@ -328,12 +328,13 @@ function useMainKey(): boolean {
     const up = (event: KeyboardEvent) => {
       if (event.key === name) end();
     };
-    window.addEventListener("keydown", down);
+    // The desk stops every key that means something before it gets any further.
+    window.addEventListener("keydown", down, { capture: true });
     window.addEventListener("keyup", up);
     window.addEventListener("blur", end);
     return () => {
       end();
-      window.removeEventListener("keydown", down);
+      window.removeEventListener("keydown", down, { capture: true });
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", end);
     };

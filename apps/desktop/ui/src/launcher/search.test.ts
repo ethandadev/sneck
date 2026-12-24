@@ -128,6 +128,19 @@ describe("the search", () => {
     expect(ran).toEqual(["right"]);
   });
 
+  test("a press after a key that opens other rows waits for those", () => {
+    const { model } = searching();
+    const ran: string[] = [];
+    model.type("a");
+    model.whenCurrent(() => model.enter());
+    model.whenCurrent(() => ran.push(model.selected ?? "nothing"));
+    const [row] = rows("a") as [Row];
+    model.receive(results(1, [{ ...row, has_more: true }]));
+    expect(ran).toEqual([]);
+    model.receive(results(2, rows("copy it")));
+    expect(ran).toEqual(["copy it"]);
+  });
+
   test("a press never runs something for text that was typed later", () => {
     const { model } = searching();
     let ran = 0;

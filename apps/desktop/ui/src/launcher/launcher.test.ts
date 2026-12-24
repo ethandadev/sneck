@@ -123,6 +123,33 @@ describe("the main window", () => {
     expect(launcher.note).toBeUndefined();
   });
 
+  test("a way back stays while something else starts, and closes with a message", async () => {
+    const { core, launcher, openView } = await running();
+    const undo = { id: "u", what: "Renamed 12 files", until: 0 };
+    core.on("operation.start-item", ({ key }) =>
+      key === first.key ? { kind: "done", message: "Renamed 12 files", undo } : { kind: "done" },
+    );
+    core.on("operation.undo", () => ({ kind: "done" }));
+    await launcher.run(first);
+    await launcher.run(second);
+    openView("v");
+    expect(launcher.note?.undo?.id).toBe("u");
+    expect(launcher.undo()).toBe(true);
+    await settle();
+    expect(launcher.note?.undo).toBeUndefined();
+    expect(launcher.note?.text).toBe("It is as it was before");
+  });
+
+  test("asks nothing before the launcher has answered", async () => {
+    const core = new FakeCore("main-window");
+    const launcher = new Launcher(core);
+    launcher.search.type("early");
+    await launcher.start();
+    await settle();
+    expect(core.log.map(({ method }) => method)).toEqual(["hello", "search.query"]);
+    expect(core.log[1]?.params).toMatchObject({ text: "early" });
+  });
+
   test("a call that waits for a hold keeps waiting after a short one", async () => {
     const { core, launcher } = await running();
     const prepared = { id: "p", reach: "computer", hold_ms: 1200, call: {} } as never;

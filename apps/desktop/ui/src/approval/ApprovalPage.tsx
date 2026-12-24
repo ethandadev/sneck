@@ -33,7 +33,7 @@ export function ApprovalPage({ approval }: { approval: Approval }) {
       </Frame>
     );
   }
-  return <Card key={card.id} card={card} approval={approval} />;
+  return <Card key={approval.shows} card={card} approval={approval} />;
 }
 
 function Card({ card, approval }: { card: ApprovalCard; approval: Approval }) {

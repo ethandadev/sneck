@@ -4,12 +4,14 @@ import type { Link } from "../core/link";
 import { Peer, problemOf } from "../core/peer";
 import { explain } from "../core/problem";
 import { useSurroundings } from "../core/system";
-import { UndoStrip } from "../kit/Strip";
+import { UNDONE, UndoStrip } from "../kit/Strip";
 
 interface Shown {
   id: number;
   text: string;
-  undo: UndoOffer | undefined;
+  undo?: UndoOffer | undefined;
+  isUndoing?: boolean;
+  error?: string | undefined;
 }
 
 /** Says how something went after the launcher was hidden. It never takes the
@@ -17,16 +19,12 @@ interface Shown {
 export function StripPage({ link }: { link: Link }) {
   const [peer] = useState(() => new Peer(link));
   const [shown, setShown] = useState<Shown>();
-  const [undoing, setUndoing] = useState(false);
-  const [error, setError] = useState<string>();
   const surroundings = useSurroundings();
 
   useEffect(() => {
     let count = 0;
     const show = ({ message, undo }: ShowStrip) => {
       count += 1;
-      setUndoing(false);
-      setError(undefined);
       setShown({ id: count, text: message, undo: undo ?? undefined });
     };
     const stop = peer.on("strip.show", show);
@@ -37,31 +35,29 @@ export function StripPage({ link }: { link: Link }) {
   }, [peer]);
 
   if (!shown) return <div className="strip-window" />;
-  const { undo } = shown;
+  const { id, text, undo, isUndoing, error } = shown;
+  // A newer message stays, however the undo of this one goes.
+  const change = (next: Partial<Shown>) =>
+    setShown((now) => (now?.id === id ? { ...now, isUndoing: false, error: undefined, ...next } : now));
+  const takeBack = async (offer: UndoOffer) => {
+    change({ isUndoing: true });
+    try {
+      const started = await peer.request("operation.undo", { id: offer.id });
+      // This window cannot ask, so nothing was taken back.
+      if (started.kind === "needs-confirm") change({ error: "This cannot be undone from here" });
+      else change({ id: id + 0.5, text: started.message ?? UNDONE, undo: undefined });
+    } catch (problem) {
+      change({ error: explain(problemOf(problem), surroundings).title });
+    }
+  };
   return (
     <div className="strip-window">
       <UndoStrip
-        key={shown.id}
-        text={shown.text}
-        undoing={undoing}
+        key={id}
+        text={text}
+        undoing={isUndoing}
         error={error}
-        onUndo={
-          undo &&
-          (() => {
-            setUndoing(true);
-            setError(undefined);
-            peer
-              .request("operation.undo", { id: undo.id })
-              .then((started) => {
-                const message = started.kind === "needs-confirm" ? undefined : started.message;
-                setShown({ id: shown.id + 0.5, text: message ?? "It is as it was before", undo: undefined });
-              })
-              .catch((problem: unknown) => {
-                setError(explain(problemOf(problem), surroundings).title);
-              })
-              .finally(() => setUndoing(false));
-          })
-        }
+        onUndo={undo && (() => void takeBack(undo))}
         onEnd={() => setShown(undefined)}
       />
     </div>

@@ -34,9 +34,13 @@ export function Note({
   const { problem, undo, retry } = note;
   const explained = problem && explain(problem, surroundings);
   const isFailure = explained !== undefined && !explained.isPlain;
-  const { hold } = useCountdown(note.id, () => {
-    if (!isFailure) onClose();
-  });
+  const hold = useCountdown(
+    note.id,
+    () => {
+      if (!isFailure) onClose();
+    },
+    undoing,
+  );
   const tone: Tone = isFailure ? "danger" : "plain";
   return (
     <div className="note" data-part {...hold}>

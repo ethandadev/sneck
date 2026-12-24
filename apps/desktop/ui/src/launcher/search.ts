@@ -222,12 +222,17 @@ export class SearchModel {
     this.#changed();
   }
 
+  /** Runs what was pressed for these rows. If one of the keys asks for other
+   * rows, those after it wait for them. */
   #catchUp(): void {
     const waiting = this.#waiting;
     this.#waiting = [];
-    for (const { run, at } of waiting) {
-      if (this.#host.now() - at <= PATIENCE_MS) run();
+    while (this.isCurrent) {
+      const next = waiting.shift();
+      if (!next) return;
+      if (this.#host.now() - next.at <= PATIENCE_MS) next.run();
     }
+    this.#waiting = waiting;
   }
 
   #changed(): void {
