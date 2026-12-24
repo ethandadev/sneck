@@ -19,7 +19,9 @@ const script = fileURLToPath(new URL("../install/install-windows.ps1", import.me
 const driver = fileURLToPath(new URL("install-windows.ps1", import.meta.url));
 const windows = process.platform === "win32";
 const powershell = windows ? "powershell.exe" : process.env.SNECK_TEST_PWSH ?? "pwsh";
-const skip = spawnSync(powershell, ["-NoProfile", "-Command", "exit 0"]).status === 0 ? false : "there is no PowerShell";
+const works = spawnSync(powershell, ["-NoProfile", "-Command", "exit 0"]).status === 0;
+// GitHub's Macs have pwsh too, but what a Mac does with this script proves nothing.
+const skip = process.platform === "darwin" ? "script for Windows" : !works && "there is no PowerShell";
 
 function setUp() {
   const folder = temporaryFolder();
