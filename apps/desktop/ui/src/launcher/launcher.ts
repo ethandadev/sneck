@@ -243,18 +243,16 @@ export class Launcher {
     nextGeneration: () => (this.#generation += 1),
     generation: () => this.#generation,
     now: () => performance.now(),
-    use: (view, handler, value) => {
+    use: (view, handler, value, runs) => {
       const generation = this.#generation;
-      const runs = value.kind !== "value";
       if (runs) view.setWorking(handler, true);
       const request = this.#peer.request("view.used", {
         event: { view: view.id, handler, generation, value },
       });
-      void this.#finish(request, runs ? () => this.#host.use(view, handler, value) : undefined).then(
-        () => {
-          if (runs) view.setWorking(handler, false);
-        },
-      );
+      const again = runs ? () => this.#host.use(view, handler, value, runs) : undefined;
+      void this.#finish(request, again).then(() => {
+        if (runs) view.setWorking(handler, false);
+      });
     },
   };
 

@@ -1,6 +1,5 @@
 import { Check, ChevronDown, Search } from "lucide-react";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
-import { whenLeaving } from "../core/leaving";
 import { useKeys } from "../keys/desk";
 import type { FieldIds } from "./Field";
 import { Icon } from "./Icon";
@@ -27,7 +26,6 @@ interface Props extends Partial<FieldIds> {
   /** Offers a field to find an option. */
   search?: { hint: string; onType?: ((text: string) => void) | undefined; ownerFilters: boolean };
   loading?: boolean;
-  onLeave?: (() => void) | undefined;
   /** Opens it from outside whenever this changes. */
   openRequest?: number;
   /** The words of the button, for a select without a visible label. */
@@ -46,7 +44,6 @@ export function Select({
   hint = "Choose",
   search,
   loading = false,
-  onLeave,
   openRequest = 0,
   name,
   children,
@@ -92,7 +89,6 @@ export function Select({
     if (text !== "") search?.onType?.("");
     const back = before.current?.isConnected ? before.current : button.current;
     back?.focus();
-    if (back !== button.current && onLeave) whenLeaving(onLeave);
   };
   const choose = (option: Option) => {
     // Choosing what is chosen already changes nothing.
@@ -154,9 +150,6 @@ export function Select({
         onClick={() => (isOpen ? close() : open())}
         onKeyDown={(event) => {
           if (event.key === "ArrowDown" && !isOpen && event.altKey) open();
-        }}
-        onBlur={() => {
-          if (!isOpen && onLeave) whenLeaving(onLeave);
         }}
       >
         {children ?? (

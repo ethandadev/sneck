@@ -1,6 +1,5 @@
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { type Ref, useEffect, useRef, useState } from "react";
-import { whenLeaving } from "../core/leaving";
 import { useKeys } from "../keys/desk";
 import { Button } from "./Button";
 import {
@@ -16,7 +15,7 @@ import {
   weekday,
   writeDay,
 } from "./dates";
-import { type FieldIds, hasLeft, TextInput } from "./Field";
+import { type FieldIds, TextInput } from "./Field";
 import { Popup } from "./Popup";
 
 interface Props extends Partial<FieldIds> {
@@ -25,9 +24,10 @@ interface Props extends Partial<FieldIds> {
   withTime: boolean;
   earliest?: string | undefined;
   latest?: string | undefined;
+  /** Goes up when what is typed has to go, also if the value stays the same. */
+  resets?: number;
   /** Gets only what is a date or empty. */
   onChange: (value: string) => void;
-  onLeave?: (() => void) | undefined;
   /** What is typed is no date, or a date again. */
   onProblem?: (problem: string | undefined) => void;
   ref?: Ref<HTMLInputElement>;
@@ -39,8 +39,8 @@ export function DateInput({
   withTime,
   earliest,
   latest,
+  resets = 0,
   onChange,
-  onLeave,
   onProblem,
   ref,
   ...ids
@@ -52,16 +52,18 @@ export function DateInput({
   const anchor = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const sent = useRef(value);
+  const lastReset = useRef(resets);
 
   // The owner put another date in.
   useEffect(() => {
-    if (value === sent.current) return;
+    if (value === sent.current && resets === lastReset.current) return;
     sent.current = value;
+    lastReset.current = resets;
     const next = readDate(value);
     setDayText(next ? writeDay(next.day) : "");
     setTimeText(next?.time ?? "");
     onProblem?.(undefined);
-  }, [value, onProblem]);
+  }, [value, resets, onProblem]);
 
   const change = (nextDay: string, nextTime: string) => {
     setDayText(nextDay);
@@ -80,13 +82,7 @@ export function DateInput({
   const typed = readDate(dayText)?.day;
 
   return (
-    <div
-      ref={anchor}
-      className="date"
-      onBlur={(event) => {
-        if (hasLeft(event) && !isOpen && onLeave) whenLeaving(onLeave);
-      }}
-    >
+    <div ref={anchor} className="date">
       <div className="date-fields">
         <TextInput
           {...ids}

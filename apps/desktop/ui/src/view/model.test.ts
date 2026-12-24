@@ -194,6 +194,65 @@ describe("the fields of a view", () => {
     expect(model.focus?.id).toBe(node.id);
   });
 
+  test("a reset wins over everything that was typed and over the value from last time", () => {
+    const fields = { place: { value: "last time", is_date: false } };
+    const kept = { view: "v", search: null, selected: null, fields };
+    const start = [draft("form", { on_change: "all" }, [name({ default: "Hall", on_change: "h" })])];
+    const { model, used, apply } = opened(start, kept);
+    const [root, node] = field(model);
+    expect(model.field(root, node)).toBe("last time");
+    const seen = model.generation();
+    model.setField(root, node, "typed");
+    model.setFieldProblem(root, node, "Half a date");
+    model.leaveField(root, node);
+    used.length = 0;
+    // The owner had not seen the typing yet.
+    expect(apply([{ change: "reset", id: node.id }], seen)).toBe(true);
+    expect(model.field(root, node)).toBe("Hall");
+    expect(model.fieldProblem(root, node)).toBeUndefined();
+    expect(model.checkForm(root)).toBe(true);
+    expect(model.resetsOf(root, node)).toBe(1);
+    expect(used).toEqual([
+      { handler: "h", value: { kind: "value", value: "Hall" } },
+      { handler: "all", value: { kind: "form", values: { place: "Hall" } } },
+    ]);
+    used.length = 0;
+    apply([{ change: "reset", id: node.id }]);
+    expect(model.resetsOf(root, node)).toBe(2);
+    expect(used).toEqual([]);
+  });
+
+  test("a reset happens after all other changes and shows the value of the owner first", () => {
+    const { model, apply } = opened([draft("form", {}, [name({ default: "Hall" })])]);
+    const [root, node] = field(model);
+    model.setField(root, node, "typed");
+    const changes: ViewChange[] = [
+      { change: "reset", id: node.id },
+      { change: "put", node: { ...node, value: "Door" } as Node },
+    ];
+    expect(apply(changes, 0)).toBe(true);
+    expect(model.field(...field(model))).toBe("Door");
+  });
+
+  test("only a field can start over", () => {
+    const { model, apply } = opened([draft("form", {}, [name()])]);
+    expect(apply([{ change: "reset", id: (model.page as Node).id }])).toBe(false);
+    expect(apply([{ change: "reset", id: 42 }])).toBe(false);
+  });
+
+  test("tells the owner what a field holds when the keyboard comes and goes", () => {
+    const { model, used } = opened([
+      draft("form", {}, [name({ default: "Hall", on_focus: "in", on_leave: "out" })]),
+    ]);
+    model.enterField(...field(model));
+    model.leaveField(...field(model));
+    const value = { kind: "value", value: "Hall" };
+    expect(used).toEqual([
+      { handler: "in", value },
+      { handler: "out", value },
+    ]);
+  });
+
   test("never gives back what is in a secret field", () => {
     const { model } = opened([
       draft("form", {}, [name(), draft("text-field", { name: "word", secret: true } as never)]),

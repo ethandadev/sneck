@@ -78,7 +78,7 @@ export class OpenSample {
   #toasts = 0;
   #changes: ViewChange[] = [];
   #pages: NodeId[] = [];
-  readonly #menus = new Map<string, Node>();
+  readonly #nodes = new Map<NodeId, Node>();
 
   constructor(core: FakeCore, id: ViewId, sample: SampleView) {
     this.#core = core;
@@ -112,15 +112,25 @@ export class OpenSample {
   /** Puts other actions into the menu with this title, a while after it asked. */
   fill(title: string, actions: Draft[]): void {
     setTimeout(() => {
-      const menu = this.#menus.get(title);
+      const menu = this.find((node) => node.kind === "panel-menu" && node.title === title);
       if (!menu) return;
       const children = actions.map((action) => this.#put(action));
-      this.#changes.push({ change: "put", node: { ...menu, loading: false, children } as Node });
+      this.change({ change: "put", node: { ...menu, loading: false, children } as Node });
       this.flush();
     }, 200);
   }
 
+  /** Every part that fits, as it was sent last. */
+  all(fits: (node: Node) => boolean): Node[] {
+    return [...this.#nodes.values()].filter(fits);
+  }
+
+  find(fits: (node: Node) => boolean): Node | undefined {
+    return this.all(fits)[0];
+  }
+
   change(change: ViewChange): void {
+    if (change.change === "put") this.#nodes.set(change.node.id, change.node);
     this.#changes.push(change);
   }
 
@@ -153,9 +163,7 @@ export class OpenSample {
   #put({ kind, props, children }: Draft): NodeId {
     const id = this.#next++;
     const ids = children.map((child) => this.#put(child));
-    const node = { ...props, kind, id, children: ids } as Node;
-    if (node.kind === "panel-menu") this.#menus.set(node.title, node);
-    this.#changes.push({ change: "put", node });
+    this.change({ change: "put", node: { ...props, kind, id, children: ids } as Node });
     return id;
   }
 }

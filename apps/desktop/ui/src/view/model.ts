@@ -56,7 +56,9 @@ export interface Host {
   /** One more than every number before it. */
   nextGeneration(): Generation;
   generation(): Generation;
-  use(view: ViewModel, handler: HandlerId, value: EventValue): void;
+  /** Something that `runs` is shown as working until it has answered, and can
+   * be tried again. */
+  use(view: ViewModel, handler: HandlerId, value: EventValue, runs: boolean): void;
   now(): number;
 }
 
@@ -80,6 +82,8 @@ export class ViewModel {
   readonly #kept: Kept | undefined;
   readonly #fields = new Map<string, Held<Value>>();
   readonly #problems = new Map<string, { text: string; isShown: boolean }>();
+  /** How often the owner started a field over. */
+  readonly #resets = new Map<string, number>();
   readonly #texts = new Map<NodeId, Held<string>>();
   readonly #selections = new Map<NodeId, Selection>();
   readonly #groups = new Map<NodeId, { nodes: Nodes; text: string; groups: Group[] }>();
@@ -119,8 +123,12 @@ export class ViewModel {
     if (update.revision !== this.#revision + 1) return false;
     const next = changed(this.nodes, this.roots, update);
     if (!next) return false;
-    const { nodes, roots, focused } = next;
+    const { nodes, roots, focused, resets } = next;
     if (focused !== undefined && !nodes.has(focused)) return false;
+    for (const id of resets) {
+      const node = nodes.get(id);
+      if (!node || !isField(node)) return false;
+    }
     this.#revision = update.revision;
     this.#answered = Math.max(this.#answered, update.generation);
     this.nodes = nodes;
@@ -133,7 +141,7 @@ export class ViewModel {
     if (focused !== undefined) {
       this.focus = { id: focused, count: (this.focus?.count ?? 0) + 1 };
     }
-    this.#follow(update);
+    this.#follow(update, resets);
     this.#changed();
     return true;
   }
@@ -160,11 +168,18 @@ export class ViewModel {
     const generation = this.#host.nextGeneration();
     this.#fields.set(`${root}:${node.name}`, { value, changedAt: generation });
     if (node.on_change) this.use(node.on_change, { kind: "value", value });
-    const form = this.nodes.get(root);
-    if (form?.kind === "form" && form.on_change) {
-      this.use(form.on_change, { kind: "form", values: this.formValues(root) });
-    }
+    this.#reportForm(root);
     this.#changed();
+  }
+
+  /** Goes up whenever a control has to forget what was typed in it, also if the
+   * value of its field stays the same. */
+  resetsOf(root: NodeId, node: FieldNode): number {
+    return this.#resets.get(`${root}:${node.name}`) ?? 0;
+  }
+
+  enterField(root: NodeId, node: FieldNode): void {
+    if (node.on_focus) this.use(node.on_focus, { kind: "value", value: this.field(root, node) });
   }
 
   leaveField(root: NodeId, node: FieldNode): void {
@@ -290,7 +305,12 @@ export class ViewModel {
   // Events.
 
   use(handler: HandlerId, value: EventValue): void {
-    this.#host.use(this, handler, value);
+    this.#host.use(this, handler, value, value.kind !== "value");
+  }
+
+  /** Runs an action that gets one value, such as a date. */
+  run(handler: HandlerId, value: Value): void {
+    this.#host.use(this, handler, { kind: "value", value }, true);
   }
 
   /** Tells the owner a text that it answers with other things to choose from.
@@ -348,18 +368,30 @@ export class ViewModel {
     if (list.on_select) this.use(list.on_select, { kind: "value", value: key ?? "" });
   }
 
+  #reportForm(root: NodeId): void {
+    const form = this.nodes.get(root);
+    if (form?.kind === "form" && form.on_change) {
+      this.use(form.on_change, { kind: "form", values: this.formValues(root) });
+    }
+  }
+
   #first(list: Collection): string | undefined {
     return this.groups(list)[0]?.items[0]?.key;
   }
 
   /** Brings what the owner holds back into place after an update, unless the
-   * person has changed it since the event that the update answers. */
-  #follow(update: ViewUpdate): void {
+   * person has changed it since the event that the update answers. A field that
+   * starts over follows in any case. */
+  #follow(update: ViewUpdate, resets: ReadonlySet<NodeId>): void {
     const isNewer = (held: Held<unknown> | undefined) =>
       held !== undefined && held.changedAt > update.generation;
     for (const root of this.roots) {
+      let isOther = false;
       for (const node of walk(this.nodes, root)) {
-        if (isField(node)) this.#followField(root, node, isNewer);
+        if (isField(node)) {
+          if (resets.has(node.id)) isOther = this.#resetField(root, node) || isOther;
+          else this.#followField(root, node, isNewer);
+        }
         if (node.kind === "list" || node.kind === "grid") {
           const text = node.search?.text;
           const held = this.#texts.get(node.id);
@@ -372,11 +404,25 @@ export class ViewModel {
           this.#followSelection(node, root, update, isNewer);
         }
       }
+      if (isOther) this.#reportForm(root);
     }
     const known = (id: NodeId) => this.nodes.has(id);
     for (const map of [this.#texts, this.#selections, this.#groups]) {
       for (const id of [...map.keys()]) if (!known(id)) map.delete(id);
     }
+  }
+
+  /** Puts a field back to its start. True if something else was in it. */
+  #resetField(root: NodeId, node: FieldNode): boolean {
+    const key = `${root}:${node.name}`;
+    const held = this.#fields.get(key);
+    const { value, byWindow } = startOf(this.nodes, node, undefined);
+    this.#fields.set(key, { value, changedAt: held?.changedAt ?? 0 });
+    this.#problems.delete(key);
+    this.#resets.set(key, (this.#resets.get(key) ?? 0) + 1);
+    const isOther = held ? JSON.stringify(held.value) !== JSON.stringify(value) : byWindow;
+    if (isOther && node.on_change) this.use(node.on_change, { kind: "value", value });
+    return isOther;
   }
 
   #followField(
@@ -541,16 +587,24 @@ export function panelOf(model: ViewModel): Extract<Node, { kind: "action-panel" 
   return childOf(nodes, page, "action-panel");
 }
 
+interface Next {
+  nodes: Nodes;
+  roots: readonly NodeId[];
+  focused: NodeId | undefined;
+  resets: ReadonlySet<NodeId>;
+}
+
 /** Applies the changes to a copy and drops what no page leads to any more.
  * Nothing if a node is named that was never sent or that stands in two places. */
 function changed(
   oldNodes: Nodes,
   oldRoots: readonly NodeId[],
   { changes }: ViewUpdate,
-): { nodes: Nodes; roots: readonly NodeId[]; focused: NodeId | undefined } | undefined {
+): Next | undefined {
   let nodes: Map<NodeId, Node> | undefined;
   let roots = oldRoots;
   let focused: NodeId | undefined;
+  const resets = new Set<NodeId>();
   for (const change of changes) {
     if (change.change === "put") {
       nodes ??= new Map(oldNodes);
@@ -565,9 +619,11 @@ function changed(
       roots = change.ids;
     } else if (change.change === "focus") {
       focused = change.id;
+    } else if (change.change === "reset") {
+      resets.add(change.id);
     }
   }
-  if (!nodes) return { nodes: oldNodes, roots, focused };
+  if (!nodes) return { nodes: oldNodes, roots, focused, resets };
   const reached = new Set<NodeId>();
   const open = [...roots];
   for (let id = open.pop(); id !== undefined; id = open.pop()) {
@@ -577,5 +633,5 @@ function changed(
     open.push(...node.children);
   }
   for (const id of nodes.keys()) if (!reached.has(id)) nodes.delete(id);
-  return { nodes, roots, focused };
+  return { nodes, roots, focused, resets };
 }

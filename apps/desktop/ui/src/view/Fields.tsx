@@ -1,6 +1,6 @@
 import type { Value } from "@sneck/contracts";
 import { Bold, FileText, Folder, Italic, Link, List, Plus, X } from "lucide-react";
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type FocusEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { whenLeaving } from "../core/leaving";
 import { useSurroundings } from "../core/system";
 import { Button } from "../kit/Button";
@@ -20,10 +20,34 @@ function useField(node: FieldNode) {
   return {
     value: model.field(root, node),
     error: model.fieldProblem(root, node) ?? node.error,
+    resets: model.resetsOf(root, node),
     set: (value: Value) => model.setField(root, node, value),
-    leave: () => model.leaveField(root, node),
     setProblem: (problem: string | undefined) => model.setFieldProblem(root, node, problem),
     showProblem: () => model.showFieldProblem(root, node),
+  };
+}
+
+/** Tells the view when the keyboard comes into a field and when it goes. The menu
+ * of a field lies elsewhere in the page and still belongs to it, and React
+ * passes its events on to here. */
+function useKeyboardIn(node: FieldNode) {
+  const { model, root } = useView();
+  const isIn = useRef(false);
+  return {
+    onFocus: () => {
+      if (isIn.current) return;
+      isIn.current = true;
+      // A press leaves the field before only when it is over.
+      whenLeaving(() => model.enterField(root, node));
+    },
+    onBlur: ({ currentTarget, relatedTarget }: FocusEvent<HTMLElement>) => {
+      const belongs = (place: EventTarget | null) =>
+        place instanceof Element &&
+        (currentTarget.contains(place) || place.closest(".popup") !== null);
+      if (belongs(relatedTarget) || belongs(document.activeElement)) return;
+      isIn.current = false;
+      whenLeaving(() => model.leaveField(root, node));
+    },
   };
 }
 
@@ -46,15 +70,16 @@ function useAskedFocus(node: FieldNode, box: RefObject<HTMLElement | null>): voi
 
 /** One field of a form with its label. */
 export function FormField({ node, leaves }: { node: FieldNode; leaves: boolean }) {
-  const { error, value, set, leave, setProblem } = useField(node);
+  const { error, value, set, setProblem } = useField(node);
   const box = useRef<HTMLDivElement>(null);
+  const keyboard = useKeyboardIn(node);
   useAskedFocus(node, box);
   // What was wrong is gone with the field, and it must not keep the form back.
   const forget = useRef(setProblem);
   useEffect(() => () => forget.current(undefined), []);
   if (node.kind === "checkbox") {
     return (
-      <div ref={box} className="field-frame">
+      <div ref={box} className="field-frame" {...keyboard}>
         <Field label={undefined} info={node.info} error={error} leaves={leaves}>
           {(ids) => (
             <>
@@ -62,7 +87,6 @@ export function FormField({ node, leaves }: { node: FieldNode; leaves: boolean }
               <Checkbox
                 checked={value === true}
                 onChange={set}
-                onLeave={leave}
                 describedBy={ids["aria-describedby"]}
                 isInvalid={ids["aria-invalid"] === true}
               >
@@ -75,7 +99,7 @@ export function FormField({ node, leaves }: { node: FieldNode; leaves: boolean }
     );
   }
   return (
-    <div ref={box} className="field-frame">
+    <div ref={box} className="field-frame" {...keyboard}>
       <Field label={node.label} info={node.info} error={error} leaves={leaves}>
         {(ids) => <Control node={node} ids={ids} />}
       </Field>
@@ -84,7 +108,7 @@ export function FormField({ node, leaves }: { node: FieldNode; leaves: boolean }
 }
 
 function Control({ node, ids }: { node: Exclude<FieldNode, NodeOf<"checkbox">>; ids: FieldIds }) {
-  const { value, set, leave, setProblem } = useField(node);
+  const { value, set, setProblem, resets } = useField(node);
   switch (node.kind) {
     case "text-field":
       return <TextControl node={node} ids={ids} />;
@@ -96,8 +120,8 @@ function Control({ node, ids }: { node: Exclude<FieldNode, NodeOf<"checkbox">>; 
           withTime={node.with_time}
           earliest={node.earliest ?? undefined}
           latest={node.latest ?? undefined}
+          resets={resets}
           onChange={set}
-          onLeave={leave}
           onProblem={setProblem}
         />
       );
@@ -111,14 +135,13 @@ function Control({ node, ids }: { node: Exclude<FieldNode, NodeOf<"checkbox">>; 
 }
 
 function TextControl({ node, ids }: { node: NodeOf<"text-field">; ids: FieldIds }) {
-  const { value, set, leave } = useField(node);
+  const { value, set } = useField(node);
   const area = useRef<HTMLTextAreaElement>(null);
   const text = String(value);
   const shared = {
     ...ids,
     value: text,
     onChange: set,
-    onLeave: leave,
     hint: node.hint ?? undefined,
     "aria-label": node.label ? undefined : (node.hint ?? "Text"),
   };
@@ -171,8 +194,17 @@ function useOptions(node: NodeOf<"dropdown"> | NodeOf<"tag-picker">): Option[] {
   }));
 }
 
+/** The choice at the end of the search line of a list. */
+export function HeadDropdown(props: { node: NodeOf<"dropdown">; openRequest: number }) {
+  return (
+    <div {...useKeyboardIn(props.node)}>
+      <DropdownControl {...props} />
+    </div>
+  );
+}
+
 /** One choice, in a form or at the end of the search line. */
-export function DropdownControl({
+function DropdownControl({
   node,
   ids = {},
   openRequest,
@@ -182,7 +214,7 @@ export function DropdownControl({
   openRequest?: number;
 }) {
   const { model } = useView();
-  const { value, set, leave } = useField(node);
+  const { value, set } = useField(node);
   const options = useOptions(node);
   const { search } = node;
   const handler = search?.on_change;
@@ -192,7 +224,6 @@ export function DropdownControl({
       options={options}
       value={[String(value)]}
       onChoose={set}
-      onLeave={leave}
       loading={node.loading && options.length === 0}
       name={ids["aria-labelledby"] ? undefined : (node.label ?? node.info ?? "Filter")}
       openRequest={openRequest ?? 0}
@@ -214,7 +245,7 @@ function asTexts(value: Value): string[] {
 }
 
 function TagControl({ node, ids }: { node: NodeOf<"tag-picker">; ids: FieldIds }) {
-  const { value, set, leave } = useField(node);
+  const { value, set } = useField(node);
   const options = useOptions(node);
   const chosen = asTexts(value);
   const toggle = (one: string) =>
@@ -241,7 +272,6 @@ function TagControl({ node, ids }: { node: NodeOf<"tag-picker">; ids: FieldIds }
         value={chosen}
         several
         onChoose={toggle}
-        onLeave={leave}
         search={{ hint: "Find a choice", ownerFilters: false }}
         name={node.label ? undefined : (node.hint ?? "Choices")}
       >
@@ -266,9 +296,10 @@ function TakeAway({ what, onPress }: { what: string; onPress: () => void }) {
 /** Full paths to type or paste. Sneck has no dialog for it yet, and the field
  * says how to get a path. */
 function FileControl({ node, ids }: { node: NodeOf<"file-picker">; ids: FieldIds }) {
-  const { value, set, leave, setProblem, showProblem } = useField(node);
+  const { value, set, setProblem, showProblem, resets } = useField(node);
   const { system } = useSurroundings();
   const [text, setText] = useState("");
+  useEffect(() => setText(""), [resets]);
   const paths = asTexts(value);
   const what = !node.files ? "folder" : node.folders ? "file or folder" : "file";
   const isFull = (path: string) =>
@@ -299,12 +330,8 @@ function FileControl({ node, ids }: { node: NodeOf<"file-picker">; ids: FieldIds
     <div
       className="picked"
       onBlur={(event) => {
-        if (!hasLeft(event)) return;
-        whenLeaving(() => {
-          // Nobody types a path to leave it out.
-          latest.current();
-          leave();
-        });
+        // Nobody types a path to leave it out.
+        if (hasLeft(event)) whenLeaving(() => latest.current());
       }}
     >
       {paths.length > 0 && (

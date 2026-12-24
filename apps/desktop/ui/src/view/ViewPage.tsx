@@ -13,7 +13,7 @@ import { EmptyState, FailedLine, FailedState, Skeleton } from "../kit/State";
 import { AlertPage } from "./AlertPage";
 import { type Primary, primaryOf } from "./actions";
 import { DetailPage, Part } from "./Details";
-import { DropdownControl, firstControl, FormField } from "./Fields";
+import { firstControl, FormField, HeadDropdown } from "./Fields";
 import { GridItems } from "./Grid";
 import { type ItemsHandle, ListItems, statusOf } from "./Items";
 import { isSettled, panelOf, type ViewModel } from "./model";
@@ -122,6 +122,7 @@ function Page({ onLeave, onUndo, onAskPermission, onReopen, note, cover }: ViewP
 
   const title = (page && "title" in page && page.title) || model.title;
   const footed = !rowIsBar && primary !== undefined;
+  const dropdown = list && childOf(model.nodes, list, "dropdown");
   return (
     <Frame
       dashed={model.isExtension}
@@ -134,15 +135,7 @@ function Page({ onLeave, onUndo, onAskPermission, onReopen, note, cover }: ViewP
     >
       <Head
         onBack={onLeave}
-        end={
-          list &&
-          dropdownOf(tools, list) && (
-            <DropdownControl
-              node={dropdownOf(tools, list) as NodeOf<"dropdown">}
-              openRequest={openChoice}
-            />
-          )
-        }
+        end={dropdown && <HeadDropdown node={dropdown} openRequest={openChoice} />}
         sentence={
           model.toast ? (
             <ToastLine
@@ -230,10 +223,6 @@ function Page({ onLeave, onUndo, onAskPermission, onReopen, note, cover }: ViewP
 
 function placeOf(kind: string | undefined): Place {
   return kind === "grid" || kind === "form" || kind === "detail" ? kind : "list";
-}
-
-function dropdownOf({ model }: ViewTools, list: Collection): NodeOf<"dropdown"> | undefined {
-  return childOf(model.nodes, list, "dropdown");
 }
 
 function Sentence({ primary }: { primary: Primary | undefined }) {

@@ -167,12 +167,11 @@ type AreaProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "onChange" | 
 export function TextArea({
   value,
   onChange,
-  onLeave,
   hint,
   exact = false,
   ref,
   ...rest
-}: Omit<TextProps, "ref" | "secret"> & AreaProps & { ref?: Ref<HTMLTextAreaElement> }) {
+}: Omit<TextProps, "ref" | "secret" | "onLeave"> & AreaProps & { ref?: Ref<HTMLTextAreaElement> }) {
   return (
     <textarea
       {...rest}
@@ -186,7 +185,6 @@ export function TextArea({
       autoCapitalize="off"
       spellCheck={false}
       onChange={(event) => onChange(event.currentTarget.value)}
-      onBlur={() => onLeave && whenLeaving(onLeave)}
     />
   );
 }
