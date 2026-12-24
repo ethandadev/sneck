@@ -2,6 +2,7 @@ use serde_json::json;
 use sneck_contracts::message::common::{Cancel, Hello, Welcome};
 use sneck_contracts::message::extension::view::{ExtensionToastChanged, ExtensionToastClosed};
 use sneck_contracts::message::extension::window::{MessageGone, NextOpen, SayBriefly};
+use sneck_contracts::message::interface::app::{LauncherCommand, RunLauncherCommand};
 use sneck_contracts::message::interface::approval::{AnswerApproval, AnswerResult, ResultShown};
 use sneck_contracts::message::interface::strip::{
     HIGHEST_STRIP, ShowStrip, StripGone, StripOffer, StripSize,
@@ -105,6 +106,36 @@ fn only_the_window_that_shows_a_message_reports_on_it() {
     assert_eq!(RestartView::SENDERS, [Party::MainWindow]);
     assert_eq!(MessageGone::SENDERS, [Party::Launcher]);
     assert_eq!(ExtensionToastClosed::SENDERS, [Party::Launcher]);
+}
+
+/// Anything else that could send this could end Sneck, and any other word could
+/// be taken for an action.
+#[test]
+fn only_two_windows_have_the_launchers_own_menu() {
+    use Party::{MainWindow, SettingsWindow};
+    assert_eq!(RunLauncherCommand::SENDERS, [MainWindow, SettingsWindow]);
+    for channel in [Channel::Extension, Channel::Builder] {
+        assert!(channel.method(RunLauncherCommand::METHOD).is_none());
+    }
+    let run = |command: &str| {
+        let message = Json(json!({"command": command}));
+        let read = read::<RunLauncherCommand>(MainWindow, message);
+        read.map(|run| run.command)
+    };
+    for (word, command) in [
+        ("open-settings", LauncherCommand::OpenSettings),
+        ("check-for-update", LauncherCommand::CheckForUpdate),
+        ("quit", LauncherCommand::Quit),
+    ] {
+        assert_eq!(run(word), Ok(command));
+    }
+    for other in ["", "Quit", "restart", "empty-trash", "flip-a-coin"] {
+        let refused = run(other);
+        assert!(
+            matches!(refused, Err(Problem::BadMessage { .. })),
+            "{other}"
+        );
+    }
 }
 
 /// Otherwise a long message of an extension could cover the screen.

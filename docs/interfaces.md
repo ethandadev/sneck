@@ -60,7 +60,7 @@ A handler gets everything through `Context`: the platform, the clock, chance, sa
 
 **Time.** `timeout_ms` is for the work of an operation and never over an hour. An operation can wait for the person to pick something or to answer a question of the system, for the end of a text that is read aloud, or for the computer to wake. The guard measures that time by the methods that were called, and `Context::waited` says how much it is so far. The launcher takes it off what has passed before it calls an operation stuck. Nobody writes a day as a limit, and no entry has to say that it waits.
 
-The guard limits mistakes in our own actions and what a model or an extension can talk them into. It goes by what a call names and not by what a handler has in mind, and it cannot hold back code that calls the system without it. During `prepare` it lets everything in `reads` through and cannot tell whether the call will say so. Reviews have to look for both.
+The guard limits mistakes in our own actions and what a model or an extension can talk them into. It goes by what a call names and not by what a handler has in mind, and it cannot hold back code that calls the system without it. In the actions, `crates/actions/clippy.toml` refuses code that goes past the guard, such as opening a file, starting a program, or asking for the time or for chance without the `Context`. It knows only the libraries in its list, so whoever brings a new one into the actions adds what goes past the guard there. During `prepare` the guard lets everything in `reads` through and cannot tell whether the call will say so. Reviews have to look for that.
 
 `crates/contracts/tests/sketches` has actions 10, 18, 27, 33, 41, 62, 71 and 97 written this way, with tests. They show the shape and are not the shipped actions. `bypasses.rs` in the same folder has one test for each way around the approval that was found so far. Two of them show a rule that other code has to keep: `Paste` in `crates/platform` compares the number of the clipboard, and the launcher compares `revision`.
 
@@ -82,7 +82,7 @@ Web and mail links are ASCII only, so that no letter hides or only looks like an
 
 A file can stand for something else too, such as a `.url`, `.webloc` or `.lnk` file. Nobody sees where it leads before it opens. `is_link_file` knows them by their endings, and every `FileKind::Link` counts too, because it can lead to one of them. A call that opens one reaches `unseen`, also if its entry says less, so the row of such a file says `unseen` before the person presses Enter. For a model `Operation::check` refuses the call before there is a card, and the sentence says why. What a link in a folder leads to can be opened by its own path. The list is not complete, and a program or a script does what it wants anyway once it is open.
 
-A quick link can have `{text}` where the typed words go. `LinkKind::of_template` checks one before anybody has typed something, for the form and for `offer.quick-link`. It tries a word, a number and a host name in that place, so `http://localhost:{text}` counts as a web link. `LinkKind::of` checks the finished link when it opens.
+A quick link can have `{text}` where the typed words go. `LinkKind::of_template` checks one before anybody has typed something, for the form and for `offer.quick-link`. It tries a number and a host name in that place, so `http://localhost:{text}` counts as a web link. `LinkKind::of` checks the finished link when it opens.
 
 Which app opens a link is a question for the system too, so the guard refuses it for a link that nobody may open, also in `prepare`.
 
@@ -124,6 +124,8 @@ An extension writes there with `window.say`, with up to two buttons. For each me
 
 The launcher starts each extension process in a process group of its own on macOS, and in a job object of its own on Windows that ends everything in it when it closes. When the process has ended, for whatever reason, the launcher ends the whole group or job. So a program that an extension started ends with the command, also one that is meant to go on, such as one that keeps the computer awake. No message names such programs, and the documentation for extensions says that they end. On macOS a program can leave its group, for example one that Node starts with `detached`. Nothing here finds that one.
 
+`app.run` is the launcher's own menu. `LauncherCommand` is its whole list: open the settings, check for an update, and quit. The tray icon and the menu bar icon get the same list. These are no actions, so they are not in the catalog, and no action, extension or model can ask for one. Only the main window and the settings window send it, and the words of their menus are their own. A check for an update goes online, so the window marks it as leaving, and it installs nothing.
+
 With `offer.quick-link` and `offer.snippet` an extension fills in the launcher's own form for a new one. The form names the extension, and only the person saves it.
 
 `command.launch` runs only what Sneck has. For a command in the menu bar it runs nothing and answers `Unsupported`, whether the person or a schedule wants it.
@@ -155,7 +157,7 @@ The builder never compiles Swift or Rust. The launcher names such parts in `preb
 
 Every list below has one line for each entry, so nobody has to change a line that somebody else needs. If git still reports a conflict because two branches added in the same place, keep both lines.
 
-**An action.** Add a table to `crates/actions/catalog.toml`, and a file in `crates/actions/src` with a function that returns its `ActionHandlers`. `enter` is the word on the bar and `icon` the Lucide icon in front of the title. The search shows both, and nothing makes them up. An operation is ready once it has a test in that file whose name starts with the id of the operation, such as `hash_file_reads_in_pieces` for `hash-file`. `reads` is for what the code asks for itself. A selection or a copied text that only fills a field for the person is in `fill_from` and not in `reads`, because `reads` makes every step of a cloud model ask. Tests call `ActionSpec::faults` and `ActionHandlers::faults`, which name every mistake. No file here changes.
+**An action.** Add a table to `crates/actions/catalog.toml`, and a file in `crates/actions/src` with a function that returns its `ActionHandlers`. `enter` is the word on the bar and `icon` the Lucide icon in front of the title. The search shows both, and nothing makes them up. The test of a ready operation sits in that same file, and its name begins with the id of the operation in snake case, such as `hash_file_reads_in_pieces` for `hash-file`. Without one the operation stays `planned`. `reads` is for what the code asks for itself. A selection or a copied text that only fills a field for the person is in `fill_from` and not in `reads`, because `reads` makes every step of a cloud model ask. Tests call `ActionSpec::faults` and `ActionHandlers::faults`, which name every mistake. No file here changes.
 
 **A method of a capability.** Add it to the trait in `capability/<name>.rs` with a body that answers `unsupported_later()`. Add its line in `action/guard.rs`, which says what a call needs to use it. Then add it for each system in `crates/platform`. The lint `clippy::missing_trait_methods` fails for a method without a line in the guard and lists what a system still lacks.
 
@@ -194,5 +196,6 @@ These only add to what is here and come with the milestones that need them:
 - Work that becomes due while Sneck runs: timers, reminders, work sessions and whatever else actions 51 to 54 wait for. `at_start` runs once and only finishes what a crash or a quit left half done, and `Power::watch` and `Notifications::watch` belong to the launcher. If your action needs this, stop and ask instead of building a way around it.
 - For extensions: the words a tool asks with before it runs, `AI.ask`, sign-in, menu bar commands, moving windows, and pasting while the launcher stays open. Until then the wrapper for extensions has to say plainly that these are not supported.
 - The preview of a file, a dialog that saves a file, and Apple's own color picker.
+- The question whether to install an update that was found. `app.run` only says that there is one.
 - A type for the entries of the journal. It comes with the settings window that shows them.
 - Sync itself. The formats already hold what it needs.

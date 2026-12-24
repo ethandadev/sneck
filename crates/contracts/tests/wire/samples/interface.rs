@@ -11,6 +11,9 @@ use sneck_contracts::capability::{
     AppInfo, Look, Material, OverFullScreen, OverlayMotion, OverlayRequest, OverlaySize, Theme,
 };
 use sneck_contracts::message::Channel::Interface;
+use sneck_contracts::message::interface::app::{
+    LauncherCommand, LauncherCommandRan, RunLauncherCommand,
+};
 use sneck_contracts::message::interface::approval::{
     AnswerApproval, AnswerResult, ApprovalHold, ApprovalShown, ApprovalTaken, CloseApproval,
     CloseResult, ModelGets, ResultShown, ShowApproval, ShowResult,
@@ -95,6 +98,7 @@ pub fn add(samples: &mut Samples) {
     windows(samples);
     approvals(samples);
     settings(samples);
+    launcher_commands(samples);
 }
 
 fn search(samples: &mut Samples) {
@@ -483,5 +487,19 @@ fn settings(samples: &mut Samples) {
     for value in [Some(Json("dark".into())), None] {
         let key = LOOK_THEME.key.to_owned();
         samples.request(Interface, ChangeSetting { key, value }, all());
+    }
+}
+
+fn launcher_commands(samples: &mut Samples) {
+    for (command, message) in [
+        (LauncherCommand::OpenSettings, None),
+        (
+            LauncherCommand::CheckForUpdate,
+            Some("This is the newest version".to_owned()),
+        ),
+        (LauncherCommand::Quit, None),
+    ] {
+        let run = RunLauncherCommand { command };
+        samples.request(Interface, run, LauncherCommandRan { message });
     }
 }

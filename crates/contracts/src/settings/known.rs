@@ -16,6 +16,7 @@ pub const ALL: &[&dyn AnySetting] = &[
     &CLIPBOARD_IMAGE_MEGABYTES,
     &CLIPBOARD_KEEP,
     &CLIPBOARD_SKIPPED_APPS,
+    &COLOR_FORMAT,
     &HOTKEY_OPEN,
     &LOOK_THEME,
     &NOTES_FILE,
@@ -81,6 +82,11 @@ pub const CLIPBOARD_SKIPPED_APPS: Setting<BTreeSet<AppId>> = Setting {
     },
 };
 
+/// How action 67 writes the color that was picked, unless its input names another
+/// format. Action 20 shows all of them and may put this one first.
+pub const COLOR_FORMAT: Setting<ColorFormat> =
+    Setting::new("color.format", Shared, || ColorFormat::Hex);
+
 /// Option+Space on a Mac, Alt+Space on Windows.
 pub const HOTKEY_OPEN: Setting<KeyCombo> = Setting {
     key: "hotkey.open",
@@ -137,6 +143,16 @@ pub const UNITS_US_OR_UK: Setting<UsOrUk> =
 /// Glass behind the windows of Sneck. It has an effect only on macOS 26 or later,
 /// and only without "Reduce transparency". `Look::for_windows` decides.
 pub const WINDOW_GLASS: Setting<bool> = Setting::new("window.glass", ThisComputer, || true);
+
+/// The names are those of the choices in the actions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum ColorFormat {
+    Hex,
+    Rgb,
+    Hsl,
+    Oklch,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "kebab-case")]

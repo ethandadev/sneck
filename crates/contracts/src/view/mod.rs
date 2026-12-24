@@ -379,8 +379,8 @@ impl View {
     /// checks the result. After an error the view is as it was.
     ///
     /// Of the pictures and previews it checks only those that come with the
-    /// changes, because a picture can be long. So a receiver starts with an empty view, and
-    /// everything in it has been through here.
+    /// changes, because a picture can be long. So a receiver starts with an empty
+    /// view, and everything in it has been through here.
     pub fn apply(&mut self, changes: &[ViewChange], owner: &ViewOwner) -> Result<(), ViewError> {
         let mut draft = Draft {
             before: &self.nodes,

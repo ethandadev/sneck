@@ -4,6 +4,7 @@
 //! Not here yet: the preview of a file, and a dialog that saves one. They come
 //! with the parts that need them.
 
+pub mod app;
 pub mod approval;
 pub mod operation;
 pub mod overlay;
@@ -17,6 +18,7 @@ use super::Method;
 
 /// One line for each file.
 pub const AREAS: &[&[Method]] = &[
+    app::METHODS,
     approval::METHODS,
     operation::METHODS,
     overlay::METHODS,
