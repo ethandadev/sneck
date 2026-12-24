@@ -8,7 +8,8 @@ export function movePart(step: 1 | -1): boolean {
     (part) => !part.closest("[inert]") && part.querySelector(focusable),
   );
   if (parts.length === 0) return false;
-  const now = parts.findIndex((part) => part.contains(document.activeElement));
+  // A part can stand inside of another one, and then the inner one counts.
+  const now = parts.findLastIndex((part) => part.contains(document.activeElement));
   const next = parts[(now + step + parts.length) % parts.length];
   next?.querySelector<HTMLElement>(focusable)?.focus();
   return true;

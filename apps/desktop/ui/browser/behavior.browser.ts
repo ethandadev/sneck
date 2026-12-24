@@ -1,0 +1,376 @@
+import { expect, type Page, test } from "@playwright/test";
+import { problemsOn } from "./checks";
+import { open, sent, settle, shoot } from "./open";
+
+/** The name of what has the keyboard. */
+const focused = (page: Page) =>
+  page.evaluate(() => {
+    const element = document.activeElement;
+    const isField = element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
+    const words = isField ? element.labels?.[0]?.textContent : element?.textContent;
+    return (element?.getAttribute("aria-label") ?? words ?? "").trim();
+  });
+const selected = (page: Page) => page.locator("[role=option][aria-selected=true]");
+const button = (page: Page, name: RegExp) => page.getByRole("button", { name });
+
+test.describe("typing and choosing", () => {
+  test("Enter runs the selected row once, however long it is held", async ({ browser }) => {
+    const { page } = await open(browser, "launcher", "search/usual");
+    await page.keyboard.type("timer");
+    await expect(selected(page)).toHaveAccessibleName(/^Start a timer/);
+    // Playwright sends the second and third as repeats of the first.
+    await page.keyboard.down("Enter");
+    await page.keyboard.down("Enter");
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await settle(page);
+    const started = await sent(page, "operation.start-item");
+    expect(started.map(({ params }) => params)).toMatchObject([{ key: "action:start-timer" }]);
+  });
+
+  test("late results move neither the selection nor the focus", async ({ browser }) => {
+    const { page } = await open(browser, "launcher", "search/partial");
+    await page.keyboard.type("a");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await expect(selected(page)).toHaveCount(1);
+    const before = await selected(page).getAttribute("id");
+    const late = page.locator("[role=option]", { hasText: "Quarterly report" });
+    await expect(late).toHaveCount(1);
+    expect(await selected(page).getAttribute("id")).toBe(before);
+    await expect(page.locator(".search-field")).toBeFocused();
+  });
+
+  test("a missing source is always in view and can be tried again", async ({ browser }) => {
+    const { page } = await open(browser, "launcher", "search/failed");
+    await expect(page.getByText("Files: ")).toBeInViewport();
+    const before = (await sent(page, "search.query")).length;
+    await page.keyboard.press("F6");
+    expect(await focused(page)).toBe("Try again");
+    await page.keyboard.press("Enter");
+    await settle(page);
+    expect(await sent(page, "search.query")).toHaveLength(before + 1);
+    expect(await sent(page, "operation.start-item")).toEqual([]);
+  });
+
+  test("no key does anything while an input method composes", async ({ browser }) => {
+    for (const [window, scene] of [
+      ["launcher", "search/usual"],
+      ["launcher", "view/list"],
+      ["launcher", "view/form"],
+      ["launcher", "view/alert"],
+      ["approval", "usual"],
+    ] as const) {
+      const { page } = await open(browser, window, scene);
+      await page.waitForTimeout(800);
+      if (scene === "search/usual") await page.keyboard.type("timer");
+      await settle(page);
+      const before = (await sent(page)).length;
+      await page.evaluate(() => {
+        const target = document.activeElement ?? document.body;
+        for (const key of ["Enter", "Escape", "ArrowDown", "Tab", "1", "k", " "]) {
+          for (const held of [{}, { metaKey: true }, { ctrlKey: true }]) {
+            const init = { key, bubbles: true, cancelable: true, isComposing: true, ...held };
+            target.dispatchEvent(new KeyboardEvent("keydown", init));
+            target.dispatchEvent(new KeyboardEvent("keyup", init));
+          }
+        }
+      });
+      await settle(page);
+      expect((await sent(page)).slice(before), `${window} ${scene}`).toEqual([]);
+    }
+  });
+
+  test("the keys of the browser do nothing", async ({ browser }) => {
+    const { page } = await open(browser, "launcher", "search/usual");
+    await page.evaluate(() => {
+      document.body.dataset.same = "yes";
+    });
+    for (const key of ["F5", "Control+r", "Control+p", "Control+f", "F3", "F7", "Alt+ArrowLeft"]) {
+      await page.keyboard.press(key);
+    }
+    await settle(page);
+    await expect(page.locator("body")).toHaveAttribute("data-same", "yes");
+    await expect(page.locator(".search-field")).toBeFocused();
+  });
+
+  test("Tab reaches everything in a form, from top to bottom", async ({ browser }) => {
+    const { page } = await open(browser, "launcher", "view/form");
+    await page.locator("[data-part] button").first().focus();
+    const seen: { name: string; top: number }[] = [];
+    for (let count = 0; count < 40; count += 1) {
+      const top = await page.evaluate(() => {
+        const element = document.activeElement;
+        if (!element?.closest(".form")) return -1;
+        // Where it stands in the form, however far that is scrolled.
+        let scrolled = 0;
+        for (let up = element.parentElement; up; up = up.parentElement) scrolled += up.scrollTop;
+        return element.getBoundingClientRect().top + scrolled;
+      });
+      const name = await focused(page);
+      if (count > 0 && name === seen[0]?.name) break;
+      seen.push({ name, top });
+      await page.keyboard.press("Tab");
+    }
+    expect(seen.length).toBeGreaterThan(8);
+    expect(seen.filter(({ name }) => name === "")).toEqual([]);
+    const inForm = seen.map(({ top }) => top).filter((top) => top >= 0);
+    expect(inForm.length).toBeGreaterThan(5);
+    // Parts of one line may be a few pixels apart.
+    const jumps = inForm.filter((top, at) => top < (inForm[at - 1] ?? 0) - 40);
+    expect(jumps).toEqual([]);
+  });
+});
+
+test.describe("holding to confirm", () => {
+  const openTrash = async (page: Page) => {
+    await page.keyboard.type("empty the trash");
+    await expect(selected(page)).toHaveAccessibleName(/^Empty the Trash/);
+    await page.keyboard.press("Enter");
+    await expect(button(page, /^Hold to destroy 214 items/)).toBeFocused();
+    await page.waitForTimeout(100);
+  };
+
+  test("a short press destroys nothing, and a complete hold does", async ({ browser }) => {
+    const { page } = await open(browser, "launcher", "search/usual");
+    await openTrash(page);
+    await page.keyboard.press("Enter");
+    await page.keyboard.down("Enter");
+    await page.waitForTimeout(500);
+    await shoot(page, "launcher-hold-half");
+    await page.keyboard.up("Enter");
+    await page.waitForTimeout(1300);
+    expect(await sent(page, "operation.confirm")).toEqual([]);
+    await page.keyboard.down("Enter");
+    await expect.poll(() => sent(page, "operation.confirm")).toHaveLength(1);
+    await page.keyboard.up("Enter");
+  });
+
+  test("works the same with a pointer, and leaving the row ends it", async ({ browser }) => {
+    const { page } = await open(browser, "launcher", "search/usual");
+    await openTrash(page);
+    const box = await button(page, /^Hold to destroy/).boundingBox();
+    if (!box) throw new Error("no row");
+    await page.mouse.move(box.x + 100, box.y + 20);
+    await page.mouse.down();
+    await page.waitForTimeout(500);
+    await page.mouse.move(box.x + 100, box.y - 60);
+    await page.waitForTimeout(1300);
+    await page.mouse.up();
+    expect(await sent(page, "operation.confirm")).toEqual([]);
+    await page.mouse.move(box.x + 100, box.y + 20);
+    await page.mouse.down();
+    await expect.poll(() => sent(page, "operation.confirm")).toHaveLength(1);
+    await page.mouse.up();
+  });
+
+  test("Escape goes back and nothing is destroyed", async ({ browser }) => {
+    const { page } = await open(browser, "launcher", "search/usual");
+    await openTrash(page);
+    await page.keyboard.press("Escape");
+    await settle(page);
+    expect(await sent(page, "operation.drop")).toHaveLength(1);
+    expect(await sent(page, "operation.confirm")).toEqual([]);
+    await expect(page.locator(".search-field")).toBeFocused();
+  });
+});
+
+test.describe("the approval card", () => {
+  test("nothing is chosen at first, so Enter alone answers nothing", async ({ browser }) => {
+    const { page } = await open(browser, "approval", "usual");
+    await page.waitForTimeout(800);
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(100);
+    expect(await sent(page, "approval.answer")).toEqual([]);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => sent(page, "approval.answer")).toHaveLength(1);
+    expect((await sent(page, "approval.answer"))[0]?.params).toMatchObject({
+      choice: "run-and-show",
+    });
+  });
+
+  test("a card that is longer than the window has to be read first", async ({ browser }) => {
+    const { page } = await open(browser, "approval", "destroys");
+    await page.waitForTimeout(800);
+    const run = button(page, /^Hold to destroy 214 items, then/);
+    await expect(run).toHaveAttribute("aria-disabled", "true");
+    await expect(button(page, /^Skip this step/)).not.toHaveAttribute("aria-disabled");
+    await page.locator(".card-facts").focus();
+    await page.keyboard.press("End");
+    await expect(run).not.toHaveAttribute("aria-disabled");
+  });
+
+  test("a usual card can be answered without scrolling", async ({ browser }) => {
+    const { page } = await open(browser, "approval", "usual");
+    await page.waitForTimeout(800);
+    await expect(button(page, /^Run it, then show/)).not.toHaveAttribute("aria-disabled");
+  });
+});
+
+test.describe("undo", () => {
+  test("the offer stays for 8 seconds, and longer under a pointer", async ({ browser }) => {
+    const { page } = await open(browser, "strip", "usual", { size: { width: 360, height: 300 } });
+    const undo = button(page, /^Undo$/);
+    await expect(undo).toBeVisible();
+    await page.mouse.move(100, 20);
+    await page.waitForTimeout(9000);
+    await expect(undo).toBeVisible();
+    await page.mouse.move(100, 280);
+    await page.waitForTimeout(5000);
+    await expect(undo).toBeVisible();
+    await expect(undo).toBeHidden({ timeout: 6000 });
+  });
+
+  test("takes it back and says so", async ({ browser }) => {
+    const { page } = await open(browser, "strip", "usual");
+    await button(page, /^Undo$/).click();
+    await expect(page.getByText("The 12 files have their old names")).toBeVisible();
+  });
+});
+
+test.describe("motion", () => {
+  /** What moves right now, apart from the sign of something that goes on. */
+  const moving = (page: Page) =>
+    page.evaluate(() =>
+      document
+        .getAnimations()
+        .filter((one) => (one as CSSAnimation).animationName !== "icon-spin")
+        .map((one) => {
+          const effect = one.effect as KeyframeEffect;
+          return {
+            what: (one as CSSTransition).transitionProperty ?? "an animation",
+            length: Number(effect.getTiming().duration),
+          };
+        }),
+    );
+
+  test("opening, typing and late results never animate", async ({ browser }) => {
+    const { page } = await open(browser, "launcher", "search/partial");
+    const seen = await moving(page);
+    for (const letter of "weather") {
+      await page.keyboard.type(letter);
+      seen.push(...(await moving(page)));
+    }
+    for (let count = 0; count < 8; count += 1) {
+      await page.waitForTimeout(100);
+      seen.push(...(await moving(page)));
+    }
+    expect(seen).toEqual([]);
+  });
+
+  test("an arrow eases the bar, and not with reduced motion", async ({ browser }) => {
+    for (const calm of [false, true]) {
+      const { page } = await open(browser, "launcher", "search/usual", { calm });
+      const seen: { what: string; length: number }[] = [];
+      for (let count = 0; count < 5; count += 1) {
+        await page.keyboard.press("ArrowDown");
+        seen.push(...(await moving(page)));
+        await page.waitForTimeout(200);
+      }
+      if (calm) expect(seen).toEqual([]);
+      else {
+        expect(seen.length).toBeGreaterThan(0);
+        expect(seen.filter(({ what, length }) => what !== "transform" || length > 200)).toEqual([]);
+      }
+    }
+  });
+
+  test("the marked words cross the line only when they really leave", async ({ browser }) => {
+    const { page } = await open(browser, "launcher", "search/usual");
+    await page.evaluate(() => {
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (...parts) {
+        const animation = animate.apply(this, parts);
+        // Stands still on the way, so that it can be looked at.
+        animation.pause();
+        animation.currentTime = 150;
+        return animation;
+      };
+      new MutationObserver((changes) => {
+        for (const { addedNodes } of changes) {
+          for (const node of addedNodes) {
+            if ((node as Element).className !== "leave-crossing") continue;
+            document.body.dataset.crossed = node.textContent ?? "";
+          }
+        }
+      }).observe(document.body, { childList: true });
+    });
+    await page.keyboard.type("weather Lisbon");
+    await settle(page);
+    await expect(page.locator("body")).not.toHaveAttribute("data-crossed");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("body")).toHaveAttribute("data-crossed", "Lisbon");
+    // It is gone afterwards, and nothing of it stays.
+    await expect(page.locator(".leave-crossing")).toHaveCount(0);
+  });
+});
+
+/** How long the page needs for keys, from the event to its new layout. */
+async function timeKeys(page: Page) {
+  return page.evaluate(async () => {
+    const field = document.querySelector<HTMLInputElement>(".search-field");
+    const at = () =>
+      document.querySelector("[aria-selected=true]")?.getAttribute("aria-posinset") ?? "0";
+    const press = async (key: string, more: KeyboardEventInit = {}) => {
+      // A frame in between, as between two real keys.
+      await new Promise<void>((done) => requestAnimationFrame(() => setTimeout(done, 0)));
+      const before = at();
+      const since = performance.now();
+      const init = { key, code: key, bubbles: true, cancelable: true, ...more };
+      field?.dispatchEvent(new KeyboardEvent("keydown", init));
+      // React draws right after the event and not during it.
+      for (let turn = 0; at() === before; turn += 1) {
+        if (turn > 1000) throw new Error(`Nothing happened after row ${before}`);
+        await Promise.resolve();
+      }
+      document.querySelector(".rows")?.getBoundingClientRect();
+      return performance.now() - since;
+    };
+    const steps: number[] = [];
+    const jumps: number[] = [];
+    for (let round = 0; round < 20; round += 1) {
+      for (let count = 0; count < 5; count += 1) steps.push(await press("ArrowDown"));
+      jumps.push(await press("ArrowDown", { metaKey: true }));
+      for (let count = 0; count < 5; count += 1) steps.push(await press("ArrowUp"));
+      jumps.push(await press("ArrowUp", { metaKey: true }));
+    }
+    const middle = (times: number[]) => times.sort((a, b) => a - b)[times.length >> 1] ?? 0;
+    return {
+      step: middle(steps),
+      jump: middle(jumps),
+      drawn: document.querySelectorAll(".row").length,
+      count: Number(document.querySelector(".row[role=option]")?.getAttribute("aria-setsize")),
+    };
+  });
+}
+
+test("a list of 100,000 rows is as fast as a short one", async ({ browser }) => {
+  const short = await timeKeys((await open(browser, "launcher", "search/usual")).page);
+  const { page } = await open(browser, "launcher", "search/many");
+  const long = await timeKeys(page);
+  console.log("Milliseconds for a key:", JSON.stringify({ short, long }));
+  expect(long.count).toBe(100_000);
+  expect(long.drawn).toBeLessThan(60);
+  // Compared with each other, because the tests share the computer with others.
+  expect(long.step).toBeLessThan(short.step * 2 + 4);
+  expect(long.jump).toBeLessThan(short.jump * 2 + 8);
+  expect(await problemsOn(page)).toEqual([]);
+});
+
+test("every control shows a focus ring of 2 px", async ({ browser }) => {
+  const { page } = await open(browser, "controls", "");
+  const count = await page.locator(".samples :is(button, input, textarea)").count();
+  const weak: string[] = [];
+  for (let at = 0; at < count; at += 1) {
+    await page.keyboard.press("Tab");
+    const found = await page.evaluate(() => {
+      const element = document.activeElement ?? document.body;
+      const { outlineStyle, outlineWidth } = getComputedStyle(element);
+      const isRing = outlineStyle === "solid" && Number.parseFloat(outlineWidth) >= 2;
+      return isRing ? undefined : `${element.tagName} ${element.className}`;
+    });
+    if (found) weak.push(found);
+  }
+  expect(weak).toEqual([]);
+});

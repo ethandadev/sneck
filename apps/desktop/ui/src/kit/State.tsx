@@ -76,7 +76,7 @@ export function FailedLine({
 }: Parameters<typeof FailedState>[0]) {
   const { title, detail, mayRetry } = explain(problem, useSurroundings());
   return (
-    <div className="note" role="alert">
+    <div className="note" role="alert" data-part>
       <ToneSign tone="danger" />
       <p className="note-words">
         {title}

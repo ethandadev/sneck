@@ -47,6 +47,11 @@ export class SearchModel {
   #before: { text: string; selected: ItemKey | undefined } | undefined;
   /** The row to come back to, if the next results still have it. */
   #returnsTo: ItemKey | undefined;
+  #found: { rows: readonly Row[]; selected: ItemKey | undefined; place: number } = {
+    rows: [],
+    selected: undefined,
+    place: -1,
+  };
 
   constructor(host: SearchHost) {
     this.#host = host;
@@ -63,8 +68,15 @@ export class SearchModel {
     return this.generation === this.#asked && this.problem === undefined;
   }
 
+  /** Where the selected row stands, or -1. There can be very many rows, so it
+   * looks for it only once. */
   get place(): number {
-    return this.rows.findIndex((row) => row.key === this.selected);
+    const { rows, selected } = this;
+    if (this.#found.rows !== rows || this.#found.selected !== selected) {
+      const place = rows.findIndex((row) => row.key === selected);
+      this.#found = { rows, selected, place };
+    }
+    return this.#found.place;
   }
 
   get selectedRow(): Row | undefined {
@@ -175,9 +187,11 @@ export class SearchModel {
   }
 
   #moveTo(place: number, eases: boolean): void {
-    const row = this.rows[place];
+    const { rows } = this;
+    const row = rows[place];
     if (!row) return;
     this.selected = row.key;
+    this.#found = { rows, selected: row.key, place };
     this.eases = eases;
     this.moves += 1;
     this.#changed();

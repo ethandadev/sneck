@@ -1,4 +1,5 @@
-import type { Row } from "@sneck/contracts";
+import type { FailedSource, Row } from "@sneck/contracts";
+import { RotateCw } from "lucide-react";
 import {
   type ReactNode,
   useEffect,
@@ -13,6 +14,7 @@ import { useSurroundings } from "../core/system";
 import { useKeys } from "../keys/desk";
 import { movePart } from "../keys/parts";
 import { mainModifier } from "../keys/press";
+import { Button } from "../kit/Button";
 import { Frame, Head } from "../kit/Frame";
 import { LeaveMark } from "../kit/Leave";
 import { ToneSign } from "../kit/Message";
@@ -22,8 +24,6 @@ import { EmptyState, FailedState, Skeleton } from "../kit/State";
 import { PictureView } from "../view/Pictures";
 import { useRested } from "../view/ViewPage";
 import type { Launcher } from "./launcher";
-
-type Line = { kind: "row"; row: Row } | { kind: "failed"; at: number } | { kind: "waiting" };
 
 /** The first page: what the person types, and what was found. */
 export function SearchPage({
@@ -37,7 +37,6 @@ export function SearchPage({
 }) {
   const { search } = launcher;
   useSyncExternalStore(search.subscribe, search.version);
-  const surroundings = useSurroundings();
   const list = useRef<RowsHandle>(null);
   const field = useRef<HTMLInputElement>(null);
   const marks = useRef<HTMLDivElement>(null);
@@ -104,21 +103,10 @@ export function SearchPage({
     },
   });
 
-  // The rows are not copied, because there can be very many.
-  const tail: Line[] = failed.map((_, at) => ({ kind: "failed", at }));
-  if (waitingFor.length > 0) tail.push({ kind: "waiting" });
-  const lineAt = (index: number): Line | undefined => {
-    const one = rows[index];
-    return one ? { kind: "row", row: one } : tail[index - rows.length];
-  };
   // A list without pictures keeps no room for them.
   const noPicture = useMemo(() => (rows.some((one) => one.picture) ? null : undefined), [rows]);
   const hint = inside ? `What else to do with ${inside.title}` : "Search actions, apps and files";
   const waitingWords = `Still looking in ${listWords(waitingFor)}`;
-  const failedWords = (at: number) => {
-    const source = failed[at];
-    return source ? `${upper(source.name)}: ${explain(source.problem, surroundings).title}` : "";
-  };
   return (
     <Frame cover={cover}>
       <Head
@@ -166,7 +154,7 @@ export function SearchPage({
             ref={list}
             id="results"
             label={inside ? "Actions" : "Results"}
-            count={rows.length + tail.length}
+            count={rows.length + (waitingFor.length > 0 ? 1 : 0)}
             total={rows.length}
             selected={search.place === -1 ? undefined : search.place}
             reach={row?.reach}
@@ -175,35 +163,31 @@ export function SearchPage({
             moved={search.moves}
             busy={waitingFor.length > 0}
             onPoint={(index) => {
-              const line = lineAt(index);
-              if (line?.kind === "row") search.select(line.row.key);
+              const one = rows[index];
+              if (one) search.select(one.key);
             }}
             onPress={(index) => {
-              const line = lineAt(index);
-              if (line?.kind !== "row") return;
-              search.select(line.row.key);
+              const one = rows[index];
+              if (!one) return;
+              search.select(one.key);
               // Rows of an older text are not what the person asks for now.
-              if (search.isCurrent) run(line.row);
+              if (search.isCurrent) run(one);
             }}
             row={(index) => {
-              const line = lineAt(index) as Line;
-              if (line.kind !== "row") {
-                const isWaiting = line.kind === "waiting";
+              const one = rows[index];
+              if (!one) {
                 return {
-                  key: isWaiting ? "waiting" : `failed-${line.at}`,
-                  id: isWaiting ? "result-waiting" : `result-failed-${line.at}`,
+                  key: "waiting",
+                  id: "result-waiting",
                   heading: true,
                   content: (
                     <>
-                      <ToneSign tone={isWaiting ? "working" : "danger"} />
-                      <span className="row-subtitle">
-                        {isWaiting ? waitingWords : failedWords(line.at)}
-                      </span>
+                      <ToneSign tone="working" />
+                      <span className="row-subtitle">{waitingWords}</span>
                     </>
                   ),
                 };
               }
-              const { row: one } = line;
               const isSelected = one.key === row?.key;
               const place = index - (list.current?.visible(0) ?? 0);
               return {
@@ -228,31 +212,46 @@ export function SearchPage({
             }}
           />
         ) : (
-          <NoRows launcher={launcher} waiting={waitingFor.length > 0 ? waitingWords : undefined}>
-            {failed.map((_, at) => (
-              <p key={at}>{failedWords(at)}</p>
-            ))}
-          </NoRows>
+          <NoRows launcher={launcher} waiting={waitingFor.length > 0 ? waitingWords : undefined} />
         )}
         <p className="unseen" role="status">
           {rows.length > 0 && waitingFor.length > 0 ? waitingWords : ""}
         </p>
       </main>
+      {failed.length > 0 && <Missing sources={failed} onRetry={() => search.retry()} />}
       {note}
       <footer className="foot" />
     </Frame>
   );
 }
 
-function NoRows({
-  launcher,
-  waiting,
-  children,
+/** Where nothing could be looked for. It is always in view, because the rows
+ * look complete without it. */
+function Missing({
+  sources,
+  onRetry,
 }: {
-  launcher: Launcher;
-  waiting: string | undefined;
-  children: ReactNode;
+  sources: readonly FailedSource[];
+  onRetry: () => void;
 }) {
+  const surroundings = useSurroundings();
+  const names = upper(listWords(sources.map(({ name }) => name)));
+  const [only] = sources.length === 1 ? sources : [];
+  const reason = only ? explain(only.problem, surroundings).title : "This could not be searched";
+  return (
+    <div className="note" role="status" data-part>
+      <ToneSign tone="danger" />
+      <p className="note-words">
+        {names}: {reason}
+      </p>
+      <Button size="small" icon={RotateCw} onPress={onRetry}>
+        Try again
+      </Button>
+    </div>
+  );
+}
+
+function NoRows({ launcher, waiting }: { launcher: Launcher; waiting: string | undefined }) {
   const { search, state } = launcher;
   if (state === "unreachable" && launcher.problem) {
     return <FailedState problem={launcher.problem} onRetry={() => void launcher.start()} />;
@@ -264,7 +263,7 @@ function NoRows({
   if (waiting) {
     return (
       <div role="status">
-        <EmptyState title={waiting}>{children}</EmptyState>
+        <EmptyState title={waiting} />
       </div>
     );
   }
@@ -277,7 +276,6 @@ function NoRows({
   return (
     <div role="status">
       <EmptyState title={title}>
-        {children}
         {search.text !== "" && <p>Try fewer letters or another word.</p>}
       </EmptyState>
     </div>

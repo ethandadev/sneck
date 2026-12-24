@@ -133,6 +133,18 @@ export function Rows({
     // Only a move of the person scrolls, and not every new list.
   }, [moved]);
 
+  // A message below the list takes room from it, but not the selected row.
+  const lastHeight = useRef(height);
+  useLayoutEffect(() => {
+    const old = lastHeight.current;
+    lastHeight.current = height;
+    if (selected === undefined || height >= old) return;
+    const end = (selected + 1) * ROW_HEIGHT;
+    const place = box.current?.scrollTop ?? 0;
+    if (end <= place + old && end > place + height) scrollTo(end - height);
+    // Only a new height counts.
+  }, [height]);
+
   useImperativeHandle(ref, () => ({
     visible: (n) => Math.ceil((box.current?.scrollTop ?? 0) / ROW_HEIGHT) + n,
     page: () => Math.max(1, Math.floor((box.current?.clientHeight ?? 0) / ROW_HEIGHT)),
