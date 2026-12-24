@@ -25,13 +25,15 @@ use crate::view::View;
 /// it can hold what is kept in memory only, such as the count of a coin.
 pub trait Handler: Send + Sync {
     /// Works out exactly what would happen and changes nothing. An operation
-    /// that has nothing to look up can keep this one.
+    /// that has nothing to look up can keep this one. Its card says what the
+    /// entry tells the model.
     fn prepare<'a>(
         &'a self,
         input: Input,
         context: &'a Context<'a>,
     ) -> BoxFuture<'a, Result<ResolvedCall, Problem>> {
-        Box::pin(async move { Ok(context.call(input)) })
+        let does = context.spec.ai_description.as_deref().unwrap_or_default();
+        Box::pin(async move { Ok(context.call(input).does(does)) })
     }
 
     /// Looks at the targets again, opens the call with `recheck`, and does it.
@@ -159,7 +161,8 @@ impl<'a> Context<'a> {
         Ok(Reading { value, problem })
     }
 
-    /// A call of this operation with nothing filled in but its input.
+    /// A call of this operation with nothing filled in but its input. `check`
+    /// refuses it for a card until it says what it does.
     pub fn call(&self, input: Input) -> ResolvedCall {
         ResolvedCall {
             operation: self.operation.clone(),
@@ -355,12 +358,17 @@ pub enum Takes {
 impl Screen {
     /// Remembers a call and returns the handler that runs it. The same call
     /// always gets the same id, also when the screen is drawn again. `does` says
-    /// what this button or key does, such as "Flips the coin again".
+    /// what this button or key does, such as "Flips the coin again". Within one
+    /// screen the same call has the same sentence.
     pub fn on(&mut self, call: Invocation, takes: Takes, does: impl Into<String>) -> HandlerId {
         let does = does.into();
+        debug_assert!(!does.trim().is_empty(), "a button without a sentence");
         let call = ScreenCall { call, takes, does };
         let id = call.id();
-        self.calls.insert(id.clone(), call);
+        if let Some(before) = self.calls.insert(id.clone(), call) {
+            let now = &self.calls[&id].does;
+            debug_assert_eq!(before.does, *now, "one call with two sentences");
+        }
         id
     }
 }

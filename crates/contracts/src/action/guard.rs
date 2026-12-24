@@ -657,10 +657,10 @@ fn to_change(change: &RecordChange) -> Need<'static> {
     let is_new = change.expected == Some(0);
     let mut record = Vec::new();
     if change.collection.rules().keep == Keep::UntilDeleted && !is_new {
-        let target = Record::target_of(change.collection, &change.id);
+        let id = Record::target_id(change.collection, &change.id);
         record.push(match change.expected {
-            Some(version) => Same(target.fact("version", version)),
-            None => Named(target.kind, target.id),
+            Some(version) => Same(Target::new(TargetKind::Record, id, "").fact("version", version)),
+            None => Named(TargetKind::Record, id),
         });
     }
     match (change.collection, &change.body) {

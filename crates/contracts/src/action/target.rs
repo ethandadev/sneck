@@ -21,7 +21,7 @@ pub struct Target {
     /// Tells it apart from others of its kind: a full path, a process id with
     /// its start time, a device id.
     pub id: String,
-    /// The name to show.
+    /// The name to show. Never empty.
     pub name: String,
     /// What must still be true when the call runs, for example the size and
     /// the time of the last change of a file. Whatever the person decides by
@@ -67,11 +67,16 @@ pub enum TargetKind {
 }
 
 impl Target {
+    /// Something without a name, such as a file called " ", shows its id.
     pub fn new(kind: TargetKind, id: impl Into<String>, name: impl Into<String>) -> Self {
+        let (id, mut name) = (id.into(), name.into());
+        if name.trim().is_empty() {
+            name.clone_from(&id);
+        }
         Self {
             kind,
-            id: id.into(),
-            name: name.into(),
+            id,
+            name,
             facts: BTreeMap::new(),
             shown: Vec::new(),
         }

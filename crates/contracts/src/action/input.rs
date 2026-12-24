@@ -21,11 +21,11 @@ pub struct InputField {
     /// Tells the model what belongs here, if the label is not enough.
     #[serde(default)]
     pub about: Option<String>,
-    /// Used when nothing was given.
+    /// Used when nothing was given, just as it is here.
     #[serde(default)]
     pub default: Option<Value>,
-    /// May stay empty, and a list without entries is empty. An operation without
-    /// it and without a default cannot run.
+    /// May stay empty, and a list is empty if nothing in it says anything. An
+    /// operation without it and without a default cannot run.
     #[serde(default)]
     pub optional: bool,
     /// Where the launcher looks, in this order, while the person has typed
@@ -181,7 +181,13 @@ fn wrong(name: &str, found: Option<&Value>) -> Problem {
 
 impl InputField {
     pub(super) fn accept(&self, input: &mut Input) -> Result<(), Problem> {
-        self.read_text(input);
+        if let Some(read) = input
+            .values
+            .get(&self.name)
+            .and_then(|value| self.read(value))
+        {
+            input.values.insert(self.name.clone(), read);
+        }
         let given = input.values.get(&self.name);
         if given.is_some_and(|value| self.is_empty(value)) {
             input.values.remove(&self.name);
@@ -210,35 +216,41 @@ impl InputField {
             .map_err(|message| Problem::input(self.name.as_str(), message))
     }
 
-    /// A field of a form gives text, also where the operation wants a number
-    /// or a list.
-    fn read_text(&self, input: &mut Input) {
-        let Some(Value::Text(text)) = input.values.get(&self.name) else {
-            return;
-        };
-        let text = text.trim();
-        let read = match self.accepts {
-            FieldKind::Integer { .. } if is_decimal(text) => text.parse().map(Value::Integer).ok(),
-            FieldKind::Decimal => Some(text.into()),
-            FieldKind::Texts { .. } => {
+    /// Turns a value into the form that the operation wants, or nothing if there
+    /// is nothing to do. A field of a form gives text, also for a number or a
+    /// list, and in a list of texts an empty one says nothing.
+    fn read(&self, value: &Value) -> Option<Value> {
+        match (&self.accepts, value) {
+            (FieldKind::Integer { .. }, Value::Text(text)) => {
+                let text = Some(text.trim()).filter(|text| is_decimal(text))?;
+                text.parse().map(Value::Integer).ok()
+            }
+            (FieldKind::Decimal, Value::Text(text)) => Some(text.trim().into()),
+            (FieldKind::Texts { .. }, Value::Text(text)) => {
                 let lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
                 Some(lines.collect::<Vec<_>>().into())
             }
+            (FieldKind::Texts { .. }, Value::List(items)) => {
+                let read = items.iter().filter_map(|item| match item {
+                    Value::Text(text) if text.trim().is_empty() => None,
+                    Value::Text(text) => Some(text.trim().into()),
+                    other => Some(other.clone()),
+                });
+                Some(Value::List(read.collect()))
+            }
             _ => None,
-        };
-        if let Some(value) = read {
-            input.values.insert(self.name.clone(), value);
         }
     }
 
-    /// Whether this value says nothing, as an empty field of a form does. An
-    /// empty text is something for a text only.
+    /// Whether this value says nothing, as an empty field of a form does, or a
+    /// list with nothing but empty texts. An empty text is something for a text
+    /// only.
     fn is_empty(&self, value: &Value) -> bool {
+        let is_blank = |value: &Value| matches!(value, Value::Text(text) if text.trim().is_empty());
         match (&self.accepts, value) {
             (FieldKind::Text { .. } | FieldKind::Flag, _) => false,
-            (_, Value::Text(text)) => text.trim().is_empty(),
-            (_, Value::List(items)) => items.is_empty(),
-            _ => false,
+            (_, Value::List(items)) => items.iter().all(is_blank),
+            (_, value) => is_blank(value),
         }
     }
 
@@ -305,8 +317,13 @@ impl InputField {
         if self.label.trim().is_empty() {
             faults.push("no label".into());
         }
-        if let Some(Err(message)) = self.default.as_ref().map(|value| self.fits(value)) {
-            faults.push(format!("the default does not fit: {message}"));
+        if let Some(default) = &self.default {
+            let read = self.read(default);
+            if self.is_empty(default) || read.is_some_and(|read| read != *default) {
+                faults.push("the default is empty, or not in the form that is used".into());
+            } else if let Err(message) = self.fits(default) {
+                faults.push(format!("the default does not fit: {message}"));
+            }
         }
         if self.default.is_some() && self.optional {
             faults.push("an input with a default is never empty, so it is not optional".into());

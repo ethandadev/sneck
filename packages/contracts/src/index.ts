@@ -1381,12 +1381,12 @@ label: string, accepts: FieldKind,
  */
 about?: string | null,
 /**
- * Used when nothing was given.
+ * Used when nothing was given, just as it is here.
  */
 default?: Value | null,
 /**
- * May stay empty, and a list without entries is empty. An operation without
- * it and without a default cannot run.
+ * May stay empty, and a list is empty if nothing in it says anything. An
+ * operation without it and without a default cannot run.
  */
 optional: boolean,
 /**
@@ -1751,7 +1751,8 @@ reads: Array<ReadSource>, sends_to: Array<SendsTo>,
  */
 opens: Array<LinkKind>, permissions: Array<PermissionNeed>, ai: AiUse,
 /**
- * Tells the model what the operation does and when to use it.
+ * Tells the model what the operation does. The card of an operation without
+ * a `prepare` of its own shows it too, so it is for both.
  */
 ai_description?: string | null, timeout_ms: number, state: State,
 /**
@@ -2348,7 +2349,7 @@ export type Target = { kind: TargetKind,
  */
 id: string,
 /**
- * The name to show.
+ * The name to show. Never empty.
  */
 name: string,
 /**

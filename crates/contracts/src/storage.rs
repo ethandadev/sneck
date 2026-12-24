@@ -245,13 +245,12 @@ pub struct Record {
 impl Record {
     /// The version is a fact, so another change in the meantime stops the call.
     pub fn target(&self, collection: Collection, name: impl Into<String>) -> Target {
-        let mut target = Self::target_of(collection, &self.id).fact("version", self.version);
-        target.name = name.into();
-        target
+        let id = Self::target_id(collection, &self.id);
+        Target::new(TargetKind::Record, id, name).fact("version", self.version)
     }
 
-    pub(crate) fn target_of(collection: Collection, id: &RecordId) -> Target {
-        Target::new(TargetKind::Record, format!("{collection:?}/{id}"), "")
+    pub(crate) fn target_id(collection: Collection, id: &RecordId) -> String {
+        format!("{collection:?}/{id}")
     }
 }
 
