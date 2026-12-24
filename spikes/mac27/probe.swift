@@ -34,6 +34,10 @@ final class Probe: NSObject {
         let wanted = (asked.string(forKey: "times") ?? "5").split(separator: "_")
         times = wanted.compactMap { Double($0) }
 
+        if asked.bool(forKey: "register") {
+            // The same setting as on the command line, but set by the program itself.
+            asked.register(defaults: ["WebKit2GPUProcessForDOMRendering": true])
+        }
         let configuration = WKWebViewConfiguration()
         let preferences = configuration.preferences
         if asked.bool(forKey: "look") {
@@ -48,7 +52,7 @@ final class Probe: NSObject {
             configuration.setValue(false, forKey: "drawsBackground")
         }
         if asked.bool(forKey: "feature"), let found = Probe.feature(Probe.drawing) {
-            // The same setting as on the command line, but set by the program itself.
+            // The setting that the number of cores decides, set on the page alone.
             let selector = NSSelectorFromString("_setEnabled:forFeature:")
             if preferences.responds(to: selector), let code = preferences.method(for: selector) {
                 unsafeBitCast(code, to: Setting.self)(preferences, selector, true, found)
@@ -143,7 +147,7 @@ final class Probe: NSObject {
         capture(["-o", "-l", "\(window.windowNumber)"], "\(label)-window.png")
         var facts: [String: Any] = [
             "cores that the program sees": cores(),
-            "pages are drawn in the graphics process": isOn(Probe.drawing),
+            "setting to draw in the graphics process": isOn(Probe.drawing),
             "page process": number("_webProcessIdentifier"),
             "graphics process": number("_gpuProcessIdentifier"),
             "window is visible": window.isVisible,

@@ -11,6 +11,7 @@ on:
     paths:
       - .github/workflows/mac27.yml
       - spikes/**
+      - "!spikes/**/README.md"
 
 permissions:
   contents: read
@@ -31,7 +32,7 @@ jobs:
           - name: macOS 27 arm64
             runner: xcode-27
             stall: true
-            all: false
+            all: true
           - name: macOS 26 arm64
             runner: macos-26
             stall: false

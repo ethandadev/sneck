@@ -27,6 +27,6 @@ def answer(frame, _location, _extra, _internal):
     process.WriteMemory(place, struct.pack("<i", 4), problem)
     frame.FindRegister("x0").SetValueFromCString("0", problem)
     # Back to the caller, as if the function had run.
-    frame.SetPC(back)
+    frame.SetPC(back & 0x7FFFFFFFFF)
     print("answered 4 (%s)" % ("done" if problem.Success() else problem))
     return False

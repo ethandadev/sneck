@@ -15,8 +15,11 @@ root=$(cd "$here/../.." && pwd)
 work=$(mktemp -d)
 page=$here/page.html
 
-# The two switches of WebKit that depend on the number of cores.
-drawing='-WebKitDebugUseGPUProcessForDOMRenderingEnabled'
+# Two switches of WebKit. Without them the number of cores decides whether the
+# graphics process draws the pages. (The debug name of that setting,
+# WebKitDebugUseGPUProcessForDOMRenderingEnabled, is not read by WebKit 7624 and
+# 7625, and changed nothing in the first run.)
+drawing='-WebKit2GPUProcessForDOMRendering'
 layers='-WebKit2UseRemoteLayerTreeDrawingArea'
 
 now() { date '+%Y-%m-%d %H:%M:%S'; }
@@ -126,31 +129,30 @@ pages() {
   # "open" can wait forever for the first start of an app, so it has to be guarded.
   shot=25 try safari 25 open -a Safari "$page"
   killall -9 Safari
-  shot=15 try chrome 15 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
-    --no-first-run --no-default-browser-check --use-mock-keychain \
-    --user-data-dir="$work/chrome" "file://$page"
-  pkill -9 -f 'Google Chrome'
 
-  # 2. The two switches that depend on the number of cores, one at a time.
+  # 2. The two switches, one at a time.
   probe switch-drawing-on "$drawing" YES
   probe switch-drawing-off "$drawing" NO
   probe switch-layers-on "$layers" YES
   probe switch-layers-off "$layers" NO
   probe switch-both-on "$drawing" YES "$layers" YES
-  probe switch-by-the-program -feature YES
-  probe switch-by-the-program-and-layers -feature YES "$layers" YES
+  probe switch-by-the-program -register YES
+  probe switch-by-the-feature -feature YES
 
   # 3. The same program with only the number of cores changed.
   sudo DevToolsSecurity -enable
   sudo security authorizationdb write system.privilege.taskport allow
   local cores
-  for cores in as-is four; do
-    export CORES=$cores
+  for cores in as-is four four-drawing-off; do
+    export CORES=${cores%-drawing-off}
+    local more=()
+    [ "$cores" = four-drawing-off ] && more=("$drawing" NO)
     try "cores-$cores" 60 lldb --batch \
       -o "command script import '$here/four_cores.py'" \
       -o "breakpoint set --name sysctlbyname --skip-prologue false" \
       -o "breakpoint command add --python-function four_cores.answer 1" \
-      -o run -- "$program" -name "cores-$cores" -out "$out" -page "$page" -times 9
+      -o run -- "$program" -name "cores-$cores" -out "$out" -page "$page" -times 9 \
+      ${more[@]+"${more[@]}"}
     pkill -9 debugserver
     pkill -9 -f "$program"
   done

@@ -23,6 +23,7 @@ for line in log.read_text(errors="replace").splitlines():
 
 wanted = {
     "surfaces refused": r"IOSurface creation failed",
+    "surfaces forbidden by the sandbox": r"WebContent.*deny.*iokit-open-service IOSurfaceRoot",
     "denied by the sandbox": r"Sandbox.*WebKit.*deny",
     "graphics process": r"GPUProcessProxy|GPU [Pp]rocess",
     "unresponsive or ended": r"[Uu]nresponsive|didBecomeUnresponsive|terminat|Could not signal",
