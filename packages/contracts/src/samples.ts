@@ -428,6 +428,21 @@ export const interfaceRequests: Requests<sneck.InterfaceRequests> = {
       }
     ]
   },
+  "view.restart": {
+    "params": [
+      {
+        "view": "v1"
+      }
+    ],
+    "replies": [
+      {
+        "kind": "opened",
+        "message": null,
+        "undo": null,
+        "view": "v2"
+      }
+    ]
+  },
   "view.used": {
     "params": [
       {

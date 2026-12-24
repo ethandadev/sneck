@@ -94,6 +94,7 @@ A `View` is a flat map of nodes that name their children, and a list of pages, e
 - A built-in action gets its handler ids from `Screen::on`. The id comes from the call itself, so an event that arrives late cannot start a different one. Each needs a sentence, and the same call has the same one everywhere in a screen. Tests stop if not. `effects` in `view.changed` says how far each handler reaches.
 - Rows are told apart by `key`. Node ids of built-in actions follow the position.
 - `LoadState` says whether the view is ready, loading, partly there or failed. What is already there stays usable. A `Detail` beside a list has a `loading` of its own. For one that is a whole page its owner sets both, and they agree.
+- A view that failed can start again with `view.restart`. The launcher remembers what opened it, also if that was a hotkey, and answers with a new view that has a new id.
 - An alert belongs to a view and never stands in for an approval. A toast has its own message, because it can outlive the view. It has a number, so that a change that arrives after the person closed it does not bring it back, and `view.toast-closed` tells the extension.
 - `value` of a field is what its owner wants in it. Without one the field keeps what the person typed, starting from `default`. An empty text means no date and no selected item.
 - What the person typed stays when an older answer arrives. `ViewUpdate` has the exact rule. `reset` starts one field over in any case. `reset` and `focus` are only for fields that are there after the update.

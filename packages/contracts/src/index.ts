@@ -155,6 +155,11 @@ export type InterfaceRequests = {
     params: ViewUsed;
     reply: Started;
   };
+  "view.restart": {
+    from: "main-window";
+    params: RestartView;
+    reply: Started;
+  };
   "window.clear": {
     from: "launcher";
     params: ClearWindow;
@@ -2150,6 +2155,13 @@ tool_input?: Json | null, reads: Array<ReadNote>, targets: Array<Target>, sends:
  * What else the person should know, such as "Size not available".
  */
 notes: Array<string>, };
+
+/**
+ * Starts what drew this view once more, in the same way as the first time, such
+ * as from a hotkey. It is for a view that failed, and the launcher refuses it
+ * for any other. The old view closes, and the reply names the new one.
+ */
+export type RestartView = { view: ViewId, };
 
 /**
  * The result and the way to send it are on the screen now, for the first time

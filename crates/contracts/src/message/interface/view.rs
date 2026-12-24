@@ -19,6 +19,7 @@ pub const METHODS: &[Method] = &[
     Method::notice::<LeaveView>(),
     Method::notice::<ViewLost>(),
     Method::notice::<OpenViewLink>(),
+    Method::request::<RestartView>(),
 ];
 
 /// A new view, still empty, or one that was there before the launcher was
@@ -108,6 +109,14 @@ pub struct OpenViewLink {
     pub url: String,
 }
 
+/// Starts what drew this view once more, in the same way as the first time, such
+/// as from a hotkey. It is for a view that failed, and the launcher refuses it
+/// for any other. The old view closes, and the reply names the new one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct RestartView {
+    pub view: ViewId,
+}
+
 impl Message for ViewOpened {
     const METHOD: &'static str = "view.opened";
     const SENDERS: &'static [Party] = &[Party::Launcher];
@@ -155,4 +164,13 @@ impl Message for ViewLost {
 impl Message for OpenViewLink {
     const METHOD: &'static str = "view.open-link";
     const SENDERS: &'static [Party] = &[Party::MainWindow];
+}
+
+impl Message for RestartView {
+    const METHOD: &'static str = "view.restart";
+    const SENDERS: &'static [Party] = &[Party::MainWindow];
+}
+
+impl Request for RestartView {
+    type Reply = Started;
 }

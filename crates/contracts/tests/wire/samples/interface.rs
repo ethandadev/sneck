@@ -26,8 +26,8 @@ use sneck_contracts::message::interface::search::{
 use sneck_contracts::message::interface::settings::{AllSettings, ChangeSetting, ReadSettings};
 use sneck_contracts::message::interface::strip::{ShowStrip, StripGone, StripOffer};
 use sneck_contracts::message::interface::view::{
-    Effect, LeaveView, OpenViewLink, ToastChanged, ToastClosed, ViewChanged, ViewClosed, ViewLost,
-    ViewOpened, ViewUsed,
+    Effect, LeaveView, OpenViewLink, RestartView, ToastChanged, ToastClosed, ViewChanged,
+    ViewClosed, ViewLost, ViewOpened, ViewUsed,
 };
 use sneck_contracts::message::interface::window::{
     AskPermission, ClearWindow, Cleared, HideWindow, LookChanged, WindowShown,
@@ -300,6 +300,12 @@ fn views(samples: &mut Samples) {
     samples.notice(Interface, ViewLost { view: view() });
     let url = "https://example.com/a".to_owned();
     samples.notice(Interface, OpenViewLink { view: view(), url });
+    let opened = Started::Opened {
+        view: ViewId::fixed("v2"),
+        message: None,
+        undo: None,
+    };
+    samples.request(Interface, RestartView { view: view() }, opened);
 }
 
 fn windows(samples: &mut Samples) {
