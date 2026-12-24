@@ -4,11 +4,12 @@ import { LeaveArrow } from "../kit/Leave";
 import { Notice } from "../kit/Message";
 import { exactPieces } from "./exact";
 
-/** A value as it is, with a code for everything hidden in it. */
-export function Exact({ text }: { text: string }) {
+/** A value as it is, with a code for everything hidden in it. Words of the
+ * person are `said`, so they stand in quotes and in the font for reading. */
+export function Exact({ text, said = false }: { text: string; said?: boolean }) {
   if (text === "") return <span className="exact-empty">empty</span>;
-  return (
-    <bdi className="exact exact-value">
+  const value = (
+    <bdi className={said ? "exact-value" : "exact exact-value"}>
       {exactPieces(text).map((piece, index) =>
         piece.kind === "text" ? (
           <Fragment key={index}>{piece.text}</Fragment>
@@ -20,6 +21,7 @@ export function Exact({ text }: { text: string }) {
       )}
     </bdi>
   );
+  return said ? <q>{value}</q> : value;
 }
 
 function ExactValues({ value }: { value: Value }) {

@@ -87,12 +87,11 @@ function Card({ card, approval }: { card: ApprovalCard; approval: Approval }) {
         className="card-facts"
         // Scrolling it needs a key, and the rows below use the arrows.
         tabIndex={0}
-        role="region"
         aria-label="What it wants to do"
       >
         <dl>
           <Fact label="You asked">
-            <Exact text={question.asked} />
+            <Exact text={question.asked} said />
           </Fact>
           {question.earlier.length > 0 && (
             <Fact label="Done">

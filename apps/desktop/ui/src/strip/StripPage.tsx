@@ -40,30 +40,30 @@ export function StripPage({ link }: { link: Link }) {
   const { undo } = shown;
   return (
     <div className="strip-window">
-    <UndoStrip
-      key={shown.id}
-      text={shown.text}
-      undoing={undoing}
-      error={error}
-      onUndo={
-        undo &&
-        (() => {
-          setUndoing(true);
-          setError(undefined);
-          peer
-            .request("operation.undo", { id: undo.id })
-            .then((started) => {
-              const message = started.kind === "needs-confirm" ? undefined : started.message;
-              setShown({ id: shown.id + 0.5, text: message ?? "It is as it was before", undo: undefined });
-            })
-            .catch((problem: unknown) => {
-              setError(explain(problemOf(problem), surroundings).title);
-            })
-            .finally(() => setUndoing(false));
-        })
-      }
-      onEnd={() => setShown(undefined)}
-    />
+      <UndoStrip
+        key={shown.id}
+        text={shown.text}
+        undoing={undoing}
+        error={error}
+        onUndo={
+          undo &&
+          (() => {
+            setUndoing(true);
+            setError(undefined);
+            peer
+              .request("operation.undo", { id: undo.id })
+              .then((started) => {
+                const message = started.kind === "needs-confirm" ? undefined : started.message;
+                setShown({ id: shown.id + 0.5, text: message ?? "It is as it was before", undo: undefined });
+              })
+              .catch((problem: unknown) => {
+                setError(explain(problemOf(problem), surroundings).title);
+              })
+              .finally(() => setUndoing(false));
+          })
+        }
+        onEnd={() => setShown(undefined)}
+      />
     </div>
   );
 }
