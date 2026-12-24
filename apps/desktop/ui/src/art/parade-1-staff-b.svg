@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 90" fill="var(--sneck-line)">
+  <g stroke="var(--sneck-ground-inside)" stroke-width="5" stroke-linejoin="round" paint-order="stroke">
+    <path fill="var(--sneck-border-control)" d="M34 54h8v23l5 1.5a4 4 0 0 1 3 4V87H34z"/>
+    <path transform="translate(16 54)rotate(26.565)" d="M0 0h8v18l5 1.5a4 4 0 0 1 3 4V28H0z"/>
+    <g transform="translate(0-2)">
+      <path d="M10 60V47l42-21v34z"/>
+      <path d="M43 54l15-30 5 2.5-15 30z"/>
+      <circle cx="63" cy="14" r="6"/>
+    </g>
+  </g>
+</svg>

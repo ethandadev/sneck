@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod logic;
 mod registry;
 
 pub use registry::{Action, actions, catalog, handlers};
