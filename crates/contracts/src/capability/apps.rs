@@ -83,6 +83,12 @@ pub trait Apps: Send + Sync {
         unsupported_later()
     }
 
+    /// The app that `open` uses if none is named, or nothing if this computer has
+    /// none for it.
+    fn usual_for<'a>(&'a self, _what: &'a OpenTarget) -> Later<'a, Option<AppInfo>> {
+        unsupported_later()
+    }
+
     /// Asks it to close, so that it can still ask to save.
     fn quit<'a>(&'a self, _app: &'a RunningApp) -> Later<'a, CloseResult> {
         unsupported_later()

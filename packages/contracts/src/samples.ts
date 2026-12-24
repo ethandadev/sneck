@@ -986,6 +986,28 @@ export const extensionRequests: Requests<sneck.ExtensionRequests> = {
       {}
     ]
   },
+  "apps.usual": {
+    "params": [
+      {
+        "what": "/tmp/a.txt"
+      },
+      {
+        "what": "/tmp/a.txt"
+      }
+    ],
+    "replies": [
+      {
+        "app": {
+          "id": "com.example.editor",
+          "name": "Editor",
+          "path": null
+        }
+      },
+      {
+        "app": null
+      }
+    ]
+  },
   "clipboard.clear": {
     "params": [
       {}
@@ -1196,6 +1218,30 @@ export const extensionRequests: Requests<sneck.ExtensionRequests> = {
       {
         "protocol": 1
       }
+    ]
+  },
+  "offer.quick-link": {
+    "params": [
+      {
+        "link": "https://example.com/?q={text}",
+        "title": "Search the docs",
+        "with": null
+      }
+    ],
+    "replies": [
+      {}
+    ]
+  },
+  "offer.snippet": {
+    "params": [
+      {
+        "keyword": "bw",
+        "text": "Best wishes",
+        "title": null
+      }
+    ],
+    "replies": [
+      {}
     ]
   },
   "storage.change": {

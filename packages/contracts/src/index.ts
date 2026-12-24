@@ -285,6 +285,11 @@ export type ExtensionRequests = {
     params: OpenThing;
     reply: Happened;
   };
+  "apps.usual": {
+    from: "extension";
+    params: FindUsualApp;
+    reply: UsualApp;
+  };
   "clipboard.read": {
     from: "extension";
     params: ReadClipboard;
@@ -338,6 +343,16 @@ export type ExtensionRequests = {
   "files.trash": {
     from: "extension";
     params: TrashFiles;
+    reply: Happened;
+  };
+  "offer.quick-link": {
+    from: "extension";
+    params: OfferQuickLink;
+    reply: Happened;
+  };
+  "offer.snippet": {
+    from: "extension";
+    params: OfferSnippet;
     reply: Happened;
   };
   "storage.read": {
@@ -1174,6 +1189,12 @@ export type FillFrom = "selection" | "clipboard" | "selected-files" | "front-fol
 
 export type Filter = "ranked" | "keep-order" | "owner";
 
+/**
+ * Asks which app `apps.open` uses for this if none is named. It refuses the same
+ * paths and links.
+ */
+export type FindUsualApp = { what: string, };
+
 export type Fit = "contain" | "fill";
 
 /**
@@ -1609,6 +1630,33 @@ export type NodeId = number;
 export type Notice = { tone: Tone, text: string, };
 
 export type OfInput = { of_input: FieldName, };
+
+/**
+ * Opens the launcher's own form for a new quick link with this in it. The form
+ * says which extension filled it in, and only the person can save it. The reply
+ * comes when the form is open and does not say what became of it.
+ *
+ * A tool and a command that runs in the background get `Unsupported`.
+ */
+export type OfferQuickLink = { title?: string | null,
+/**
+ * With `{text}` where the typed text goes, as in a saved quick link. One
+ * that `LinkKind::of` refuses is refused, and a path is no link.
+ */
+link: string,
+/**
+ * The app that opens it.
+ */
+with?: AppId | null, };
+
+/**
+ * The same for a new snippet.
+ */
+export type OfferSnippet = { title?: string | null, text: string,
+/**
+ * A word that finds it.
+ */
+keyword?: string | null, };
 
 export type OpenPreferences = {
 /**
@@ -2385,6 +2433,12 @@ export type UndoOffer = { id: UndoId,
  * What it takes back, such as "Renamed 12 files".
  */
 what: string, until: Timestamp, };
+
+export type UsualApp = {
+/**
+ * Nothing if this computer has none for it.
+ */
+app?: AppInfo | null, };
 
 /**
  * A plain value: an input, a result or a fact about a target. It has no

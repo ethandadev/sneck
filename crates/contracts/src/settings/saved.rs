@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use toml::{Table, Value};
 
 use super::{SettingsError, VERSION, parse, version_of};
-use crate::names::{ContentHash, ItemKey, RecordId};
+use crate::names::{AppId, ContentHash, ItemKey, RecordId};
 use crate::storage::SyncStamp;
 
 /// `aliases.toml`, `quick-links.toml` or `snippets.toml` in memory. Deleted
@@ -51,6 +51,10 @@ pub struct QuickLink {
     /// percent-encoded. `LinkKind::of` the finished link says whether the person
     /// may open it and how far that reaches.
     pub link: String,
+    /// The app that opens it. The usual one does if this computer does not have
+    /// it, because the file can come from another computer.
+    #[serde(default)]
+    pub with: Option<AppId>,
     #[serde(default)]
     pub keywords: Vec<String>,
 }

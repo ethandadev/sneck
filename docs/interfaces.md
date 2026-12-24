@@ -103,6 +103,8 @@ Search results and the reply to Enter follow two numbers. `generation` counts wh
 
 An extension writes there with `window.say`, with up to two buttons. For each message with buttons it hears once that the message is gone, and whether the person pressed one. A process ends when no toast and no message with buttons is left.
 
+With `offer.quick-link` and `offer.snippet` an extension fills in the launcher's own form for a new one. The form names the extension, and only the person saves it.
+
 | Channel | Limit | Between |
 |---|---|---|
 | Interface | 16 MiB | the launcher and its windows |
@@ -164,5 +166,5 @@ These only add to what is here and come with the milestones that need them:
 
 - Work that becomes due while Sneck runs: timers, reminders, work sessions and whatever else actions 51 to 54 wait for. `at_start` runs once and only finishes what a crash or a quit left half done, and `Power::watch` and `Notifications::watch` belong to the launcher. If your action needs this, stop and ask instead of building a way around it.
 - For extensions: a tool that asks the person before it runs, `AI.ask`, sign-in, menu bar commands and moving windows.
-- Making a quick link or a snippet from the launcher, the preview of a file, a dialog that picks or saves a file, and Apple's own color picker.
+- The preview of a file, a dialog that picks or saves a file, and Apple's own color picker.
 - Sync itself. The formats already hold what it needs.

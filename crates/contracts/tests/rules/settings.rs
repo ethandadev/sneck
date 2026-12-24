@@ -217,6 +217,7 @@ fn an_edit_by_hand_is_noticed() {
         content: QuickLink {
             title: "Search the docs".to_owned(),
             link: "https://example.com/?q={text}".to_owned(),
+            with: None,
             keywords: Vec::new(),
         },
         other: toml::Table::new(),
@@ -303,6 +304,7 @@ fn every_version_gets_the_same_hash_for_the_same_entry() {
         (with("keywords = []"), true),
         (with("id = \"r1\""), true),
         (with("keywords = [\"help\"]"), false),
+        (with("with = \"com.example.browser\""), false),
         (with("color = \"red\""), false),
         (with("places = [\"work\"]"), false),
         (with("size = 4"), false),

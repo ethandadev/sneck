@@ -10,6 +10,7 @@ pub mod apps;
 pub mod clipboard;
 pub mod command;
 pub mod files;
+pub mod offer;
 pub mod storage;
 pub mod view;
 pub mod window;
@@ -22,6 +23,7 @@ pub const AREAS: &[&[Method]] = &[
     clipboard::METHODS,
     command::METHODS,
     files::METHODS,
+    offer::METHODS,
     storage::METHODS,
     view::METHODS,
     window::METHODS,

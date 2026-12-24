@@ -2,7 +2,9 @@ use std::collections::BTreeMap;
 
 use sneck_contracts::capability::Theme;
 use sneck_contracts::message::Channel::Extension;
-use sneck_contracts::message::extension::apps::{AppList, FrontApp, ListApps, OpenThing};
+use sneck_contracts::message::extension::apps::{
+    AppList, FindUsualApp, FrontApp, ListApps, OpenThing, UsualApp,
+};
 use sneck_contracts::message::extension::clipboard::{
     ClearClipboard, ClipboardItem, CopyToClipboard, PasteText, ReadClipboard, ReadSelection,
     SelectedText,
@@ -12,6 +14,7 @@ use sneck_contracts::message::extension::command::{
     LaunchCommand, LaunchReason, Launched, RunCommand, RunTool, StopCommand, ToolResult,
 };
 use sneck_contracts::message::extension::files::{FileList, RevealFile, SelectedFiles, TrashFiles};
+use sneck_contracts::message::extension::offer::{OfferQuickLink, OfferSnippet};
 use sneck_contracts::message::extension::storage::{
     ChangeStorage, ClearStorage, ReadStorage, StoredValues,
 };
@@ -146,6 +149,21 @@ fn system(samples: &mut Samples) {
         with: Some(interface::app().id),
     };
     samples.request(Extension, open, Happened {});
+    for app in [Some(interface::app()), None] {
+        samples.request(Extension, FindUsualApp { what: path() }, UsualApp { app });
+    }
+    let link = OfferQuickLink {
+        title: Some("Search the docs".to_owned()),
+        link: "https://example.com/?q={text}".to_owned(),
+        with: None,
+    };
+    samples.request(Extension, link, Happened {});
+    let snippet = OfferSnippet {
+        title: None,
+        text: "Best wishes".to_owned(),
+        keyword: Some("bw".to_owned()),
+    };
+    samples.request(Extension, snippet, Happened {});
 
     let paths = || vec![path()];
     samples.request(Extension, SelectedFiles {}, FileList { paths: paths() });
