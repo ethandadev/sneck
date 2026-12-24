@@ -1504,6 +1504,109 @@ export const extensionNotices: Notices<sneck.ExtensionNotices> = {
   ],
   "view.changed": [
     {
+      "submitted": null,
+      "update": {
+        "changes": [
+          {
+            "change": "put",
+            "node": {
+              "children": [
+                1
+              ],
+              "id": 0,
+              "kind": "list",
+              "on_more": null,
+              "on_select": null,
+              "search": null,
+              "selected": null,
+              "shows_detail": false,
+              "title": null
+            }
+          },
+          {
+            "change": "put",
+            "node": {
+              "accessories": [],
+              "children": [],
+              "hint": null,
+              "id": 1,
+              "key": "red",
+              "keywords": [],
+              "kind": "list-item",
+              "picture": null,
+              "picture_hint": null,
+              "preview": null,
+              "subtitle": null,
+              "subtitle_hint": null,
+              "title": "Red",
+              "title_hint": null
+            }
+          },
+          {
+            "change": "roots",
+            "ids": [
+              0
+            ]
+          }
+        ],
+        "generation": 5,
+        "revision": 1,
+        "view": "v1"
+      }
+    },
+    {
+      "submitted": true,
+      "update": {
+        "changes": [
+          {
+            "change": "put",
+            "node": {
+              "children": [
+                1
+              ],
+              "id": 0,
+              "kind": "list",
+              "on_more": null,
+              "on_select": null,
+              "search": null,
+              "selected": null,
+              "shows_detail": false,
+              "title": null
+            }
+          },
+          {
+            "change": "put",
+            "node": {
+              "accessories": [],
+              "children": [],
+              "hint": null,
+              "id": 1,
+              "key": "red",
+              "keywords": [],
+              "kind": "list-item",
+              "picture": null,
+              "picture_hint": null,
+              "preview": null,
+              "subtitle": null,
+              "subtitle_hint": null,
+              "title": "Red",
+              "title_hint": null
+            }
+          },
+          {
+            "change": "roots",
+            "ids": [
+              0
+            ]
+          }
+        ],
+        "generation": 5,
+        "revision": 1,
+        "view": "v1"
+      }
+    },
+    {
+      "submitted": false,
       "update": {
         "changes": [
           {

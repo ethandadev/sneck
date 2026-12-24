@@ -1226,7 +1226,17 @@ export type ExtensionToastClosed = { number: number, };
  * The launcher checks an update before it passes it on to the window. Alerts
  * travel the same way, so that everything appears in order.
  */
-export type ExtensionViewChanged = { update: ViewUpdate, };
+export type ExtensionViewChanged = { update: ViewUpdate,
+/**
+ * Whether the extension accepted the form that the person submitted last. It
+ * stands in one update for each such event, once the handler is done, and is
+ * left out of all others.
+ *
+ * Only after `true` the launcher forgets the draft of the form and keeps the
+ * values of the fields with `remembers` for next time. After `false`, or if
+ * the process ends without a word, nothing was submitted.
+ */
+submitted?: boolean | null, };
 
 /**
  * Every event gets one `view.changed` as its answer, also without changes.

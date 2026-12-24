@@ -110,8 +110,13 @@ pub fn add(samples: &mut Samples) {
             subtitle: Some("3 new".to_owned()),
         },
     );
-    let update = parts::update();
-    samples.notice(Extension, ExtensionViewChanged { update });
+    for submitted in [None, Some(true), Some(false)] {
+        let changed = ExtensionViewChanged {
+            update: parts::update(),
+            submitted,
+        };
+        samples.notice(Extension, changed);
+    }
     for toast in [Some(parts::toast()), None] {
         samples.notice(Extension, ExtensionToastChanged { number: 1, toast });
     }
