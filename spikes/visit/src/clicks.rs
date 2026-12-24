@@ -27,21 +27,23 @@ pub struct Counted {
 impl Counted {
     /// `seen` is what the owner says about the circles.
     pub fn outcome(&self, seen: bool) -> Outcome {
+        // A window that did not answer says nothing about its screen.
+        let answered = self.screens - self.silent;
         let good = seen
             && self.screens > 0
             && self.arrived + self.left_out == self.clicks
-            && self.covered + self.silent == self.screens
-            && self.motion_follows + self.silent == self.screens;
+            && self.covered == answered
+            && self.motion_follows == answered;
         let mut outcome = Outcome::passed_if(good)
             .with("clicks through", Value::Of(self.arrived, self.clicks))
             .with("clicks caught", self.caught)
             .with("clicks left out", self.left_out)
-            .with("screens covered", Value::Of(self.covered, self.screens))
+            .with("screens covered", Value::Of(self.covered, answered))
             .with("windows without an answer", self.silent)
             .with("reduced motion", self.reduced)
             .with(
                 "motion follows it",
-                Value::Of(self.motion_follows, self.screens),
+                Value::Of(self.motion_follows, answered),
             );
         if self.left_out > 0 {
             outcome = outcome.doubt("not every click could be sent");
@@ -107,5 +109,39 @@ mod tests {
             counted.arrived -= 1;
             assert_eq!(counted.outcome(true).verdict, Fail);
         }
+    }
+
+    #[test]
+    fn a_window_without_an_answer_is_not_counted_as_a_fault() {
+        for (screens, covered, motion) in [
+            (2, "screens covered 1 of 1", "motion follows it 1 of 1"),
+            (1, "screens covered 0 of 0", "motion follows it 0 of 0"),
+        ] {
+            let counted = Counted {
+                screens,
+                silent: 1,
+                covered: screens - 1,
+                motion_follows: screens - 1,
+                ..GOOD
+            };
+            let facts = counted.outcome(true).facts().join(", ");
+            assert!(facts.contains(covered), "{facts}");
+            assert!(facts.contains(motion), "{facts}");
+            assert!(facts.contains("windows without an answer 1"), "{facts}");
+        }
+        // The other window did answer, and it has the wrong size.
+        let one_silent_one_bad = Counted {
+            silent: 1,
+            covered: 0,
+            motion_follows: 1,
+            ..GOOD
+        };
+        let outcome = one_silent_one_bad.outcome(true);
+        assert_eq!(outcome.verdict, Fail);
+        assert!(
+            outcome
+                .facts()
+                .contains(&"screens covered 0 of 1".to_owned())
+        );
     }
 }
