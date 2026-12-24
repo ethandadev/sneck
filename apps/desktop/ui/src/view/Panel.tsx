@@ -228,7 +228,7 @@ export function runKeys(
   model: ReturnType<typeof useView>["model"],
   parent: NodeOf<"action-panel"> | NodeOf<"panel-menu">,
   press: Parameters<typeof matches>[0],
-  run: (entry: Entry) => void,
+  run: (entry: Entry) => unknown,
 ): boolean {
   for (const line of panelLines(model.nodes, parent)) {
     if (line.kind !== "entry") continue;

@@ -1,7 +1,7 @@
-import type { AllSettings, Json, Look, Problem, Settings } from "@sneck/contracts";
+import type { AllSettings, Json, Problem, Settings } from "@sneck/contracts";
 import type { Link } from "../core/link";
 import { Peer, problemOf } from "../core/peer";
-import { applyLook } from "../core/system";
+import { followLauncher } from "../core/system";
 
 type Key = keyof Settings;
 
@@ -23,7 +23,7 @@ export class SettingsModel {
 
   constructor(link: Link) {
     this.#peer = new Peer(link);
-    this.#peer.on("window.look-changed", ({ look }: { look: Look }) => applyLook(look));
+    followLauncher(this.#peer);
   }
 
   readonly subscribe = (watcher: () => void): (() => void) => {

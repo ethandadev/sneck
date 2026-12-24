@@ -8,6 +8,7 @@ import {
 } from "@sneck/contracts";
 import type { Link } from "../core/link";
 import { Peer, problemOf } from "../core/peer";
+import { followLauncher } from "../core/system";
 import type { Choice } from "../kit/Choices";
 import { namedTargets } from "./Facts";
 
@@ -36,6 +37,7 @@ export class Approval {
 
   constructor(link: Link) {
     this.#peer = new Peer(link);
+    followLauncher(this.#peer);
     this.#peer.on("approval.show", ({ card }) => {
       // The time of the card before must not run out for this one.
       clearTimeout(this.#timer);

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { SurroundingsContext } from "../core/system";
+import { Surrounded } from "../core/system";
 import { KeyDesk } from "../keys/desk";
 import { Note } from "../kit/Note";
 import { PictureContext } from "../view/Pictures";
@@ -13,7 +13,7 @@ import { SearchPage } from "./SearchPage";
 /** The main window. */
 export function LauncherPage({ launcher }: { launcher: Launcher }) {
   useSyncExternalStore(launcher.subscribe, launcher.version);
-  const { view, asking, note, surroundings, looseToast } = launcher;
+  const { view, asking, note, looseToast } = launcher;
   useCrossing(
     launcher.crossing,
     ({ started_by }) => {
@@ -59,9 +59,9 @@ export function LauncherPage({ launcher }: { launcher: Launcher }) {
     />
   );
   return (
-    <SurroundingsContext value={surroundings}>
+    <Surrounded>
       <PictureContext value={launcher.pictures}>
-        <KeyDesk system={surroundings.system}>
+        <KeyDesk>
           {view ? (
             <ViewPage
               key={view.id}
@@ -79,6 +79,6 @@ export function LauncherPage({ launcher }: { launcher: Launcher }) {
           )}
         </KeyDesk>
       </PictureContext>
-    </SurroundingsContext>
+    </Surrounded>
   );
 }

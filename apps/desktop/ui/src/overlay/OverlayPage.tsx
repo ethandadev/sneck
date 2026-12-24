@@ -2,13 +2,18 @@ import type { OverlayRequest } from "@sneck/contracts";
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Link } from "../core/link";
 import { Peer, problemOf } from "../core/peer";
+import { followLauncher } from "../core/system";
 import { Drawing } from "../view/Drawings";
 import { crossingPlace, progress } from "./place";
 
 /** A drawing over the whole screen. Clicks pass through its window, and the
  * launcher closes it when the time is over. */
 export function OverlayPage({ link }: { link: Link }) {
-  const [peer] = useState(() => new Peer(link));
+  const [peer] = useState(() => {
+    const mine = new Peer(link);
+    followLauncher(mine);
+    return mine;
+  });
   const [drawn, setDrawn] = useState<{ request: OverlayRequest; since: number }>();
   useEffect(() => {
     const stop = peer.on("overlay.draw", ({ overlay }) =>

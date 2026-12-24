@@ -13,10 +13,10 @@ import { EmptyState, FailedLine, FailedState, Skeleton } from "../kit/State";
 import { AlertPage } from "./AlertPage";
 import { type Primary, primaryOf } from "./actions";
 import { DetailPage, Part } from "./Details";
-import { DropdownControl, FormField } from "./Fields";
+import { DropdownControl, firstControl, FormField } from "./Fields";
 import { GridItems } from "./Grid";
 import { type ItemsHandle, ListItems, statusOf } from "./Items";
-import { panelOf, type ViewModel } from "./model";
+import { isSettled, panelOf, type ViewModel } from "./model";
 import { Panel, runKeys } from "./Panel";
 import { PictureView } from "./Pictures";
 import { ToastLine } from "./ToastLine";
@@ -72,10 +72,11 @@ function Page({ onLeave, onUndo, onAskPermission, onReopen, note, cover }: ViewP
     else if (entry) runAction(tools, entry);
   };
   const runPrimary = (position = 0) => {
-    // What has just moved under the hand of the person is not run.
-    if (list && !model.isSettled(list)) return;
-    run(primaryOf(model, panelOf(model), position)?.action);
+    if (isSettled(model)) run(primaryOf(model, panelOf(model), position)?.action);
   };
+  // The open panel belongs to the item that was selected then.
+  const subject = list && model.selected(list);
+  useEffect(() => setPanelIn(undefined), [subject]);
 
   useKeys({
     place: placeOf(page?.kind),
@@ -112,7 +113,8 @@ function Page({ onLeave, onUndo, onAskPermission, onReopen, note, cover }: ViewP
           return items.current?.move(intent, press.repeat) ?? false;
       }
     },
-    combo: (press) => panel !== undefined && runKeys(model, panel, press, run),
+    combo: (press) =>
+      panel !== undefined && runKeys(model, panel, press, (entry) => isSettled(model) && run(entry)),
   });
 
   const title = (page && "title" in page && page.title) || model.title;
@@ -185,6 +187,7 @@ function Page({ onLeave, onUndo, onAskPermission, onReopen, note, cover }: ViewP
             startIn={panelIn === true ? undefined : panelIn}
             onClose={() => setPanelIn(undefined)}
             onRun={(action) => {
+              if (!isSettled(model)) return;
               setPanelIn(undefined);
               runAction(tools, action);
             }}
@@ -206,7 +209,7 @@ function Page({ onLeave, onUndo, onAskPermission, onReopen, note, cover }: ViewP
             reach={primary.reach}
             isDanger={primary.isDanger}
             isWorking={primary.isWorking}
-            onPress={() => run(primary.action)}
+            onPress={() => runPrimary()}
           />
         )}
       </footer>
@@ -348,7 +351,7 @@ function FormPage({
   const hasFields = parts.some(isField);
   useLayoutEffect(() => {
     if (model.focus) return;
-    const first = box.current?.querySelector<HTMLElement>("input, textarea, button");
+    const first = firstControl(box.current);
     if (first) first.focus({ preventScroll: true });
     else focusQuietly(box.current);
   }, [hasFields, model]);

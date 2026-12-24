@@ -78,7 +78,7 @@ export class ViewModel {
   readonly #host: Host;
   readonly #kept: Kept | undefined;
   readonly #fields = new Map<string, Held<Value>>();
-  readonly #problems = new Map<string, string>();
+  readonly #problems = new Map<string, { text: string; isShown: boolean }>();
   readonly #texts = new Map<NodeId, Held<string>>();
   readonly #selections = new Map<NodeId, Selection>();
   readonly #groups = new Map<NodeId, { nodes: Nodes; text: string; groups: Group[] }>();
@@ -167,6 +167,7 @@ export class ViewModel {
   }
 
   leaveField(root: NodeId, node: FieldNode): void {
+    this.showFieldProblem(root, node);
     if (node.on_leave) this.use(node.on_leave, { kind: "value", value: this.field(root, node) });
   }
 
@@ -178,29 +179,41 @@ export class ViewModel {
     return values;
   }
 
-  /** What the window itself finds wrong in a field, such as half a date. */
+  /** What the window itself finds wrong in a field, such as half a date. Nobody
+   * is told while they are still typing it for the first time. */
   fieldProblem(root: NodeId, node: FieldNode): string | undefined {
-    return this.#problems.get(`${root}:${node.name}`);
+    const problem = this.#problems.get(`${root}:${node.name}`);
+    return problem?.isShown ? problem.text : undefined;
   }
 
-  setFieldProblem(root: NodeId, node: FieldNode, problem: string | undefined): void {
+  setFieldProblem(root: NodeId, node: FieldNode, text: string | undefined): void {
     const key = `${root}:${node.name}`;
-    if (this.#problems.get(key) === problem) return;
-    if (problem === undefined) this.#problems.delete(key);
-    else this.#problems.set(key, problem);
+    const old = this.#problems.get(key);
+    if (old?.text === text) return;
+    if (text === undefined) this.#problems.delete(key);
+    else this.#problems.set(key, { text, isShown: old?.isShown ?? false });
+    this.#changed();
+  }
+
+  showFieldProblem(root: NodeId, node: FieldNode): void {
+    const problem = this.#problems.get(`${root}:${node.name}`);
+    if (!problem || problem.isShown) return;
+    problem.isShown = true;
     this.#changed();
   }
 
   /** False if something in the form cannot be sent. The first such field gets
    * the keyboard. */
   checkForm(root: NodeId): boolean {
-    for (const node of walk(this.nodes, root)) {
-      if (!isField(node) || this.fieldProblem(root, node) === undefined) continue;
-      this.focus = { id: node.id, count: (this.focus?.count ?? 0) + 1 };
-      this.#changed();
-      return false;
-    }
-    return true;
+    const wrong = [...walk(this.nodes, root)].filter(
+      (node): node is FieldNode => isField(node) && this.#problems.has(`${root}:${node.name}`),
+    );
+    const [first] = wrong;
+    if (!first) return true;
+    for (const node of wrong) this.showFieldProblem(root, node);
+    this.focus = { id: first.id, count: (this.focus?.count ?? 0) + 1 };
+    this.#changed();
+    return false;
   }
 
   // The search field of a list or a grid.
@@ -481,15 +494,28 @@ export function optionsOf(nodes: Nodes, parent: Node): OptionNode[] {
   });
 }
 
+/** The lists and grids of the page on top. In a form they stand between the
+ * fields. */
+function collectionsOf(model: ViewModel): Collection[] {
+  const { page, nodes } = model;
+  if (!page) return [];
+  const parts = page.kind === "form" ? childrenOf(nodes, page) : [page];
+  return parts.filter((part) => part.kind === "list" || part.kind === "grid");
+}
+
+/** Whether what Enter and the keys would run now is still what it was a moment
+ * ago, when the person decided to press them. */
+export function isSettled(model: ViewModel): boolean {
+  return collectionsOf(model).every((list) => model.isSettled(list));
+}
+
 /** The panel that Enter and the keys use: that of the selected item, or of the
  * page where the item has none. */
 export function panelOf(model: ViewModel): Extract<Node, { kind: "action-panel" }> | undefined {
   const page = model.page;
   if (!page) return undefined;
   const { nodes } = model;
-  const lists = page.kind === "form" ? childrenOf(nodes, page) : [page];
-  for (const list of lists) {
-    if (list.kind !== "list" && list.kind !== "grid") continue;
+  for (const list of collectionsOf(model)) {
     const item = model.selectedItem(list);
     const panel = childOf(nodes, item, "action-panel");
     if (panel) return panel;

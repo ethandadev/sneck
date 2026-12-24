@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { Link } from "../core/link";
 import { Peer, problemOf } from "../core/peer";
 import { explain } from "../core/problem";
-import { useSurroundings } from "../core/system";
+import { followLauncher, useSurroundings } from "../core/system";
 import { UNDONE, UndoStrip } from "../kit/Strip";
 
 interface Shown {
@@ -17,7 +17,11 @@ interface Shown {
 /** Says how something went after the launcher was hidden. It never takes the
  * keyboard, and it is empty when there is nothing to say. */
 export function StripPage({ link }: { link: Link }) {
-  const [peer] = useState(() => new Peer(link));
+  const [peer] = useState(() => {
+    const mine = new Peer(link);
+    followLauncher(mine);
+    return mine;
+  });
   const [shown, setShown] = useState<Shown>();
   const surroundings = useSurroundings();
 

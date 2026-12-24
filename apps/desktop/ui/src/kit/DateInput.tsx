@@ -15,7 +15,7 @@ import {
   weekday,
   writeDay,
 } from "./dates";
-import { type FieldIds, TextInput } from "./Field";
+import { type FieldIds, hasLeft, TextInput } from "./Field";
 import { Popup } from "./Popup";
 
 interface Props extends Partial<FieldIds> {
@@ -83,7 +83,7 @@ export function DateInput({
       ref={anchor}
       className="date"
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget) && !isOpen) onLeave?.();
+        if (hasLeft(event) && !isOpen) onLeave?.();
       }}
     >
       <div className="date-fields">

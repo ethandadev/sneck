@@ -19,7 +19,7 @@ const options = ["Front door", "Hall", "Kitchen"].map((title) => ({ value: title
 /** Every control in every state, for looking at them side by side. */
 export function Gallery() {
   return (
-    <KeyDesk system="macos">
+    <KeyDesk>
       <main className="samples">
         <h1>Controls in every state</h1>
         <p>Nothing here does anything. All of it is sample data.</p>

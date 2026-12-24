@@ -1,5 +1,6 @@
 import type { System } from "@sneck/contracts";
 import { createContext, type ReactNode, use, useEffect, useLayoutEffect, useRef } from "react";
+import { useSurroundings } from "../core/system";
 import { isComposing, type Press, readPress } from "./press";
 import { decide, type Focus, type Intent, nameOf, type Place, rules } from "./rules";
 
@@ -88,7 +89,8 @@ export function focusOf(element: Element | null): Focus {
 
 const DeskContext = createContext<Desk | undefined>(undefined);
 
-export function KeyDesk({ system, children }: { system: System; children: ReactNode }) {
+export function KeyDesk({ children }: { children: ReactNode }) {
+  const { system } = useSurroundings();
   const desk = useRef<Desk>(undefined);
   desk.current ??= new Desk();
   const current = desk.current;

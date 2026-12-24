@@ -1,5 +1,6 @@
 import type { Look, System } from "@sneck/contracts";
-import { createContext, use } from "react";
+import { createContext, type ReactNode, use, useSyncExternalStore } from "react";
+import type { Peer } from "./peer";
 
 export interface Surroundings {
   system: System;
@@ -8,15 +9,35 @@ export interface Surroundings {
 }
 
 /** What the window assumes until the launcher says it. */
-export function guessSurroundings(): Surroundings {
-  const system = /Mac/.test(navigator.userAgent) ? "macos" : "windows";
-  return { system, version: system === "macos" ? [26, 5] : [10, 0] };
+let surroundings: Surroundings = /Mac/.test(navigator.userAgent)
+  ? { system: "macos", version: [26, 5] }
+  : { system: "windows", version: [10, 0] };
+const watchers = new Set<() => void>();
+
+/** Takes from the launcher which system this is and what everything looks like.
+ * Every window does this, because each hears it on its own channel. */
+export function followLauncher(peer: Peer): void {
+  peer.on("window.shown", ({ system, system_version, look }) => {
+    surroundings = { system, version: system_version };
+    applyLook(look);
+    for (const watcher of [...watchers]) watcher();
+  });
+  peer.on("window.look-changed", ({ look }) => applyLook(look));
 }
 
-export const SurroundingsContext = createContext<Surroundings>({
-  system: "macos",
-  version: [26, 5],
-});
+const SurroundingsContext = createContext<Surroundings>({ system: "macos", version: [26, 5] });
+
+/** Hands all parts of a window what the launcher said about the system. */
+export function Surrounded({ children }: { children: ReactNode }) {
+  const now = useSyncExternalStore(
+    (watcher) => {
+      watchers.add(watcher);
+      return () => watchers.delete(watcher);
+    },
+    () => surroundings,
+  );
+  return <SurroundingsContext value={now}>{children}</SurroundingsContext>;
+}
 
 export function useSurroundings(): Surroundings {
   return use(SurroundingsContext);
@@ -27,7 +48,7 @@ let given: Look | undefined;
 
 /** Passes the look on to the styles. Without one the system decides, which is
  * what a window shows before the launcher has said anything. */
-export function applyLook(look?: Look): void {
+function applyLook(look?: Look): void {
   given = look ?? given;
   const root = document.documentElement;
   const prefers = (query: string) => window.matchMedia(query).matches;
@@ -39,7 +60,7 @@ export function applyLook(look?: Look): void {
   root.dataset.contrast = contrast ? "more" : "usual";
 }
 
-/** Keeps the look of a window right that the launcher tells nothing about it. */
+/** Keeps the look right until the launcher has said something about it. */
 export function followSystemLook(): void {
   applyLook();
   for (const query of [

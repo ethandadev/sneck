@@ -38,6 +38,19 @@ function look(): Look {
   };
 }
 
+/** Says what every window hears first. */
+function greet(core: FakeCore, system: System, message: string | null = null): void {
+  core.whenReady(() =>
+    core.notify("window.shown", {
+      system,
+      system_version: system === "macos" ? [26, 5] : [10, 0],
+      look: look(),
+      message,
+      search: null,
+    }),
+  );
+}
+
 function results(generation: number, rows: Row[], more: Partial<SearchResults> = {}): SearchResults {
   return { generation, revision: 1, rows, waiting_for: [], failed: [], ...more };
 }
@@ -214,14 +227,8 @@ function mainWindow({ scene, system }: Wish): FakeCore {
     core.notify("view.closed", { view: kept.view });
   });
 
+  greet(core, system, kind === "message" ? "Another app already uses Option and Space" : null);
   core.whenReady(() => {
-    core.notify("window.shown", {
-      system,
-      system_version: system === "macos" ? [26, 5] : [10, 0],
-      look: look(),
-      message: kind === "message" ? "Another app already uses Option and Space" : null,
-      search: null,
-    });
     if (kind === "view") openByName(name);
   });
   return core;
@@ -229,8 +236,9 @@ function mainWindow({ scene, system }: Wish): FakeCore {
 
 // The settings window.
 
-function settingsWindow({ scene }: Wish): FakeCore {
+function settingsWindow({ scene, system }: Wish): FakeCore {
   const core = new FakeCore("settings-window");
+  greet(core, system);
   let values: { [key: string]: unknown } = {
     "clipboard.image-megabytes": 2048,
     "clipboard.keep": true,
@@ -261,6 +269,10 @@ function settingsWindow({ scene }: Wish): FakeCore {
     }
     values = { ...values, [key]: value };
     delete problems[key];
+    if (key === "look.theme") {
+      const chosen = value === "light" || value === "dark" ? value : look().theme;
+      core.notify("window.look-changed", { look: { ...look(), theme: chosen } });
+    }
     return { values, problems };
   });
   return core;
@@ -352,8 +364,9 @@ export function makeCard(scene: string): ApprovalCard {
   return (cards[scene] ?? cards.usual)?.() as ApprovalCard;
 }
 
-function approvalWindow({ scene }: Wish): FakeCore {
+function approvalWindow({ scene, system }: Wish): FakeCore {
   const core = new FakeCore("approval-window");
+  greet(core, system);
   core.isUnreachable = scene === "unreachable";
   const shown = makeCard(scene);
   const guard = cardGuard(shown.question.call.risk === "destroy");
@@ -385,8 +398,9 @@ const strips: { [scene: string]: { message: string; undo: boolean } } = {
   },
 };
 
-function stripWindow({ scene }: Wish): FakeCore {
+function stripWindow({ scene, system }: Wish): FakeCore {
   const core = new FakeCore("strip-window");
+  greet(core, system);
   const { message, undo } = strips[scene] ?? { message: "Renamed 12 files", undo: true };
   core.on("operation.undo", async () => {
     await wait(300);
@@ -404,8 +418,9 @@ function stripWindow({ scene }: Wish): FakeCore {
   return core;
 }
 
-function overlayWindow({ scene }: Wish): FakeCore {
+function overlayWindow({ scene, system }: Wish): FakeCore {
   const core = new FakeCore("overlay-window");
+  greet(core, system);
   const calm = look().reduced_motion;
   core.whenReady(() =>
     core.notify("overlay.draw", {

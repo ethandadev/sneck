@@ -5,7 +5,7 @@ import { useSurroundings } from "../core/system";
 import { Button } from "../kit/Button";
 import { Checkbox } from "../kit/Checkbox";
 import { DateInput } from "../kit/DateInput";
-import { Field, type FieldIds, TextArea, TextInput } from "../kit/Field";
+import { Field, type FieldIds, hasLeft, TextArea, TextInput } from "../kit/Field";
 import { Icon } from "../kit/Icon";
 import { type Option, Select } from "../kit/Select";
 import { optionsOf } from "./model";
@@ -22,7 +22,14 @@ function useField(node: FieldNode) {
     set: (value: Value) => model.setField(root, node, value),
     leave: () => model.leaveField(root, node),
     setProblem: (problem: string | undefined) => model.setFieldProblem(root, node, problem),
+    showProblem: () => model.showFieldProblem(root, node),
   };
+}
+
+/** Where to type or choose first. The buttons around a field only help, and one
+ * of them could take something away. */
+export function firstControl(box: HTMLElement | null): HTMLElement | null | undefined {
+  return box?.querySelector<HTMLElement>("input, textarea, [role='combobox']");
 }
 
 /** Moves the keyboard here whenever the owner asks for it. */
@@ -31,17 +38,19 @@ function useAskedFocus(node: FieldNode, box: RefObject<HTMLElement | null>): voi
   const asked = model.focus?.id === node.id ? model.focus.count : 0;
   useEffect(() => {
     if (asked === 0) return;
-    box.current
-      ?.querySelector<HTMLElement>("input, textarea, button[role='combobox'], button")
-      ?.focus();
+    const control = firstControl(box.current) ?? box.current?.querySelector<HTMLElement>("button");
+    control?.focus();
   }, [asked, box]);
 }
 
 /** One field of a form with its label. */
 export function FormField({ node, leaves }: { node: FieldNode; leaves: boolean }) {
-  const { error, value, set, leave } = useField(node);
+  const { error, value, set, leave, setProblem } = useField(node);
   const box = useRef<HTMLDivElement>(null);
   useAskedFocus(node, box);
+  // What was wrong is gone with the field, and it must not keep the form back.
+  const forget = useRef(setProblem);
+  useEffect(() => () => forget.current(undefined), []);
   if (node.kind === "checkbox") {
     return (
       <div ref={box} className="field-frame">
@@ -256,34 +265,41 @@ function TakeAway({ what, onPress }: { what: string; onPress: () => void }) {
 /** Full paths to type or paste. Sneck has no dialog for it yet, and the field
  * says how to get a path. */
 function FileControl({ node, ids }: { node: NodeOf<"file-picker">; ids: FieldIds }) {
-  const { value, set, leave } = useField(node);
+  const { value, set, leave, setProblem, showProblem } = useField(node);
   const { system } = useSurroundings();
   const [text, setText] = useState("");
-  const [problem, setProblem] = useState<string>();
   const paths = asTexts(value);
   const what = !node.files ? "folder" : node.folders ? "file or folder" : "file";
+  const isFull = (path: string) =>
+    system === "windows" ? /^(?:[a-z]:[\\/]|\\\\)/i.test(path) : path.startsWith("/");
+  const example = system === "windows" ? "C:\\Users\\Public\\list.txt" : "/Users/Shared/list.txt";
+
+  const change = (next: string) => {
+    setText(next);
+    const found = pathsIn(next);
+    if (found.length === 0) setProblem(undefined);
+    else if (found.every(isFull)) setProblem("Press Add to use this path");
+    else setProblem(`Use the full path, such as ${example}`);
+  };
   const add = () => {
-    const found = text
-      .split("\n")
-      .map((line) => line.trim().replace(/^"(.*)"$/, "$1"))
-      .filter((line) => line !== "");
-    const isFull = (path: string) =>
-      system === "windows" ? /^(?:[a-z]:[\\/]|\\\\)/i.test(path) : path.startsWith("/");
-    if (found.length === 0) return;
-    if (!found.every(isFull)) {
-      setProblem(
-        system === "windows"
-          ? "Use the full path, such as C:\\Users\\Public\\list.txt"
-          : "Use the full path, such as /Users/Shared/list.txt",
-      );
+    const found = pathsIn(text);
+    if (found.length === 0 || !found.every(isFull)) {
+      showProblem();
       return;
     }
-    setProblem(undefined);
-    setText("");
+    change("");
     set(node.several ? [...new Set([...paths, ...found])] : found.slice(-1));
   };
   return (
-    <div className="picked">
+    <div
+      className="picked"
+      onBlur={(event) => {
+        if (!hasLeft(event)) return;
+        // Nobody types a path to leave it out.
+        add();
+        leave();
+      }}
+    >
       {paths.length > 0 && (
         <ul className="picked-files">
           {paths.map((path) => (
@@ -300,26 +316,24 @@ function FileControl({ node, ids }: { node: NodeOf<"file-picker">; ids: FieldIds
           <TextInput
             {...ids}
             aria-label={node.label ? undefined : `Path of a ${what}`}
-            aria-invalid={problem ? true : ids["aria-invalid"]}
             exact
             value={text}
             hint={`Paste the path of a ${what}`}
-            onChange={(next) => {
-              setText(next);
-              setProblem(undefined);
-            }}
-            onLeave={leave}
+            onChange={change}
           />
           <Button icon={Plus} onPress={add}>
             Add
           </Button>
         </div>
       )}
-      {problem && (
-        <p className="field-error" role="alert">
-          {problem}
-        </p>
-      )}
     </div>
   );
+}
+
+/** One path in each line, as they are copied. Windows puts quotes around them. */
+function pathsIn(text: string): string[] {
+  return text
+    .split("\n")
+    .map((line) => line.trim().replace(/^"(.*)"$/, "$1"))
+    .filter((line) => line !== "");
 }

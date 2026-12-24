@@ -1,7 +1,7 @@
 import type { EventValue, HandlerId, Node, ViewChange, ViewOpened } from "@sneck/contracts";
 import { describe, expect, test } from "vitest";
 import { draft, type Draft } from "../fake/views";
-import { panelOf, SETTLE_MS, ViewModel } from "./model";
+import { isSettled, panelOf, SETTLE_MS, ViewModel } from "./model";
 import type { Collection, FieldNode } from "./tree";
 
 const owner = { kind: "extension", key: "sample", name: "Sample" } as never;
@@ -125,6 +125,17 @@ describe("the items of a view", () => {
   });
 });
 
+test("no key runs anything right after a chosen item is gone, also in a form", () => {
+  const form = (...keys: string[]) => draft("form", {}, [draft("list", {}, items(...keys))]);
+  const { model, clock, send } = opened([form("a", "b")]);
+  model.select(model.nodes.get(model.page?.children[0] as number) as Collection, "b");
+  expect(isSettled(model)).toBe(true);
+  send([form("a")]);
+  expect(isSettled(model)).toBe(false);
+  clock.now += SETTLE_MS;
+  expect(isSettled(model)).toBe(true);
+});
+
 describe("the fields of a view", () => {
   const name = (props: object = {}) => draft("text-field", { name: "place", ...props } as never);
   const field = (model: ViewModel) => {
@@ -148,6 +159,24 @@ describe("the fields of a view", () => {
     model.setField(...field(model), "typed");
     send([draft("form", {}, [draft("text-field", { name: "first" } as never), name()])]);
     expect(model.formValues((model.page as Node).id)).toEqual({ first: "", place: "typed" });
+  });
+
+  test("says what is wrong only after the field was left or the form was run", () => {
+    const { model } = opened([draft("form", {}, [name()])]);
+    const [root, node] = field(model);
+    model.setFieldProblem(root, node, "Half a date");
+    expect(model.fieldProblem(root, node)).toBeUndefined();
+    model.leaveField(root, node);
+    expect(model.fieldProblem(root, node)).toBe("Half a date");
+    model.setFieldProblem(root, node, "Another one");
+    expect(model.fieldProblem(root, node)).toBe("Another one");
+    model.setFieldProblem(root, node, undefined);
+    expect(model.checkForm(root)).toBe(true);
+    model.setFieldProblem(root, node, "Half a date");
+    expect(model.fieldProblem(root, node)).toBeUndefined();
+    expect(model.checkForm(root)).toBe(false);
+    expect(model.fieldProblem(root, node)).toBe("Half a date");
+    expect(model.focus?.id).toBe(node.id);
   });
 
   test("never gives back what is in a secret field", () => {

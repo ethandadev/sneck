@@ -1,5 +1,6 @@
 import { CircleAlert, Eye, EyeOff } from "lucide-react";
 import {
+  type FocusEvent,
   type InputHTMLAttributes,
   type ReactNode,
   type Ref,
@@ -89,6 +90,14 @@ export function Field({
         </p>
       )}
     </div>
+  );
+}
+
+/** Whether the keyboard went from all parts of a field to somewhere else in the
+ * window. When the person only looks at another window, it is still there. */
+export function hasLeft({ currentTarget, relatedTarget }: FocusEvent<HTMLElement>): boolean {
+  return (
+    !currentTarget.contains(relatedTarget) && !currentTarget.contains(document.activeElement)
   );
 }
 

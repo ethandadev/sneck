@@ -1,19 +1,17 @@
 import type {
   HandlerId,
-  Look,
   Prepared,
   Problem,
   Row,
   Sent,
   Started,
-  System,
   Toast,
   UndoOffer,
   ViewId,
 } from "@sneck/contracts";
 import type { Link } from "../core/link";
 import { Peer, problemOf } from "../core/peer";
-import { applyLook, guessSurroundings, type Surroundings } from "../core/system";
+import { followLauncher } from "../core/system";
 import type { NoteContent } from "../kit/Note";
 import { UNDONE } from "../kit/Strip";
 import { type Host, ViewModel } from "../view/model";
@@ -31,7 +29,6 @@ export interface Asking {
 export class Launcher {
   state: "starting" | "ready" | "unreachable" = "starting";
   problem: Problem | undefined;
-  surroundings: Surroundings = guessSurroundings();
   asking: Asking | undefined;
   note: NoteContent | undefined;
   isUndoing = false;
@@ -290,15 +287,11 @@ export class Launcher {
 
   #listen(): void {
     const peer = this.#peer;
-    peer.on("window.shown", ({ system, system_version, look, message, search }) => {
-      this.#setSystem(system, system_version, look);
+    followLauncher(peer);
+    peer.on("window.shown", ({ message, search }) => {
       this.shown += 1;
       if (search != null && search !== this.search.text) this.search.type(search);
       if (message != null) this.#say({ text: message });
-      this.#changed();
-    });
-    peer.on("window.look-changed", ({ look }) => {
-      applyLook(look);
       this.#changed();
     });
     peer.answer("window.clear", () => {
@@ -369,11 +362,6 @@ export class Launcher {
     this.#open = this.#open.filter((one) => one !== id);
     this.shown += 1;
     this.#changed();
-  }
-
-  #setSystem(system: System, version: [number, number], look: Look): void {
-    this.surroundings = { system, version };
-    applyLook(look);
   }
 
   #changed(): void {
