@@ -1,3 +1,4 @@
+import type { Generation } from "@sneck/contracts";
 import { ChevronRight, Search } from "lucide-react";
 import { type CSSProperties, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useKeys } from "../keys/desk";
@@ -7,6 +8,7 @@ import { Icon } from "../kit/Icon";
 import { Keys } from "../kit/Keys";
 import { Rows, type RowsHandle } from "../kit/Rows";
 import { PictureView } from "./Pictures";
+import { SETTLE_MS, type ViewModel } from "./model";
 import { effectOf, useView } from "./tools";
 import { type NodeOf, type PanelLine, panelLines } from "./tree";
 
@@ -42,10 +44,9 @@ export function Panel({
   const open = path.at(-1);
   const menu = open === undefined ? undefined : model.nodes.get(open);
   const parent = menu?.kind === "panel-menu" ? menu : panel;
-  const ownerFilters = parent.kind === "panel-menu" && parent.on_search != null;
   const lines = useMemo(
-    () => panelLines(model.nodes, parent, ownerFilters ? "" : text),
-    [model.nodes, parent, ownerFilters, text],
+    () => panelLines(model.nodes, parent, text),
+    [model.nodes, parent, text],
   );
   const entries = lines.flatMap((line) => (line.kind === "entry" ? [line.node] : []));
   const active =
@@ -54,17 +55,36 @@ export function Panel({
     entries[0];
   const at = lines.findIndex((line) => line.kind === "entry" && line.node === active);
 
+  // Entries that come late never move what was active, and Enter waits a moment
+  // after they changed it all the same.
+  const [asked, setAsked] = useState<Generation>(0);
+  const isAnswered = model.hasAnswered(asked);
+  const shown = useRef<number>(undefined);
+  const byPerson = useRef(true);
+  const movedAt = useRef(-Infinity);
+  useLayoutEffect(() => {
+    if (active?.id !== shown.current && !byPerson.current) movedAt.current = performance.now();
+    shown.current = active?.id;
+    byPerson.current = false;
+    if (isAnswered && active && active.id !== chosen) setChosen(active.id);
+  });
+  const choose = (id: number | undefined) => {
+    if (id !== chosen) byPerson.current = true;
+    setChosen(id);
+  };
+  const isSettled = () => isAnswered && performance.now() - movedAt.current >= SETTLE_MS;
+
   const enter = (next: NodeOf<"panel-menu">) => {
     setPath([...path, next.id]);
     setText("");
-    setChosen(undefined);
-    if (next.on_open) model.use(next.on_open, { kind: "none" });
+    choose(undefined);
+    openMenu(model, next);
   };
   const back = () => {
     if (path.length === 0) onClose();
     else {
       setPath(path.slice(0, -1));
-      setChosen(path.at(-1));
+      choose(path.at(-1));
       setText("");
     }
   };
@@ -75,7 +95,7 @@ export function Panel({
   const go = (step: number) => {
     const now = active ? entries.indexOf(active) : -1;
     const next = entries[Math.min(entries.length - 1, Math.max(0, now + step))];
-    setChosen(next?.id);
+    choose(next?.id);
     setMoved((count) => count + 1);
   };
 
@@ -109,7 +129,7 @@ export function Panel({
           else onClose();
           return true;
         case "run":
-          if (!press.repeat) run(active);
+          if (!press.repeat && isSettled()) run(active);
           return true;
         default:
           return false;
@@ -143,9 +163,9 @@ export function Panel({
           onChange={(event) => {
             const next = event.currentTarget.value;
             setText(next);
-            setChosen(undefined);
-            if (ownerFilters && parent.on_search) {
-              model.use(parent.on_search, { kind: "value", value: next });
+            choose(undefined);
+            if (parent.kind === "panel-menu" && parent.on_search) {
+              setAsked(model.ask(parent.on_search, next));
             }
           }}
         />
@@ -156,9 +176,11 @@ export function Panel({
       >
       {lines.length === 0 ? (
         <p className="menu-empty" role="status">
-          {parent.kind === "panel-menu" && parent.loading
+          {(parent.kind === "panel-menu" && parent.loading) || !isAnswered
             ? "Loading the actions"
-            : `No action is called ${text}`}
+            : text === ""
+              ? "There are no actions here"
+              : `No action is called ${text}`}
         </p>
       ) : (
         <Rows
@@ -176,11 +198,11 @@ export function Panel({
           restart={`${path.join()}:${text}`}
           onPoint={(index) => {
             const line = lines[index];
-            if (line?.kind === "entry") setChosen(line.node.id);
+            if (line?.kind === "entry") choose(line.node.id);
           }}
           onPress={(index) => {
             const line = lines[index];
-            if (line?.kind === "entry") run(line.node);
+            if (line?.kind === "entry" && isSettled()) run(line.node);
           }}
           row={(index) => {
             const line = lines[index] as PanelLine;
@@ -230,9 +252,14 @@ function EntryRow({ entry, selected }: { entry: Entry; selected: boolean }) {
   );
 }
 
+/** Tells the owner of a menu that it opened, so that it can fill it now. */
+export function openMenu(model: ViewModel, menu: NodeOf<"panel-menu">): void {
+  if (menu.on_open) model.use(menu.on_open, { kind: "none" });
+}
+
 /** Runs the entry of a panel that has these keys. */
 export function runKeys(
-  model: ReturnType<typeof useView>["model"],
+  model: ViewModel,
   parent: NodeOf<"action-panel"> | NodeOf<"panel-menu">,
   press: Parameters<typeof matches>[0],
   run: (entry: Entry) => unknown,

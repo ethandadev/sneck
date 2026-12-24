@@ -105,7 +105,8 @@ export function panelLines(nodes: Nodes, parent: Node | undefined, text = ""): P
       groups.push({ entries: [child] });
     }
   }
-  const query = queryWords(text);
+  // A menu that does not filter leaves that to its owner.
+  const query = queryWords(parent.kind === "panel-menu" && !parent.filters ? "" : text);
   return groups.flatMap(({ title, entries }) => {
     const found = entries.filter((node) => query.length === 0 || score(query, [fold(node.title)]));
     if (found.length === 0) return [];

@@ -277,7 +277,7 @@ export class ViewModel {
 
   /** Whether the owner has seen the last typing. */
   isAnswered(list: Collection): boolean {
-    return (this.#selections.get(list.id)?.settlesAt ?? 0) <= this.#answered;
+    return this.hasAnswered(this.#selections.get(list.id)?.settlesAt ?? 0);
   }
 
   /** False until the owner has answered the last typing, and for a moment after
@@ -291,6 +291,18 @@ export class ViewModel {
 
   use(handler: HandlerId, value: EventValue): void {
     this.#host.use(this, handler, value);
+  }
+
+  /** Tells the owner a text that it answers with other things to choose from.
+   * `hasAnswered` knows when it has. */
+  ask(handler: HandlerId, text: string): Generation {
+    const generation = this.#host.nextGeneration();
+    this.use(handler, { kind: "value", value: text });
+    return generation;
+  }
+
+  hasAnswered(generation: Generation): boolean {
+    return generation <= this.#answered;
   }
 
   generation(): Generation {

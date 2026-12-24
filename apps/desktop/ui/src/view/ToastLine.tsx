@@ -1,5 +1,7 @@
 import type { Toast } from "@sneck/contracts";
 import { X } from "lucide-react";
+import { useMessageKeys } from "../keys/desk";
+import { matches } from "../keys/press";
 import { Button } from "../kit/Button";
 import { ToneSign } from "../kit/Message";
 
@@ -17,6 +19,13 @@ export function ToastLine({
   onPress: (handler: string) => void;
   onClose: () => void;
 }) {
+  const buttons = toast.buttons.slice(0, 2);
+  useMessageKeys((press) => {
+    const button = buttons.find(({ keys }) => keys && matches(press, keys));
+    if (!button) return false;
+    if (!press.repeat && !isWorking(button.on_press)) onPress(button.on_press);
+    return true;
+  });
   return (
     <div className="message-line toast">
       <ToneSign tone={tones[toast.kind]} />
@@ -25,7 +34,7 @@ export function ToastLine({
         {toast.text && <span> {toast.text}</span>}
       </div>
       <div className="message-buttons">
-        {toast.buttons.slice(0, 2).map((button) => (
+        {buttons.map((button) => (
           <Button
             key={button.on_press}
             size="small"

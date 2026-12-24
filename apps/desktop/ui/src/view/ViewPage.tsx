@@ -17,7 +17,7 @@ import { DropdownControl, firstControl, FormField } from "./Fields";
 import { GridItems } from "./Grid";
 import { type ItemsHandle, ListItems, statusOf } from "./Items";
 import { isSettled, panelOf, type ViewModel } from "./model";
-import { Panel, runKeys } from "./Panel";
+import { openMenu, Panel, runKeys } from "./Panel";
 import { PictureView } from "./Pictures";
 import { ToastLine } from "./ToastLine";
 import { leavingFields, runAction, useView, ViewProvider, type ViewTools } from "./tools";
@@ -68,8 +68,11 @@ function Page({ onLeave, onUndo, onAskPermission, onReopen, note, cover }: ViewP
   const entries = panelLines(model.nodes, panel).filter((line) => line.kind === "entry").length;
 
   const run = (entry: Primary["action"] | undefined) => {
-    if (entry?.kind === "panel-menu") setPanelIn(entry);
-    else if (entry) runAction(tools, entry);
+    if (entry?.kind === "panel-menu") {
+      setPanelIn(entry);
+      openMenu(model, entry);
+    }
+    if (entry?.kind === "panel-action") runAction(tools, entry);
   };
   const runPrimary = (position = 0) => {
     if (isSettled(model)) run(primaryOf(model, panelOf(model), position)?.action);

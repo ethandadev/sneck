@@ -77,6 +77,7 @@ export class OpenSample {
   #seen = 0;
   #changes: ViewChange[] = [];
   #pages: NodeId[] = [];
+  readonly #menus = new Map<string, Node>();
 
   constructor(core: FakeCore, id: ViewId, sample: SampleView) {
     this.#core = core;
@@ -107,6 +108,17 @@ export class OpenSample {
     this.#changes.push({ change: "roots", ids: this.#pages });
   }
 
+  /** Puts other actions into the menu with this title, a while after it asked. */
+  fill(title: string, actions: Draft[]): void {
+    setTimeout(() => {
+      const menu = this.#menus.get(title);
+      if (!menu) return;
+      const children = actions.map((action) => this.#put(action));
+      this.#changes.push({ change: "put", node: { ...menu, loading: false, children } as Node });
+      this.flush();
+    }, 200);
+  }
+
   change(change: ViewChange): void {
     this.#changes.push(change);
   }
@@ -133,7 +145,9 @@ export class OpenSample {
   #put({ kind, props, children }: Draft): NodeId {
     const id = this.#next++;
     const ids = children.map((child) => this.#put(child));
-    this.#changes.push({ change: "put", node: { ...props, kind, id, children: ids } as Node });
+    const node = { ...props, kind, id, children: ids } as Node;
+    if (node.kind === "panel-menu") this.#menus.set(node.title, node);
+    this.#changes.push({ change: "put", node });
     return id;
   }
 }

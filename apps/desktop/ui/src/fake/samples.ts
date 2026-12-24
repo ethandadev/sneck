@@ -85,6 +85,19 @@ const onTicket: SampleView["on"] = (view: OpenSample, handler) => {
   if (handler === "answer") view.change({ change: "alert", alert: null });
 };
 
+const people = ["Ana", "Ben", "Cleo"];
+
+/** The menu of people knows nobody until it opens, and searches by itself. */
+const onPeople: SampleView["on"] = (view: OpenSample, handler, value) => {
+  if (handler !== "people") return;
+  const text = value.kind === "value" ? String(value.value).toLowerCase() : "";
+  const found = people.filter((name) => name.toLowerCase().includes(text));
+  view.fill(
+    "Give it to",
+    found.map((title) => draft("panel-action", { title, on_run: `give-${title}` })),
+  );
+};
+
 const text = `# Door does not close
 
 The **front door** of the sample house stays open by *a finger*. It started on Monday.
@@ -451,6 +464,27 @@ export const views: { [name: string]: SampleView } = {
         { title: "Copy the message", on_press: "copy" },
       ],
     },
+  },
+  menu: {
+    ...ready,
+    pages: [
+      draft("list", {}, [
+        draft("list-item", { key: "ticket", title: "Sample ticket" }, [
+          draft("action-panel", {}, [
+            draft("panel-action", { title: "Open ticket", on_run: "open" }),
+            draft("panel-menu", {
+              title: "Give it to",
+              keys: { held: ["command", "shift"], key: "g" },
+              filters: false,
+              loading: true,
+              on_open: "people",
+              on_search: "people",
+            }),
+          ]),
+        ]),
+      ]),
+    ],
+    on: onPeople,
   },
   "toast-long": {
     ...ready,

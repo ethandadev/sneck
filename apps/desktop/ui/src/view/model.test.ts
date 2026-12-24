@@ -2,7 +2,7 @@ import type { EventValue, HandlerId, Node, ViewChange, ViewOpened } from "@sneck
 import { describe, expect, test } from "vitest";
 import { draft, type Draft } from "../fake/views";
 import { isSettled, panelOf, SETTLE_MS, ViewModel } from "./model";
-import type { Collection, FieldNode } from "./tree";
+import { type Collection, type FieldNode, panelLines } from "./tree";
 
 const owner = { kind: "extension", key: "sample", name: "Sample" } as never;
 
@@ -108,6 +108,21 @@ describe("the items of a view", () => {
     const shown = model.groups(page()).flatMap((group) => group.items.map((item) => item.key));
     expect(shown).toEqual(["Hall", "Front hall"]);
     expect(model.selected(page())).toBe("Hall");
+  });
+
+  test.each([
+    [true, ["Hall"]],
+    [false, ["Kitchen", "Hall"]],
+  ])("a menu that filters: %s", (filters, titles) => {
+    const action = (title: string) => draft("panel-action", { title, on_run: title } as never);
+    const menu = draft("panel-menu", { title: "Rooms", filters } as never, [
+      action("Kitchen"),
+      action("Hall"),
+    ]);
+    const { model } = opened([draft("list", {}, [draft("action-panel", {}, [menu])])]);
+    const parent = [...model.nodes.values()].find((node) => node.kind === "panel-menu");
+    const found = panelLines(model.nodes, parent, "hall");
+    expect(found.map((line) => line.kind === "entry" && line.node.title)).toEqual(titles);
   });
 
   test("Enter uses the actions of the selected item before those of the page", () => {

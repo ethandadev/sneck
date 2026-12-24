@@ -282,6 +282,56 @@ test.describe("a view", () => {
     await expect(place).toContainText("Hall");
   });
 
+  test("the keys on a message work, but not while a menu is open", async ({ browser }) => {
+    const { page } = await open(browser, "launcher", "view/toast");
+    await page.keyboard.press("Meta+k");
+    await page.keyboard.press("Meta+r");
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".panel")).toBeHidden();
+    expect(await sent(page, "view.used")).toEqual([]);
+    await page.keyboard.press("Meta+r");
+    await expect.poll(() => sent(page, "view.used")).toHaveLength(1);
+    expect((await sent(page, "view.used"))[0]?.params).toMatchObject({
+      event: { handler: "again" },
+    });
+  });
+
+  test("a menu that its keys open gets filled, and what comes late does not run", async ({
+    browser,
+  }) => {
+    const { page } = await open(browser, "launcher", "view/menu");
+    const ran = async () =>
+      (await sent(page, "view.used"))
+        .map(({ params }) => (params as { event: { handler: string } }).event.handler)
+        .filter((handler) => handler !== "people");
+    /** Presses Enter in the moment in which the first row changes. */
+    const enterOnChange = () =>
+      page.evaluate(() => {
+        const first = () => document.querySelector(".panel [role=option]")?.textContent;
+        const before = first();
+        const watch = new MutationObserver(() => {
+          if (first() === before || first() === undefined) return;
+          watch.disconnect();
+          const enter = { key: "Enter", code: "Enter", bubbles: true, cancelable: true };
+          setTimeout(() => document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", enter)));
+        });
+        watch.observe(document.body, { subtree: true, childList: true, characterData: true });
+      });
+    await enterOnChange();
+    await page.keyboard.press("Meta+Shift+g");
+    await expect(page.locator(".panel")).toContainText("Loading the actions");
+    await expect(selected(page).filter({ hasText: "Ana" })).toBeVisible();
+    await page.waitForTimeout(100);
+    expect(await ran()).toEqual([]);
+    await enterOnChange();
+    await page.keyboard.type("c");
+    await expect(selected(page).filter({ hasText: "Cleo" })).toBeVisible();
+    await page.waitForTimeout(400);
+    expect(await ran()).toEqual([]);
+    await page.keyboard.press("Enter");
+    await expect.poll(ran).toEqual(["give-Cleo"]);
+  });
+
   test("the open actions stay with their item, whatever the pointer passes", async ({
     browser,
   }) => {

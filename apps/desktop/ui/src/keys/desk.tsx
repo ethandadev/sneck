@@ -33,6 +33,15 @@ const heights: Record<Place, number> = {
 export class Desk {
   system: System = "macos";
   readonly #layers: { current: Layer }[] = [];
+  readonly #messages: { current: Layer["combo"] }[] = [];
+
+  /** The keys on the buttons of a message. */
+  addMessage(combo: { current: Layer["combo"] }): () => void {
+    this.#messages.push(combo);
+    return () => {
+      this.#messages.splice(this.#messages.indexOf(combo), 1);
+    };
+  }
 
   add(layer: { current: Layer }): () => void {
     this.#layers.push(layer);
@@ -63,13 +72,19 @@ export class Desk {
         return;
       }
       decision = decide(layer.place, press, focus, this.system, composing, true);
-    } else if (!composing && this.#isFree(layer, press) && layer.combo?.(press)) {
+    } else if (!composing && this.#isFree(layer, press) && this.#runCombo(layer, press)) {
       event.preventDefault();
       event.stopPropagation();
       return;
     }
     if (decision.kind === "nothing") event.preventDefault();
   };
+
+  #runCombo(layer: Layer, press: Press): boolean {
+    const isOnTop = heights[layer.place] === 0 && layer.place !== "confirm";
+    const isTaken = isOnTop && this.#messages.some(({ current }) => current?.(press));
+    return isTaken || layer.combo?.(press) === true;
+  }
 
   #isFree(layer: Layer, press: Press): boolean {
     const typed = press.typesWithAlt && this.system === "windows";
@@ -103,6 +118,17 @@ export function KeyDesk({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", current.keyDown, { capture: true });
   }, [current]);
   return <DeskContext value={current}>{children}</DeskContext>;
+}
+
+/** Runs the keys that a message shows on its buttons, while no menu and no
+ * question lies on top. */
+export function useMessageKeys(combo: (press: Press) => boolean): void {
+  const desk = use(DeskContext);
+  const current = useRef<Layer["combo"]>(combo);
+  useLayoutEffect(() => {
+    current.current = combo;
+  });
+  useLayoutEffect(() => desk?.addMessage(current), [desk]);
 }
 
 /** Takes keys for as long as the component is there and `active`. */
