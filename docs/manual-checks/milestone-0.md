@@ -16,7 +16,7 @@ The test app is installed as Sneck, in the place and with the identity of the la
 1. Open Terminal and paste:
 
    ```
-   curl --proto '=https' -fLO https://raw.githubusercontent.com/ethandadev/sneck/main/scripts/install/install-macos.sh
+   curl --disable --proto '=https' -fLO https://raw.githubusercontent.com/ethandadev/sneck/main/scripts/install/install-macos.sh
    bash install-macos.sh --version 0.0.1
    ```
 
@@ -31,7 +31,7 @@ The test app is installed as Sneck, in the place and with the identity of the la
 1. Open Terminal normally, not as administrator, and paste:
 
    ```
-   curl.exe --proto "=https" -fLO https://raw.githubusercontent.com/ethandadev/sneck/main/scripts/install/install-windows.ps1
+   curl.exe --disable --proto "=https" -fLO https://raw.githubusercontent.com/ethandadev/sneck/main/scripts/install/install-windows.ps1
    powershell -ExecutionPolicy Bypass -File install-windows.ps1 -Version 0.0.1
    ```
 

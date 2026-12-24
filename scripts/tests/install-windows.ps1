@@ -6,6 +6,7 @@ param([string]$Script, [string]$Body)
 
 $ReleaseList = "$env:SNECK_TEST_ADDRESS/releases"
 $ReleaseFiles = "$env:SNECK_TEST_ADDRESS/download"
+$BuildRecords = "$env:SNECK_TEST_ADDRESS/attestations"
 $Protocols = '=http'
 $SecondsToClose = 2
 $SecondsToSettle = 0.6
@@ -24,6 +25,18 @@ if (-not $realWindows) {
     function Set-Shortcut($Place) { [IO.File]::WriteAllText($Place.Shortcut, $Place.App) }
 }
 function Install([string]$Version = '', [switch]$Back) { Install-Sneck $Version $Back.IsPresent }
+
+# Runs a step after each rename that worked, and tells it how many there were.
+function After-Each-Move([scriptblock]$Step) {
+    $script:real = ${function:Rename-Folder}
+    $script:step = $Step
+    $script:moves = 0
+    function script:Rename-Folder([string]$From, [string]$To) {
+        & $script:real $From $To
+        $script:moves++
+        & $script:step $script:moves
+    }
+}
 
 try {
     . ([scriptblock]::Create($Body))

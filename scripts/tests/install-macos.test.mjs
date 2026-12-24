@@ -6,17 +6,21 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
-  chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync,
+  copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
-import { fakeProgram, startServer, start, stateFolder, temporaryFolder } from "./install-lib.mjs";
+import {
+  buildRecord, fakeProgram, releaseWorkflow, snappy, startServer, start, stateFolder, temporaryFolder, until,
+} from "./install-lib.mjs";
 
 const script = fileURLToPath(new URL("../install/install-macos.sh", import.meta.url));
 const mac = process.platform === "darwin";
 const skip = process.platform === "win32" ? "bash script for macOS" : false;
+// Names another bash to run the script with, for example 3.2 on Linux.
+const bash = process.env.SNECK_TEST_BASH ?? "/bin/bash";
 
 const development = "Apple Development: Test Person (AAAAAAAAAA)";
 const developerId = "Developer ID Application: Test Person (BBBBBBBBBB)";
@@ -48,6 +52,7 @@ case $* in
   "--verify --deep --strict "*) [ -f "$mark" ] && [ ! -e "$last/Contents/damaged" ] && [ ! -e "$FAKES/check-fails" ] ;;
   "--force --sign "*)
     [ ! -e "$FAKES/signing-fails" ] || exit 1
+    [ "$9" != --entitlements ] || sed -n 's,.*<key>\\(.*\\)</key>,right \\1,p' "\${10}" >>"$FAKES/log"
     sed -n "s/^$3 \\"\\(.*\\)\\"$/\\1/p" "$FAKES/identities" >"$mark" ;;
   *) exit 9 ;;
 esac`,
@@ -79,20 +84,20 @@ function setUp({ identities = [development], notary, system = "26.5" } = {}) {
   writeFileSync(join(fakes, "identities"), identities.map((name) => `${fingerprints[name]} "${name}"\n`).join(""));
   writeFileSync(join(fakes, "system"), `${system}\n`);
   if (notary) writeFileSync(join(fakes, "notary"), `${notary}\n`);
+  copyFileSync(fakeProgram(), join(fakes, "gh"));
   const applications = join(folder, "Applications");
   return {
     folder, fakes, applications,
     app: join(applications, "Sneck.app"),
     kept: join(applications, ".sneck"),
+    previous: join(applications, ".sneck", "previous"),
     state: stateFolder(folder),
   };
 }
 
-function pack(place, version, { behavior = version, inside = version } = {}) {
-  const stage = join(place.folder, `stage ${version}`);
-  const contents = join(stage, "Sneck.app", "Contents");
+function bundle(app, version, { behavior = version, inside = version } = {}) {
+  const contents = join(app, "Contents");
   for (const name of ["MacOS", "Helpers"]) mkdirSync(join(contents, name), { recursive: true });
-  mkdirSync(join(stage, "signing"));
   copyFileSync(fakeProgram(), join(contents, "MacOS", "sneck"));
   writeFileSync(join(contents, "MacOS", "behavior.txt"), behavior);
   copyFileSync(fakeProgram(), join(contents, "Helpers", "node"));
@@ -104,33 +109,54 @@ function pack(place, version, { behavior = version, inside = version } = {}) {
 </dict>
 </plist>
 `);
-  for (const name of ["sneck", "node"]) writeFileSync(join(stage, "signing", `${name}.entitlements`), "");
+}
+
+function pack(place, version, options) {
+  const stage = join(place.folder, `stage ${version}`);
+  bundle(join(stage, "Sneck.app"), version, options);
   const name = `sneck-${version}-macos-arm64.tar.gz`;
   const file = join(place.folder, name);
-  assert.equal(spawnSync("tar", ["-czf", file, "-C", stage, "Sneck.app", "signing"]).status, 0);
+  assert.equal(spawnSync("tar", ["-czf", file, "-C", stage, "Sneck.app"]).status, 0);
   rmSync(stage, { recursive: true });
   return { name, file };
 }
 
+// Puts signed copies where a run would have left them, without running it.
+function lay(place, copies) {
+  mkdirSync(place.kept, { recursive: true });
+  for (const [name, behavior] of Object.entries(copies)) {
+    const folder = name === "app" ? place.app : join(place.kept, name);
+    if (name === "unconfirmed") {
+      writeFileSync(folder, `${behavior}\n`);
+    } else if (behavior) {
+      bundle(folder, behavior.split(" ")[0], { behavior });
+      writeFileSync(join(folder, "Contents/signed-by"), `${development}\n`);
+    }
+  }
+}
+
 // Sourcing the script defines its functions. Then the test points them at the
 // stand-ins and either calls main or a function of its own choice.
-function install(place, address, options = [], { body = 'main "$@"', path = "" } = {}) {
+function install(place, address, options = [], { body = 'main "$@"', detached = false } = {}) {
   const code = `
     source "$SCRIPT"
     tools=$FAKES:$tools
+    github_folders=$FAKES
     applications=$APPLICATIONS
     release_list=$ADDRESS/releases
     release_files=$ADDRESS/download
+    build_records=$ADDRESS/attestations
     protocols='=http'
     seconds_to_close=2
     seconds_to_appear=2
     seconds_to_settle=0.4
     ${mac ? "" : "eval \"$(declare -f is_code | sed 's/cafebabe/cafebabe | 7f454c46/')\""}
     ${body}`;
-  return start("/bin/bash", ["-c", code, "test", ...options], {
+  return start(bash, ["-c", code, "test", ...options], {
+    detached,
     env: {
       HOME: place.folder,
-      PATH: `${path ? `${path}:` : ""}/usr/bin:/bin`,
+      PATH: `${place.fakes}:/usr/bin:/bin`,
       TMPDIR: place.folder,
       no_proxy: "127.0.0.1",
       SCRIPT: script,
@@ -148,6 +174,15 @@ const log = (place) => existsSync(join(place.fakes, "log")) ? readFileSync(join(
 const version = (bundle) => existsSync(bundle)
   ? readFileSync(join(bundle, "Contents/MacOS/behavior.txt"), "utf8") : undefined;
 const contents = (folder) => existsSync(folder) ? readdirSync(folder).sort() : [];
+const note = (place, name) => existsSync(join(place.state, name)) ? readFileSync(join(place.state, name), "utf8") : "";
+const running = (place) => note(place, "started");
+const nowhere = "http://127.0.0.1:1";
+
+function wholeState(place, app, previous, label) {
+  assert.equal(version(place.app), app, `${label}: app`);
+  assert.equal(version(place.previous), previous, `${label}: previous`);
+  assert.deepEqual(contents(place.kept), previous ? ["previous"] : [], `${label}: something was left behind`);
+}
 
 async function installed(options, versions = ["0.1.0"]) {
   const place = setUp(options);
@@ -166,9 +201,8 @@ async function stopped(result, words, place, before) {
   assert.equal(status, 1, output);
   assert.match(output, words);
   assert.equal(version(place.app), before, output);
-  assert.ok(!existsSync(join(place.kept, "lock")), "the lock was left behind");
-  assert.ok(!existsSync(join(place.kept, "work")), "the download was left behind");
-  assert.ok(!existsSync(join(place.kept, "aside")), "a half finished replacement was left behind");
+  const left = contents(place.kept).filter((name) => name !== "previous");
+  assert.deepEqual(left, [], "something was left behind");
 }
 
 test("versions are compared as numbers", { skip }, async () => {
@@ -198,7 +232,7 @@ test("first install, second run, update, going back and forth", { skip }, async 
   assert.equal(result.status, 0, result.output);
   assert.match(result.output, /Sneck 0\.9\.0 is installed and running/);
   assert.equal(version(place.app), "0.9.0");
-  assert.equal(readFileSync(join(place.state, "started"), "utf8"), "0.9.0");
+  assert.equal(running(place), "0.9.0");
   assert.deepEqual(contents(place.kept), []);
 
   requests.length = 0;
@@ -212,15 +246,15 @@ test("first install, second run, update, going back and forth", { skip }, async 
   assert.equal(result.status, 0, result.output);
   assert.match(result.output, /Closing Sneck[^]*0\.10\.0 is installed and running[^]*0\.9\.0 was kept/);
   assert.equal(version(place.app), "0.10.0");
-  assert.equal(version(join(place.kept, "previous")), "0.9.0");
-  assert.equal(readFileSync(join(place.state, "started"), "utf8"), "0.10.0");
+  assert.equal(version(place.previous), "0.9.0");
+  assert.equal(running(place), "0.10.0");
 
   for (const [now, before] of [["0.9.0", "0.10.0"], ["0.10.0", "0.9.0"]]) {
     result = await run(place, address, ["--back"]);
     assert.equal(result.status, 0, result.output);
     assert.equal(version(place.app), now);
-    assert.equal(version(join(place.kept, "previous")), before);
-    assert.equal(readFileSync(join(place.state, "started"), "utf8"), now);
+    assert.equal(version(place.previous), before);
+    assert.equal(running(place), now);
   }
   assert.deepEqual(contents(place.kept), ["previous"]);
 });
@@ -249,7 +283,7 @@ test("a bad download changes nothing, and the next run works", { skip }, async (
   ]) {
     releases["0.2.0"] = bad;
     await stopped(run(place, server.address), words, place, "0.1.0");
-    assert.equal(readFileSync(join(place.state, "started"), "utf8"), "0.1.0");
+    assert.equal(running(place), "0.1.0");
     assert.ok(!existsSync(join(place.state, "quit")), "Sneck was closed");
   }
   releases["0.2.0"] = good;
@@ -269,19 +303,16 @@ test("no network and no release change nothing", { skip }, async () => {
 test("a copy that cannot start is never put in place", { skip }, async () => {
   const { place, releases, server } = await installed();
   releases["0.2.0"] = pack(place, "0.2.0", { behavior: "9.9.9" });
-  await stopped(run(place, server.address), /0\.2\.0 does not start on this Mac/, place, "0.1.0");
-  const { status, output } = await run(place, server.address, [], {
-    body: `try_copy() { :; }; main "$@"`,
-  });
-  assert.equal(status, 0, output);
+  await stopped(run(place, server.address), /0\.2\.0, or the Node in it, does not start on this Mac/, place, "0.1.0");
 });
 
 test("a copy that does not stay open is replaced by the one before", { skip }, async () => {
   const { place, releases, server } = await installed({}, ["0.1.0", "0.2.0"]);
   releases["0.3.0"] = pack(place, "0.3.0", { behavior: "0.3.0 crashes" });
-  await stopped(run(place, server.address), /did not stay open, so version 0\.2\.0 was put back/, place, "0.2.0");
-  assert.equal(version(join(place.kept, "previous")), "0.1.0");
-  assert.equal(readFileSync(join(place.state, "started"), "utf8"), "0.2.0");
+  await stopped(run(place, server.address), 
+    /did not stay open, so version 0\.2\.0 was put back[^]*If 0\.3\.0 changed how your data is stored/, place, "0.2.0");
+  assert.equal(version(place.previous), "0.1.0");
+  assert.equal(running(place), "0.2.0");
 
   const first = setUp();
   const broken = await startServer({ "0.3.0": pack(first, "0.3.0", { behavior: "0.3.0 crashes" }) });
@@ -301,58 +332,183 @@ test("going back needs a previous version that is whole", { skip }, async () => 
   const { place, server } = await installed();
   await stopped(run(place, server.address, ["--back"]), /no previous version/, place, "0.1.0");
   const updated = await installed({}, ["0.1.0", "0.2.0"]);
-  writeFileSync(join(updated.place.kept, "previous", "Contents", "damaged"), "");
+  writeFileSync(join(updated.place.previous, "Contents", "damaged"), "");
   await stopped(run(updated.place, updated.server.address, ["--back"]), /previous version is damaged/, updated.place, "0.2.0");
 });
 
-test("a replacement that stops at any point is repaired", { skip }, async () => {
-  // Each line is a state of app, previous and aside between two renames, then
-  // what app and previous must be afterward.
+test("half a replacement is repaired, whatever the last step was", { skip }, async () => {
+  // Each line is a state of app, previous, aside and the mark between two steps,
+  // then what app and previous must be afterward.
   const states = [
-    ["new", "old", "older", "new", "old"], // all three moves done, not yet confirmed
-    ["old", "", "older", "old", "older"], // update, after the first move
-    ["", "old", "older", "old", "older"], // update, after the second move
-    ["", "old", "", "old", ""], // first update, after its first move
-    ["", "older", "old", "older", "old"], // going back, after the first move
-    ["older", "", "old", "older", "old"], // going back, after the second move
-    ["old", "older", "", "old", "older"], // nothing to repair
-    ["", "", "", "", ""],
+    ["0.2.0", "", "0.1.0", "", "0.2.0", "0.1.0"], // after previous to aside
+    ["", "0.2.0", "0.1.0", "", "0.2.0", "0.1.0"], // after app to previous
+    ["", "0.2.0", "0.1.0", "update", "0.2.0", "0.1.0"], // after the mark
+    ["", "0.2.0", "0.1.0", "back", "0.2.0", "0.1.0"],
+    ["", "0.2.0", "", "update", "0.2.0", ""], // the same without an older copy
+    ["", "", "", "update", "", ""], // a first installation
+    ["0.3.0", "0.2.0", "0.1.0", "", "0.3.0", "0.2.0"], // seen to stay open, not cleaned up
+    ["0.2.0", "0.1.0", "", "", "0.2.0", "0.1.0"], // nothing to repair
+    ["", "", "", "", "", ""],
   ];
-  for (const [app, previous, aside, appAfter, previousAfter] of states) {
+  for (const [app, previous, aside, unconfirmed, appAfter, previousAfter] of states) {
     const place = setUp();
-    const paths = { app: place.app, previous: join(place.kept, "previous"), aside: join(place.kept, "aside") };
-    mkdirSync(place.kept, { recursive: true });
-    for (const [name, content] of Object.entries({ app, previous, aside })) {
-      if (!content) continue;
-      mkdirSync(join(paths[name], "Contents/MacOS"), { recursive: true });
-      writeFileSync(join(paths[name], "Contents/MacOS/behavior.txt"), content);
-    }
-    const { status, output } = await run(place, "", [], { body: `update() { :; }; main` });
+    lay(place, { app, previous, aside, ...(unconfirmed && { unconfirmed }) });
+    const { status, output } = await run(place, nowhere, [], { body: `update() { :; }; main` });
     assert.equal(status, 0, output);
-    const label = JSON.stringify([app, previous, aside]);
-    assert.equal(version(paths.app), appAfter || undefined, label);
-    assert.equal(version(paths.previous), previousAfter || undefined, label);
-    assert.ok(!existsSync(paths.aside), label);
+    const label = JSON.stringify([app, previous, aside, unconfirmed]);
+    wholeState(place, appAfter || undefined, previousAfter || undefined, label);
+    assert.equal(running(place), "", label);
   }
 });
 
-test("a script that was killed during the download does not block the next", { skip }, async () => {
+test("a run that is killed after any rename loses nothing", { skip }, async () => {
+  for (const [options, copies, after] of [
+    [[], { app: "0.2.0", previous: "0.1.0" }, { app: "0.3.0", previous: "0.2.0" }],
+    [["--back"], { app: "0.2.0", previous: "0.1.0" }, { app: "0.1.0", previous: "0.2.0" }],
+  ]) {
+    for (const last of [1, 2, 3]) {
+      const place = setUp();
+      lay(place, copies);
+      const { address } = await startServer({ "0.3.0": pack(place, "0.3.0") });
+      const killed = await run(place, address, options, { body: `
+        moves=0
+        eval "real_$(declare -f rename)"
+        rename() { real_rename "$@"; moves=$((moves + 1)); [ "$moves" != ${last} ] || kill -KILL $$; }
+        main "$@"` });
+      assert.equal(killed.signal, "SIGKILL", killed.output);
+      // Without a network, so that this run can only repair.
+      const { output } = await run(place, nowhere);
+      const expected = last === 3 ? after : copies;
+      wholeState(place, expected.app, expected.previous, `${options} ${last} ${output}`);
+      if (last === 3) assert.equal(running(place), expected.app);
+    }
+  }
+});
+
+test("Ctrl+C after a rename does not stop it halfway", { skip }, async () => {
+  // Six renames: three to put the new copy in place, three to undo them.
+  const place = setUp();
+  lay(place, { app: "0.2.0", previous: "0.1.0" });
+  const { address } = await startServer({ "0.3.0": pack(place, "0.3.0", { behavior: "0.3.0 crashes" }) });
+  await stopped(run(place, address, [], { body: `
+    eval "real_$(declare -f rename)"
+    rename() { real_rename "$@"; printf 'x' >>"$FAKES/moves"; kill -INT $$; }
+    main` }), /version 0\.2\.0 was put back/, place, "0.2.0");
+  assert.equal(version(place.previous), "0.1.0");
+  assert.equal(readFileSync(join(place.fakes, "moves"), "utf8"), "xxxxxx");
+});
+
+test("a run that ends while it waits leaves nothing unproven", { skip }, async () => {
+  for (const signal of ["SIGINT", "SIGKILL"]) {
+    for (const [behavior, options] of [["0.3.0", []], ["0.3.0 crashes", []], ["0.1.0 crashes", ["--back"]]]) {
+      const label = `${signal} ${behavior}`;
+      const [started, habit] = behavior.split(" ");
+      const place = setUp();
+      lay(place, { app: "0.2.0", previous: options.length ? behavior : "0.1.0" });
+      const { address } = await startServer(options.length ? {} : { "0.3.0": pack(place, "0.3.0", { behavior }) });
+      const waiting = install(place, address, options,
+        { detached: true, body: `seconds_to_appear=30; seconds_to_settle=30; main "$@"` });
+      await until(() => running(place) === started);
+      // A terminal sends Ctrl+C to every program of the command.
+      if (signal === "SIGINT") process.kill(-waiting.child.pid, signal);
+      else waiting.child.kill(signal);
+      const ended = await waiting.ended;
+      assert.match(ended.output, new RegExp(`Starting Sneck ${started}`), label);
+      if (signal === "SIGINT") assert.match(ended.output, /Run it again to finish/, label);
+      assert.equal(version(place.app), behavior, label);
+      writeFileSync(join(place.state, "quit"), "");
+      rmSync(join(place.state, "started"));
+
+      // The next run finds out first, whatever it is asked to do.
+      const next = await run(place, nowhere, options);
+      assert.match(next.output, /stopped before it had seen Sneck stay open/, label);
+      if (habit) {
+        assert.equal(next.status, 1, next.output);
+        assert.match(next.output, new RegExp(`${started} did not stay open, so version 0\\.2\\.0 was put back`), label);
+        wholeState(place, "0.2.0", options.length ? behavior : "0.1.0", label);
+        assert.equal(running(place), "0.2.0", label);
+      } else {
+        wholeState(place, "0.3.0", "0.2.0", label);
+        assert.equal(running(place), "0.3.0", label);
+      }
+    }
+  }
+});
+
+test("an installed copy is checked before it counts as installed", { skip }, async () => {
+  const place = setUp();
+  const { address } = await startServer({ "0.2.0": pack(place, "0.2.0") });
+  const program = join(place.app, "Contents/MacOS/sneck");
+  lay(place, { app: "0.2.0", previous: "0.1.0" });
+
+  // It was not running, so it is started.
+  let result = await run(place, address);
+  assert.equal(result.status, 0, result.output);
+  assert.match(result.output, /already installed\. Nothing to do/);
+  assert.equal(running(place), "0.2.0");
+
+  // A damaged copy is replaced, and never becomes the previous version.
+  for (const damage of [
+    () => rmSync(program),
+    () => writeFileSync(join(place.app, "Contents/damaged"), ""),
+    () => rmSync(join(place.app, "Contents/Info.plist")),
+  ]) {
+    damage();
+    result = await run(place, address);
+    assert.equal(result.status, 0, result.output);
+    assert.match(result.output, /0\.2\.0 is installed and running/);
+    wholeState(place, "0.2.0", "0.1.0", result.output);
+  }
+
+  writeFileSync(join(place.app, "Contents/MacOS/behavior.txt"), "0.2.0 crashes");
+  writeFileSync(join(place.state, "quit"), "");
+  await until(() => spawnSync("pgrep", ["-f", program]).status !== 0);
+  await stopped(run(place, address), /it does not stay open[^]*--back/, place, "0.2.0 crashes");
+});
+
+test("a second run waits its turn, in any language and time zone", { skip }, async () => {
   const { place, releases, server } = await installed();
   releases["0.2.0"] = pack(place, "0.2.0");
-  const killed = install(place, server.address, [], { body: `check_origin() { : >"$FAKES/here"; sleep 5; }; main` });
-  while (!existsSync(join(place.fakes, "here"))) await new Promise((done) => setTimeout(done, 50));
+  const killed = install(place, server.address, [], { body: `find_build_record() { : >"$FAKES/here"; sleep 60; }; main` });
+  await until(() => existsSync(join(place.fakes, "here")));
 
-  const second = await run(place, server.address);
-  assert.equal(second.status, 1, second.output);
-  assert.match(second.output, /Another installation is still running/);
+  for (const zone of ["", "export TZ=America/New_York LC_ALL=C.UTF-8;", "export TZ=Asia/Kolkata LANG=pt_PT.UTF-8;"]) {
+    const second = await run(place, server.address, [], { body: `${zone} main` });
+    assert.equal(second.status, 1, second.output);
+    assert.match(second.output, /Another installation is still running/);
+  }
 
   killed.child.kill("SIGKILL");
   await killed.ended;
-  assert.ok(existsSync(join(place.kept, "lock")));
+  assert.equal(contents(place.kept).length, 1);
   const result = await run(place, server.address);
   assert.equal(result.status, 0, result.output);
-  assert.equal(version(place.app), "0.2.0");
-  assert.deepEqual(contents(place.kept), ["previous"]);
+  wholeState(place, "0.2.0", "0.1.0", result.output);
+});
+
+test("runs that start together are never both inside", { skip }, async () => {
+  const place = setUp();
+  const turns = join(place.folder, "turns");
+  const leftover = "work-999999-Wed-Dec-23-09-30-00-2026";
+  let entered = 0;
+  for (let round = 0; round < 12; round += 1) {
+    // What a killed run leaves behind, which each of them wants to remove.
+    mkdirSync(join(place.kept, leftover, "new"), { recursive: true });
+    writeFileSync(turns, "");
+    const body = `update() { echo in >>"$HOME/turns"; sleep 0.2; echo out >>"$HOME/turns"; }; main`;
+    const results = await Promise.all([1, 2, 3].map(() => run(place, nowhere, [], { body })));
+    const lines = readFileSync(turns, "utf8").trim().split("\n").filter(Boolean);
+    lines.forEach((line, index) => assert.equal(line, index % 2 ? "out" : "in", `round ${round}: ${lines}`));
+    entered += lines.length / 2;
+    for (const { status, output } of results) {
+      if (status !== 0) assert.match(output, /still running, or has just started/);
+    }
+    assert.equal(results.filter(({ status }) => status === 0).length, lines.length / 2);
+    // It stays only if every run stopped before it came to that.
+    if (lines.length) assert.deepEqual(contents(place.kept), []);
+    else assert.deepEqual(contents(place.kept), [leftover]);
+  }
+  assert.ok(entered > 0, "no run ever got its turn");
 });
 
 test("macOS refusing the replacement leaves the installed copy running", { skip }, async () => {
@@ -367,8 +523,8 @@ test("macOS refusing the replacement leaves the installed copy running", { skip 
         rename() { moves=$((moves + 1)); [ "$moves" != ${failing} ] && real_rename "$@"; }
         main "$@"`;
       await stopped(run(place, server.address, options, { body }), /App Management/, place, "0.2.0");
-      assert.equal(version(join(place.kept, "previous")), "0.1.0", `${options} move ${failing}`);
-      assert.equal(readFileSync(join(place.state, "started"), "utf8"), "0.2.0");
+      assert.equal(version(place.previous), "0.1.0", `${options} move ${failing}`);
+      assert.equal(running(place), "0.2.0");
     }
   }
 });
@@ -379,10 +535,44 @@ test("nested code is signed before the app, each with its own rights", { skip },
   assert.equal(calls.length, 2, calls.join("\n"));
   const common = `codesign --force --sign ${"A".repeat(40)} --timestamp --options runtime --identifier`;
   assert.ok(calls[0].startsWith(`${common} sneck.launcher.node --entitlements `), calls[0]);
-  assert.match(calls[0], /signing\/node\.entitlements .*Contents\/Helpers\/node$/);
+  assert.match(calls[0], /Contents\/Helpers\/node$/);
   assert.ok(calls[1].startsWith(`${common} sneck.launcher --entitlements `), calls[1]);
-  assert.match(calls[1], /signing\/sneck\.entitlements .*Sneck\.app$/);
+  assert.match(calls[1], /Sneck\.app$/);
   assert.ok(!calls.some((line) => line.includes("--deep")));
+  const rights = log(place).split("\n").filter((line) => line.startsWith("right "));
+  assert.deepEqual(rights, [
+    "right com.apple.security.cs.allow-jit",
+    "right com.apple.security.cs.disable-library-validation",
+    "right com.apple.security.automation.apple-events",
+  ]);
+});
+
+test("the rights are a property list, and only our Node gets those of Node", { skip }, async () => {
+  const place = setUp();
+  const folder = join(place.folder, "Any.app", "Contents");
+  bundle(join(place.folder, "Any.app"), "0.1.0");
+  mkdirSync(join(folder, "Resources"));
+  copyFileSync(fakeProgram(), join(folder, "Resources", "node"));
+  const { output, status } = await run(place, "", [], {
+    body: `
+      certificate=${"A".repeat(40)}
+      work=$HOME
+      sign_app "$HOME/Any.app"
+      cat "$HOME/sneck.entitlements"
+      ${mac ? "plutil -lint \"$HOME/sneck.entitlements\" \"$HOME/node.entitlements\" >/dev/null" : ""}`,
+  });
+  assert.equal(status, 0, output);
+  assert.equal(output, `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+\t<key>com.apple.security.automation.apple-events</key>
+\t<true/>
+</dict>
+</plist>
+`);
+  const other = log(place).split("\n").find((line) => line.endsWith("Resources/node"));
+  assert.ok(!other.includes("--entitlements"), other);
 });
 
 test("the deepest code comes first, and only code is signed", { skip }, async () => {
@@ -476,30 +666,102 @@ test("a signature that fails changes nothing", { skip }, async () => {
   }
 });
 
-test("GitHub's tool, if signed in, must confirm the origin", { skip }, async () => {
-  const { place, releases, server } = await installed();
-  releases["0.2.0"] = pack(place, "0.2.0");
-  const path = join(place.folder, "tools");
-  mkdirSync(path);
-  const gh = join(path, "gh");
-  const write = (auth, verify) => {
-    writeFileSync(gh, `#!/bin/bash
-printf '%s\\n' "gh $*" >>"$FAKES/log"
-case $1 in auth) exit ${auth} ;; attestation) echo "gh says no"; exit ${verify} ;; esac\n`);
-    chmodSync(gh, 0o755);
+test("GitHub's records must say who built the download", { skip }, async () => {
+  const place = setUp();
+  lay(place, { app: "0.1.0" });
+  rmSync(join(place.fakes, "gh"));
+  const releases = { "0.2.0": pack(place, "0.2.0") };
+  const { address, requests } = await startServer(releases);
+  const main = `${releaseWorkflow}@refs/heads/main`;
+
+  // Whoever replaces a release can replace its checksums too, so nothing may run.
+  const none = /no record that the release workflow of \S+ built this download/;
+  for (const [records, words] of [
+    [[], none],
+    [404, none],
+    [[{ signer: main.replace("release.yml", "checks.yml") }], none],
+    [[{ signer: main.replace("ethandadev/", "someone/") }], none],
+    [[{ signer: `${main}-2` }, { signer: `${releaseWorkflow}@refs/tags/v0.1.0` }], none],
+    [[{ digest: "0".repeat(64) }], none],
+    [[{ damaged: true }], /record of who built Sneck 0\.2\.0 cannot be read/],
+    [[{ missing: true }], /did not arrive[^]*answered with error 404\. Run this again later/],
+    [403, /could not be asked who built Sneck 0\.2\.0[^]*Wait an hour, then run this again/],
+    [429, /Wait an hour, then run this again/],
+    [503, /answered with error 503\. Run this again later/],
+  ]) {
+    releases["0.2.0"].records = records;
+    requests.length = 0;
+    await stopped(run(place, address), words, place, "0.1.0");
+    assert.ok(!requests.some((url) => url.includes("macos-arm64")), "it downloaded what it cannot trust");
+  }
+  assert.doesNotMatch(note(place, "ran.log"), /0\.2\.0/, "an unproven program ran");
+
+  // One good record among others is enough. A release can also start from its tag.
+  for (const [next, signer] of [["0.2.0", main], ["0.3.0", `${releaseWorkflow}@refs/tags/v0.3.0`]]) {
+    releases[next] ??= pack(place, next);
+    releases[next].records = [{ signer: main.replace("release.yml", "checks.yml") }, { signer }];
+    const result = await run(place, address);
+    assert.equal(result.status, 0, result.output);
+    assert.match(result.output, /GitHub's records say that the release workflow of \S+ built it/);
+    assert.doesNotMatch(result.output, /gh tool/);
+    assert.equal(version(place.app), next);
+  }
+});
+
+test("without an answer from GitHub's records, nothing is installed", { skip }, async () => {
+  const place = setUp();
+  const { address } = await startServer({ "0.2.0": pack(place, "0.2.0") });
+  await stopped(run(place, address, [], { body: "build_records=http://127.0.0.1:1; main" }),
+    /could not be asked who built Sneck 0\.2\.0[^]*Check that you are online, then run this again/, place, undefined);
+});
+
+test("if GitHub's tool is there, it has to confirm the record", { skip }, async () => {
+  const place = setUp();
+  lay(place, { app: "0.1.0" });
+  const { address } = await startServer({ "0.2.0": pack(place, "0.2.0") });
+  const refuse = (command) => writeFileSync(join(place.state, "refused-by-gh"), command);
+  refuse("verify");
+  await stopped(run(place, address), /gh does not confirm that record[^]*gh says no/, place, "0.1.0");
+  refuse("trusted-root");
+  await stopped(run(place, address), /signature of that record could not be checked[^]*gh says no/, place, "0.1.0");
+  assert.doesNotMatch(note(place, "ran.log"), /0\.2\.0/, "an unproven program ran");
+
+  refuse("");
+  // Homebrew's folder is not on the PATH of a script that an app starts.
+  const result = await run(place, address, [], { body: "PATH=/usr/bin:/bin; main" });
+  assert.equal(result.status, 0, result.output);
+  assert.match(result.output, /gh tool confirmed the signature/);
+  const commands = note(place, "gh.log").trim().split("\n");
+  assert.ok(commands.every((line) => /^attestation (trusted-root|verify) /.test(line)), commands.join("\n"));
+  assert.match(commands.at(-1), new RegExp("verify .*/sneck-0\\.2\\.0-macos-arm64\\.tar\\.gz --hostname github\\.com " +
+    "--repo \\S+ --cert-identity \\S+/release\\.yml@refs/heads/main --bundle .*/record\\.json$"));
+});
+
+test("a record is unpacked exactly, or refused", { skip }, async () => {
+  const place = setUp();
+  const text = `${buildRecord({ digest: "0".repeat(64), signer: releaseWorkflow })}${"z".repeat(300)}`;
+  const packed = snappy(text);
+  const unpack = async (content) => {
+    writeFileSync(join(place.folder, "packed"), content);
+    const { status } = await run(place, "", [], { body: `unpack_record "$HOME/packed" >"$HOME/unpacked"` });
+    return status === 0 ? readFileSync(join(place.folder, "unpacked"), "utf8") : undefined;
   };
-  write(0, 1);
-  await stopped(run(place, server.address, [], { path }), /does not confirm[^]*gh says no/, place, "0.1.0");
-  assert.match(log(place), /attestation verify .*sneck-0\.2\.0-macos-arm64\.tar\.gz --repo \S+ --signer-workflow \S+release\.yml/);
-  write(0, 0);
-  let result = await run(place, server.address, [], { path });
-  assert.match(result.output, /GitHub confirms that the release workflow built it/);
-  assert.equal(result.status, 0, result.output);
-  releases["0.3.0"] = pack(place, "0.3.0");
-  write(1, 1);
-  result = await run(place, server.address, [], { path });
-  assert.match(result.output, /To also check who built it/);
-  assert.equal(result.status, 0, result.output);
+  assert.equal(await unpack(packed), text);
+  const [first, ...rest] = packed;
+  for (const damaged of [
+    packed.subarray(0, -1), Buffer.from([first ^ 1, ...rest]), Buffer.concat([packed, Buffer.from([0, 97])]),
+    Buffer.from([4, 1, 9]), Buffer.from([4, 1, 0]), Buffer.from([4, 63 << 2, 255, 255, 255, 255, 97]),
+  ]) assert.equal(await unpack(damaged), undefined);
+});
+
+test("curl ignores the settings of the user", { skip }, async () => {
+  const place = setUp();
+  writeFileSync(join(place.folder, ".curlrc"), `output = "${place.folder}/from the settings"\nurl = "file:///etc/hosts"\nproto = "=file,http"\n`);
+  const { address } = await startServer({});
+  const { status, output } = await run(place, address, [], { body: `work=$HOME; fetch "$ADDRESS/releases" "$HOME/list"` });
+  assert.equal(status, 0, output);
+  assert.match(readFileSync(join(place.folder, "list"), "utf8"), /nightly/);
+  assert.ok(!existsSync(join(place.folder, "from the settings")), "it read .curlrc");
 });
 
 test("other systems are refused", { skip: skip || (mac && "needs stand-ins for system tools") }, async () => {
@@ -524,7 +786,7 @@ test("options are checked, and a script that arrived in part does nothing", { sk
   const cut = join(place.folder, "cut.sh");
   const runs = (length) => {
     writeFileSync(cut, text.slice(0, length));
-    spawnSync("/bin/bash", [cut], { env: { HOME: place.folder, PATH: "/usr/bin:/bin" } });
+    spawnSync(bash, [cut], { env: { HOME: place.folder, PATH: "/usr/bin:/bin" } });
     return existsSync(mark);
   };
   for (const missing of [2, 5, 12, 100, 3000, 12000]) assert.ok(!runs(text.length - missing), `${missing}`);

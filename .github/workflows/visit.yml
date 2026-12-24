@@ -65,7 +65,7 @@ jobs:
             work=$RUNNER_TEMP/$version
             mkdir "$work"
             tar -xzf "release/sneck-$version-macos-arm64.tar.gz" -C "$work"
-            sign_app "$work/Sneck.app" "$work/signing"
+            sign_app "$work/Sneck.app"
             [ "$("$work/Sneck.app/Contents/MacOS/sneck" --version)" = "$version" ]
             "$work/Sneck.app/Contents/MacOS/sneck" --check
           done

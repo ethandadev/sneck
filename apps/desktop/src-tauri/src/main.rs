@@ -11,6 +11,12 @@ const PRINT_VERSION: &str = "--version";
 const CLOSE_RUNNING_COPY: &str = "--quit";
 
 fn main() {
+    // Programs that Sneck opens start in this folder too. Windows locks it while
+    // one of them runs, so in Sneck's own folder they would block every update.
+    if let Some(home) = std::env::home_dir() {
+        let _ = std::env::set_current_dir(home);
+    }
+
     let arguments: Vec<String> = std::env::args_os()
         .skip(1)
         .map(|argument| argument.to_string_lossy().into_owned())

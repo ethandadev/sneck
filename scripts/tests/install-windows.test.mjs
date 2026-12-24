@@ -6,11 +6,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
-import { fakeProgram, startServer, start, stateFolder, temporaryFolder } from "./install-lib.mjs";
+import {
+  buildRecord, fakeProgram, releaseWorkflow, snappy, startServer, start, stateFolder, temporaryFolder, until,
+} from "./install-lib.mjs";
 
 const script = fileURLToPath(new URL("../install/install-windows.ps1", import.meta.url));
 const driver = fileURLToPath(new URL("install-windows.ps1", import.meta.url));
@@ -22,17 +25,24 @@ function setUp() {
   const folder = temporaryFolder();
   const base = join(folder, "Programs", "Sneck");
   mkdirSync(join(folder, "Start Menu"));
+  const tools = join(folder, "tools");
+  mkdirSync(tools);
+  copyFileSync(fakeProgram(), join(tools, windows ? "gh.exe" : "gh"));
   return {
-    folder, base, app: join(base, "app"), previous: join(base, "previous"), aside: join(base, "aside"),
+    folder, tools, base, app: join(base, "app"), previous: join(base, "previous"), aside: join(base, "aside"),
     shortcut: join(folder, "Start Menu", "Sneck.lnk"), state: stateFolder(folder),
   };
 }
 
-function pack(place, version, { behavior = version, programs = ["sneck.exe", "node.exe"] } = {}) {
+function copy(folder, version, { behavior = version, programs = ["sneck.exe", "node.exe"] } = {}) {
+  mkdirSync(folder, { recursive: true });
+  for (const name of programs) copyFileSync(fakeProgram(), join(folder, name));
+  writeFileSync(join(folder, "behavior.txt"), behavior);
+}
+
+function pack(place, version, options) {
   const stage = join(place.folder, `stage ${version}`);
-  mkdirSync(stage);
-  for (const name of programs) copyFileSync(fakeProgram(), join(stage, name));
-  writeFileSync(join(stage, "behavior.txt"), behavior);
+  copy(stage, version, options);
   const name = `sneck-${version}-windows-x64.zip`;
   const file = join(place.folder, name);
   const [command, args] = windows
@@ -43,7 +53,21 @@ function pack(place, version, { behavior = version, programs = ["sneck.exe", "no
   return { name, file };
 }
 
-function install(place, address, body = "Install", path = "") {
+// Puts copies where a run would have left them, without running it.
+function lay(place, copies) {
+  mkdirSync(place.base, { recursive: true });
+  for (const [name, behavior] of Object.entries(copies)) {
+    if (name === "unconfirmed") {
+      writeFileSync(join(place.base, name), behavior);
+    } else if (behavior) {
+      const [version] = behavior.split(" ");
+      copy(place[name], version, { behavior });
+      writeFileSync(join(place[name], "version.txt"), version);
+    }
+  }
+}
+
+function install(place, address, body = "Install") {
   const args = ["-NoProfile", ...(windows ? ["-ExecutionPolicy", "Bypass"] : []), "-File", driver, script, body];
   const env = {
     ...process.env,
@@ -54,14 +78,28 @@ function install(place, address, body = "Install", path = "") {
     no_proxy: "127.0.0.1",
   };
   const key = Object.keys(env).find((name) => name.toUpperCase() === "PATH");
-  if (path) env[key] = `${path}${windows ? ";" : ":"}${env[key]}`;
+  env[key] = `${place.tools}${windows ? ";" : ":"}${env[key]}`;
   return start(powershell, args, { env });
 }
 
 const run = (...args) => install(...args).ended;
 const read = (file) => existsSync(file) ? readFileSync(file, "utf8").trim() : undefined;
 const version = (folder) => read(join(folder, "behavior.txt"));
-const running = (place) => read(join(place.state, "started"));
+const note = (place, name) => read(join(place.state, name)) ?? "";
+const running = (place) => note(place, "started");
+const nowhere = "http://127.0.0.1:1";
+
+function nothingLeft(place, label) {
+  const known = ["app", "install.lock", "previous"];
+  const left = existsSync(place.base) ? readdirSync(place.base).filter((name) => !known.includes(name)) : [];
+  assert.deepEqual(left, [], `${label}: something was left behind`);
+}
+
+function wholeState(place, app, previous, label) {
+  assert.equal(version(place.app), app, `${label}: app`);
+  assert.equal(version(place.previous), previous, `${label}: previous`);
+  nothingLeft(place, label);
+}
 
 async function installed(versions = ["0.1.0"]) {
   const place = setUp();
@@ -80,8 +118,7 @@ async function stopped(result, words, place, before) {
   assert.equal(status, 1, output);
   assert.match(output, words);
   assert.equal(version(place.app), before, output);
-  assert.ok(!existsSync(join(place.base, "work")), "the download was left behind");
-  assert.ok(!existsSync(place.aside), "a half finished replacement was left behind");
+  nothingLeft(place, output);
 }
 
 test("the file is plain ASCII, because 5.1 reads anything else wrongly", () => {
@@ -176,7 +213,8 @@ test("a copy that cannot start is never put in place", { skip }, async () => {
 test("a copy that does not stay open is replaced by the one before", { skip }, async () => {
   const { place, releases, server } = await installed(["0.1.0", "0.2.0"]);
   releases["0.3.0"] = pack(place, "0.3.0", { behavior: "0.3.0 crashes" });
-  await stopped(run(place, server.address), /did not stay open, so version 0\.2\.0 was put back/, place, "0.2.0");
+  await stopped(run(place, server.address),
+    /did not stay open, so version 0\.2\.0 was put back[^]*If 0\.3\.0 changed how your data is stored/, place, "0.2.0");
   assert.equal(version(place.previous), "0.1.0");
   assert.equal(running(place), "0.2.0");
 
@@ -209,40 +247,223 @@ test("Windows refusing the replacement leaves the installed copy running", { ski
   for (const number of [1, 2, 3]) {
     for (const then of ["Install", "Install -Back"]) {
       rmSync(join(place.state, "started"), { force: true });
-      await stopped(run(place, server.address, refuse(number, then)), /did not let this script replace/, place, "0.2.0");
+      await stopped(run(place, server.address, refuse(number, then)), /did not let this script put the new copy in place/, place, "0.2.0");
       assert.equal(version(place.previous), "0.1.0", `${then}, move ${number}`);
       assert.equal(running(place), "0.2.0");
     }
   }
 });
 
-test("a replacement that stops at any point is repaired", { skip }, async () => {
-  // Each line is a state of app, previous and aside between two renames, then
-  // what app and previous must be afterward.
+test("a folder that stays locked is named in plain words, and the next run goes on", { skip }, async () => {
+  const locked = "function Rename-Folder { throw 'in use' }; Install";
+  const place = setUp();
+  lay(place, { previous: "0.2.0" });
+  let result = await run(place, nowhere, locked);
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /could not be repaired\.\r?\nClose programs[^]*in use/);
+
+  lay(place, { app: "0.3.0 crashes", unconfirmed: "update" });
+  result = await run(place, nowhere, locked);
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /0\.3\.0 did not stay open, and Windows did not let this script take it away[^]*in use/);
+  result = await run(place, nowhere);
+  assert.match(result.output, /0\.3\.0 did not stay open, so version 0\.2\.0 was put back/);
+  wholeState(place, "0.2.0", undefined, result.output);
+});
+
+test("half a replacement is repaired, whatever the last step was", { skip }, async () => {
+  // Each line is a state of app, previous, aside and the mark between two steps,
+  // then what app and previous must be afterward.
   const states = [
-    ["new", "old", "older", "new", "old"],
-    ["old", "", "older", "old", "older"],
-    ["", "old", "older", "old", "older"],
-    ["", "old", "", "old", ""],
-    ["", "older", "old", "older", "old"],
-    ["older", "", "old", "older", "old"],
-    ["old", "older", "", "old", "older"],
-    ["", "", "", "", ""],
+    ["0.2.0", "", "0.1.0", "", "0.2.0", "0.1.0"], // after previous to aside
+    ["", "0.2.0", "0.1.0", "", "0.2.0", "0.1.0"], // after app to previous
+    ["", "0.2.0", "0.1.0", "back", "0.2.0", "0.1.0"], // after the mark
+    ["", "0.2.0", "", "update", "0.2.0", ""], // the same without an older copy
+    ["", "", "", "update", "", ""], // a first installation
+    ["0.3.0", "0.2.0", "0.1.0", "", "0.3.0", "0.2.0"], // seen to stay open, not cleaned up
+    ["0.2.0", "0.1.0", "", "", "0.2.0", "0.1.0"], // nothing to repair
   ];
-  for (const [app, previous, aside, appAfter, previousAfter] of states) {
+  await Promise.all(states.map(async ([app, previous, aside, unconfirmed, appAfter, previousAfter]) => {
     const place = setUp();
-    for (const [folder, content] of [[place.app, app], [place.previous, previous], [place.aside, aside]]) {
-      if (!content) continue;
-      mkdirSync(folder, { recursive: true });
-      writeFileSync(join(folder, "behavior.txt"), content);
-    }
+    lay(place, { app, previous, aside, ...(unconfirmed && { unconfirmed }) });
     const { status, output } = await run(place, "", "function Update-Sneck {}; Install");
     assert.equal(status, 0, output);
-    const label = JSON.stringify([app, previous, aside]);
-    assert.equal(version(place.app), appAfter || undefined, label);
-    assert.equal(version(place.previous), previousAfter || undefined, label);
-    assert.ok(!existsSync(place.aside), label);
+    const label = JSON.stringify([app, previous, aside, unconfirmed]);
+    wholeState(place, appAfter || undefined, previousAfter || undefined, label);
+    assert.equal(running(place), "", label);
+  }));
+});
+
+const moves = [
+  ["Install", { app: "0.2.0", previous: "0.1.0" }, { app: "0.3.0", previous: "0.2.0" }],
+  ["Install -Back", { app: "0.2.0", previous: "0.1.0" }, { app: "0.1.0", previous: "0.2.0" }],
+].flatMap((line) => [1, 2, 3].map((last) => [...line, last]));
+
+test("a run that is killed after any rename loses nothing", { skip }, async () => {
+  await Promise.all(moves.map(async ([body, copies, after, last]) => {
+    const place = setUp();
+    lay(place, copies);
+    const { address } = await startServer({ "0.3.0": pack(place, "0.3.0") });
+    const killed = await run(place, address, `
+      After-Each-Move { param($Count) if ($Count -eq ${last}) { [Diagnostics.Process]::GetCurrentProcess().Kill(); Start-Sleep 60 } }
+      ${body}`);
+    assert.notEqual(killed.status, 0, killed.output);
+    // Without a network, so that this run can only repair.
+    const { output } = await run(place, nowhere);
+    const expected = last === 3 ? after : copies;
+    wholeState(place, expected.app, expected.previous, `${body} ${last} ${output}`);
+    if (last === 3) assert.equal(running(place), expected.app);
+  }));
+});
+
+test("Ctrl+C after any rename puts everything back", { skip: skip || (windows && "only Linux can send it to one program") }, async () => {
+  await Promise.all(moves.map(async ([body, copies, , last]) => {
+    const place = setUp();
+    lay(place, copies);
+    const { address } = await startServer({ "0.3.0": pack(place, "0.3.0") });
+    const { output } = await run(place, address, `
+      $null = Start-Sneck @{ App = '${place.app}' }
+      After-Each-Move { param($Count) if ($Count -eq ${last}) { /bin/kill -INT $PID; Start-Sleep 60 } }
+      ${body}
+      Write-Host 'it went on'`);
+    assert.doesNotMatch(output, /it went on/);
+    wholeState(place, copies.app, copies.previous, `${body} ${last} ${output}`);
+    assert.equal(running(place), copies.app, output);
+    assert.equal(output.match(/Starting Sneck 0\.2\.0/g)?.length, 2, output);
+  }));
+});
+
+test("a run that ends while it waits leaves nothing unproven", { skip }, async () => {
+  const cases = ["SIGINT", "SIGKILL"].flatMap((signal) =>
+    [["0.3.0", "Install"], ["0.3.0 crashes", "Install"], ["0.1.0 crashes", "Install -Back"]].map((one) => [signal, ...one]));
+  await Promise.all(cases.map(async ([signal, behavior, body]) => {
+    const label = `${signal} ${behavior}`;
+    const back = body.endsWith("-Back");
+    const [started, habit] = behavior.split(" ");
+    const place = setUp();
+    lay(place, { app: "0.2.0", previous: back ? behavior : "0.1.0" });
+    const { address } = await startServer(back ? {} : { "0.3.0": pack(place, "0.3.0", { behavior }) });
+    const waiting = install(place, address, `$SecondsToSettle = 60; ${body}`);
+    await until(() => running(place) === started);
+    waiting.child.kill(signal);
+    const ended = await waiting.ended;
+    assert.match(ended.output, new RegExp(`Starting Sneck ${started}`), label);
+    // On Windows, Node can only end the program, as SIGKILL does.
+    if (signal === "SIGINT" && !windows) assert.match(ended.output, /Run it again to finish/, label);
+    assert.equal(version(place.app), behavior, label);
+    writeFileSync(join(place.state, "quit"), "");
+    rmSync(join(place.state, "started"));
+
+    // The next run finds out first, whatever it is asked to do.
+    const next = await run(place, nowhere, body);
+    assert.match(next.output, /stopped before it had seen Sneck stay open/, label);
+    if (habit) {
+      assert.equal(next.status, 1, next.output);
+      assert.match(next.output, new RegExp(`${started} did not stay open, so version 0\\.2\\.0 was put back`), label);
+      wholeState(place, "0.2.0", back ? behavior : "0.1.0", label);
+      assert.equal(running(place), "0.2.0", label);
+    } else {
+      wholeState(place, "0.3.0", "0.2.0", label);
+      assert.equal(running(place), "0.3.0", label);
+    }
+  }));
+});
+
+test("an installed copy is checked before it counts as installed", { skip }, async () => {
+  const place = setUp();
+  const { address } = await startServer({ "0.2.0": pack(place, "0.2.0") });
+  lay(place, { app: "0.2.0", previous: "0.1.0" });
+
+  // It was not running, so it is started.
+  let result = await run(place, address);
+  assert.equal(result.status, 0, result.output);
+  assert.match(result.output, /already installed\. Nothing to do/);
+  assert.equal(running(place), "0.2.0");
+
+  // A damaged copy is replaced, and never becomes the previous version.
+  const close = async () => {
+    writeFileSync(join(place.state, "quit"), "");
+    await new Promise((done) => setTimeout(done, 1000));
+  };
+  for (const name of ["sneck.exe", "node.exe", "version.txt"]) {
+    await close();
+    rmSync(join(place.app, name));
+    result = await run(place, address);
+    assert.equal(result.status, 0, result.output);
+    assert.match(result.output, /0\.2\.0 is installed and running/);
+    wholeState(place, "0.2.0", "0.1.0", result.output);
   }
+
+  await close();
+  writeFileSync(join(place.app, "behavior.txt"), "0.2.0 crashes");
+  await stopped(run(place, address), /it does not stay open[^]*-Back/, place, "0.2.0 crashes");
+});
+
+test("a folder that Windows does not let go of never stops a run", { skip }, async () => {
+  // Refuses to delete a folder a number of times, as when a virus scanner reads it.
+  const refuse = (folder, times) => `
+    $script:left = ${times}
+    function Remove-Item([string]$LiteralPath, [switch]$Recurse, [switch]$Force) {
+      if ((Split-Path $LiteralPath -Leaf) -like '${folder}' -and $script:left -gt 0) { $script:left--; throw 'in use' }
+      Microsoft.PowerShell.Management\\Remove-Item -LiteralPath $LiteralPath -Recurse -Force
+    }
+    Install`;
+  await Promise.all(["aside", "work-*"].map(async (folder) => {
+    const place = setUp();
+    lay(place, { app: "0.2.0", previous: "0.1.0" });
+    const releases = { "0.3.0": pack(place, "0.3.0") };
+    const { address } = await startServer(releases);
+    let result = await run(place, address, refuse(folder, 1));
+    assert.equal(result.status, 0, result.output);
+    wholeState(place, "0.3.0", "0.2.0", `${folder} ${result.output}`);
+
+    releases["0.4.0"] = pack(place, "0.4.0");
+    result = await run(place, address, refuse(folder, 1000));
+    assert.equal(result.status, 0, result.output);
+    assert.match(result.output, /0\.4\.0 is installed and running/);
+    assert.match(result.output, /could not be deleted yet/);
+    assert.equal(version(place.app), "0.4.0");
+    assert.equal(version(place.previous), "0.3.0");
+
+    result = await run(place, address, "Install -Back");
+    assert.equal(result.status, 0, result.output);
+    wholeState(place, "0.3.0", "0.4.0", `${folder} ${result.output}`);
+  }));
+});
+
+test("Sneck does not inherit the policy or the folder of this script", { skip }, async () => {
+  const place = setUp();
+  const { address } = await startServer({ "0.1.0": pack(place, "0.1.0") });
+  const { status, output } = await run(place, address, `
+    $env:PSExecutionPolicyPreference = 'Bypass'
+    Install
+    Write-Host "afterward: $env:PSExecutionPolicyPreference"
+    Write-Host "folder: $([Environment]::CurrentDirectory)"`);
+  assert.equal(status, 0, output);
+  const [folder, policy = ""] = note(place, "inherited").split(/\r?\n/);
+  assert.equal(policy, "");
+  assert.equal(folder.toLowerCase(), homedir().toLowerCase());
+  assert.match(output, /afterward: Bypass/, "the rest of the script lost its policy");
+  assert.ok(output.toLowerCase().includes(`folder: ${homedir()}`.toLowerCase()), output);
+});
+
+test("a program that Sneck opened does not block the next update", { skip: skip || (!windows && "Linux does not lock folders") }, async () => {
+  const place = setUp();
+  const releases = { "0.1.0": pack(place, "0.1.0", { behavior: "0.1.0 opens" }) };
+  const { address } = await startServer(releases);
+  assert.equal((await run(place, address)).status, 0);
+  writeFileSync(join(place.state, "quit"), "");
+  await new Promise((done) => setTimeout(done, 1000));
+  rmSync(join(place.state, "started"));
+
+  // From the Start menu, so in the folder that the shortcut names.
+  const opened = await run(place, "", `Start-Process '${place.shortcut}'`);
+  assert.equal(opened.status, 0, opened.output);
+  await until(() => running(place) === "0.1.0");
+  releases["0.2.0"] = pack(place, "0.2.0");
+  const result = await run(place, address);
+  assert.equal(result.status, 0, result.output);
+  assert.equal(version(place.app), "0.2.0");
 });
 
 test("a script that was killed during the download does not block the next", { skip }, async () => {
@@ -250,8 +471,8 @@ test("a script that was killed during the download does not block the next", { s
   releases["0.2.0"] = pack(place, "0.2.0");
   const here = join(place.folder, "here");
   const killed = install(place, server.address,
-    "function Assert-Origin { [IO.File]::WriteAllText((Join-Path $env:SNECK_TEST_FOLDER 'here'), ''); Start-Sleep 60 }; Install");
-  while (!existsSync(here)) await new Promise((done) => setTimeout(done, 50));
+    "function Find-BuildRecord { [IO.File]::WriteAllText((Join-Path $env:SNECK_TEST_FOLDER 'here'), ''); Start-Sleep 60 }; Install");
+  await until(() => existsSync(here));
   const second = await run(place, server.address);
   assert.equal(second.status, 1, second.output);
   assert.match(second.output, /Another installation is still running/);
@@ -260,7 +481,7 @@ test("a script that was killed during the download does not block the next", { s
   await killed.ended;
   const result = await run(place, server.address);
   assert.equal(result.status, 0, result.output);
-  assert.equal(version(place.app), "0.2.0");
+  wholeState(place, "0.2.0", "0.1.0", result.output);
 });
 
 test("other computers are refused", { skip }, async () => {
@@ -276,28 +497,114 @@ test("other computers are refused", { skip }, async () => {
   await stopped(run(place, "", "Install -Back"), /no previous version/, place, undefined);
 });
 
-test("GitHub's tool, if signed in, must confirm the origin", { skip: skip || (windows && "the stand-in is a Linux script") }, async () => {
-  const { place, releases, server } = await installed();
-  releases["0.2.0"] = pack(place, "0.2.0");
-  const path = join(place.folder, "tools");
-  mkdirSync(path);
-  const write = (verify) => writeFileSync(join(path, "gh"),
-    `#!/bin/sh\n[ "$1" = auth ] && exit 0\necho "gh says no"\nexit ${verify}\n`, { mode: 0o755 });
-  write(1);
-  await stopped(run(place, server.address, "Install", path), /does not confirm[^]*gh says no/, place, "0.1.0");
-  write(0);
-  const result = await run(place, server.address, "Install", path);
-  assert.equal(result.status, 0, result.output);
-  assert.match(result.output, /GitHub confirms that the release workflow built it/);
+test("GitHub's records must say who built the download", { skip }, async () => {
+  const main = `${releaseWorkflow}@refs/heads/main`;
+  // Without gh, which the script looks up with this command.
+  const without = "function Get-Command {}; Install";
+
+  // Whoever replaces a release can replace its checksums too, so nothing may run.
+  const none = /no record that the release workflow of \S+ built this download/;
+  await Promise.all([
+    [[], none],
+    [404, none],
+    [[{ signer: main.replace("release.yml", "checks.yml") }], none],
+    [[{ signer: main.replace("ethandadev/", "someone/") }], none],
+    [[{ signer: `${main}-2` }, { signer: `${releaseWorkflow}@refs/tags/v0.1.0` }], none],
+    [[{ digest: "0".repeat(64) }], none],
+    [[{ damaged: true }], /record of who built Sneck 0\.2\.0 cannot be read/],
+    [[{ missing: true }], /did not arrive[^]*answered with error 404\. Run this again later/],
+    [403, /could not be asked who built Sneck 0\.2\.0[^]*Wait an hour, then run this again/],
+    [429, /Wait an hour, then run this again/],
+    [503, /answered with error 503\. Run this again later/],
+  ].map(async ([records, words]) => {
+    const place = setUp();
+    lay(place, { app: "0.1.0" });
+    const { address, requests } = await startServer({ "0.2.0": { ...pack(place, "0.2.0"), records } });
+    await stopped(run(place, address, without), words, place, "0.1.0");
+    assert.ok(!requests.some((url) => url.includes("windows-x64")), "it downloaded what it cannot trust");
+    assert.doesNotMatch(note(place, "ran.log"), /0\.2\.0/, "an unproven program ran");
+  }));
+
+  // One good record among others is enough. A release can also start from its tag.
+  const place = setUp();
+  const releases = {};
+  const { address } = await startServer(releases);
+  for (const [next, signer] of [["0.2.0", main], ["0.3.0", `${releaseWorkflow}@refs/tags/v0.3.0`]]) {
+    releases[next] = { ...pack(place, next), records: [{ signer: main.replace("release.yml", "checks.yml") }, { signer }] };
+    await stopped(run(place, address, `$BuildRecords = '${nowhere}'; Install ${next}`),
+      /could not be asked who built[^]*Check that you are online, then run this again/, place, version(place.app));
+    const result = await run(place, address, without);
+    assert.equal(result.status, 0, result.output);
+    assert.match(result.output, /GitHub's records say that the release workflow of \S+ built it/);
+    assert.doesNotMatch(result.output, /gh tool/);
+    assert.equal(version(place.app), next);
+  }
 });
 
-test("the shortcut carries the app id and the activator", { skip: skip || (!windows && "shortcuts exist only on Windows") }, async () => {
-  const { place } = await installed();
-  const { status, output } = await run(place, "",
-    `Set-Shortcut @{ App = '${place.app}'; Shortcut = '${place.shortcut}' }; [Sneck.Shortcut]::Read('${place.shortcut}') | Write-Host`);
+test("if GitHub's tool is there, it has to confirm the record", { skip }, async () => {
+  const place = setUp();
+  lay(place, { app: "0.1.0" });
+  const { address } = await startServer({ "0.2.0": pack(place, "0.2.0") });
+  const refuse = (command) => writeFileSync(join(place.state, "refused-by-gh"), command);
+  refuse("verify");
+  await stopped(run(place, address), /gh does not confirm that record[^]*gh says no/, place, "0.1.0");
+  refuse("trusted-root");
+  await stopped(run(place, address), /signature of that record could not be checked[^]*gh says no/, place, "0.1.0");
+  assert.doesNotMatch(note(place, "ran.log"), /0\.2\.0/, "an unproven program ran");
+
+  refuse("");
+  const result = await run(place, address);
+  assert.equal(result.status, 0, result.output);
+  assert.match(result.output, /gh tool confirmed the signature/);
+  const commands = note(place, "gh.log").split(/\r?\n/);
+  assert.ok(commands.every((line) => /^attestation (trusted-root|verify) /.test(line)), commands.join("\n"));
+  assert.match(commands.at(-1), new RegExp("verify .*sneck-0\\.2\\.0-windows-x64\\.zip --hostname github\\.com " +
+    "--repo \\S+ --cert-identity \\S+/release\\.yml@refs/heads/main --bundle .*record\\.json$"));
+});
+
+test("a record is unpacked exactly, or refused", { skip }, async () => {
+  const place = setUp();
+  const text = `${buildRecord({ digest: "0".repeat(64), signer: releaseWorkflow })}${"z".repeat(300)}`;
+  const packed = snappy(text);
+  const [first, ...rest] = packed;
+  const files = [
+    packed, packed.subarray(0, -1), Buffer.from([first ^ 1, ...rest]), Buffer.concat([packed, Buffer.from([0, 97])]),
+    Buffer.from([4, 1, 9]), Buffer.from([4, 1, 0]), Buffer.from([4, 63 << 2, 255, 255, 255, 255, 97]),
+  ];
+  files.forEach((content, index) => writeFileSync(join(place.folder, `packed-${index}`), content));
+  const { status, output } = await run(place, "", `
+    foreach ($index in 0..${files.length - 1}) {
+      $file = Join-Path $env:SNECK_TEST_FOLDER "packed-$index"
+      try { [IO.File]::WriteAllBytes("$file.txt", (Expand-Record ([IO.File]::ReadAllBytes($file)))) } catch { Write-Host "refused $index" }
+    }`);
   assert.equal(status, 0, output);
-  const [program, id, activator] = output.trim().split(/\r?\n/);
+  assert.equal(readFileSync(join(place.folder, "packed-0.txt"), "utf8"), text);
+  assert.deepEqual(output.trim().split(/\r?\n/), files.slice(1).map((_, index) => `refused ${index + 1}`));
+});
+
+test("curl ignores the settings of the user", { skip }, async () => {
+  const place = setUp();
+  const list = join(place.folder, "list");
+  writeFileSync(join(place.folder, ".curlrc"), `output = "${list} from the settings"\nurl = "file:///nothing"\nproto = "=file,http"\n`);
+  const { address } = await startServer({});
+  const { status, output } = await run(place, address, `
+    $env:CURL_HOME = $env:SNECK_TEST_FOLDER
+    if (-not (Receive-File $folders "$env:SNECK_TEST_ADDRESS/releases" '${list}').Complete) { throw 'curl failed' }`);
+  assert.equal(status, 0, output);
+  assert.match(read(list), /nightly/);
+});
+
+test("the shortcut carries the folder, the app id and the activator", { skip: skip || (!windows && "shortcuts exist only on Windows") }, async () => {
+  const { place } = await installed();
+  // One that an older script made is corrected.
+  const { status, output } = await run(place, "",
+    `$at = @{ App = '${place.app}'; Shortcut = '${place.shortcut}' }; Set-Shortcut $at
+     [Sneck.Shortcut]::Save($at.Shortcut, "$($at.App)\\sneck.exe", $at.App, $AppId, $ToastActivator)
+     Set-Shortcut $at; [Sneck.Shortcut]::Read('${place.shortcut}') | Write-Host`);
+  assert.equal(status, 0, output);
+  const [program, folder, id, activator] = output.trim().split(/\r?\n/);
   assert.equal(program.toLowerCase(), join(place.app, "sneck.exe").toLowerCase());
+  assert.equal(folder.toLowerCase(), homedir().toLowerCase());
   assert.equal(id, "sneck.launcher");
   assert.equal(activator, "7edcf83a-caa6-4e5b-9c36-ed31d9be9f2a");
 });

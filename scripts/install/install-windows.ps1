@@ -10,6 +10,8 @@
 # close Sneck and put the new copy in place. It never touches your data, never
 # changes a security setting and installs no certificate.
 #
+# It can be stopped at any point. The next run finishes or undoes what is left.
+#
 # This works with the Windows PowerShell 5.1 that is part of Windows. Only plain
 # ASCII is used here, because 5.1 reads other characters wrongly. Everything is
 # a function that the last lines start, so a script that arrived only in part
@@ -25,6 +27,8 @@ $ErrorActionPreference = 'Stop'
 $Repository = 'ethandadev/sneck'
 $ReleaseList = "https://api.github.com/repos/$Repository/releases?per_page=100"
 $ReleaseFiles = "https://github.com/$Repository/releases/download"
+$BuildRecords = "https://api.github.com/repos/$Repository/attestations"
+$ReleaseWorkflow = "https://github.com/$Repository/.github/workflows/release.yml"
 $Protocols = '=https'
 $SecondsToClose = 20
 $SecondsToSettle = 4
@@ -66,8 +70,20 @@ function Get-SmartAppControl {
     }
 }
 
+function Get-HomeFolder {
+    [Environment]::GetFolderPath('UserProfile')
+}
+
+# Windows PowerShell keeps the policy it was started with in a variable that every
+# program inherits. Sneck must not pass it on to each PowerShell it opens later.
 function Start-App([string]$Program) {
-    Start-Process -FilePath $Program -WorkingDirectory ([Environment]::GetFolderPath('UserProfile'))
+    $policy = $env:PSExecutionPolicyPreference
+    $env:PSExecutionPolicyPreference = $null
+    try {
+        Start-Process -FilePath $Program -WorkingDirectory (Get-HomeFolder)
+    } finally {
+        $env:PSExecutionPolicyPreference = $policy
+    }
 }
 
 # --- Small helpers ---
@@ -119,18 +135,21 @@ function Invoke-Program([string]$Program, [string[]]$Arguments, [int]$Seconds) {
     }
 }
 
-# Reads the version that the installer wrote next to a copy.
+# Reads the version that the installer wrote next to a copy, or nothing if there
+# is none.
 function Get-CopyVersion([string]$Folder) {
     $file = Join-Path $Folder 'version.txt'
-    if (Test-Path -LiteralPath $file) { ([IO.File]::ReadAllText($file)).Trim() } else { '' }
+    if (-not (Test-Path -LiteralPath $file)) { return '' }
+    $text = [IO.File]::ReadAllText($file).Trim()
+    if (Test-Version $text) { $text } else { '' }
 }
 
-# A virus scanner can hold a new file for a moment, so a refused rename is tried
-# again for a few seconds. Move fails if the target exists, and never merges.
-function Rename-Folder([string]$From, [string]$To) {
+# A virus scanner can hold a new file for a moment, so a step that Windows
+# refuses is tried again for a few seconds.
+function Invoke-Patiently([scriptblock]$Step) {
     for ($try = 1; ; $try++) {
         try {
-            [IO.Directory]::Move($From, $To)
+            & $Step
             return
         } catch {
             if ($try -ge 20) { throw }
@@ -139,55 +158,85 @@ function Rename-Folder([string]$From, [string]$To) {
     }
 }
 
+# Move fails if the target exists, and never merges.
+function Rename-Folder([string]$From, [string]$To) {
+    Invoke-Patiently { [IO.Directory]::Move($From, $To) }
+}
+
+# Only for what nothing needs anymore, so failing to delete it does no harm.
 function Remove-Folder([string]$Folder) {
-    if (Test-Path -LiteralPath $Folder) {
-        Remove-Item -LiteralPath $Folder -Recurse -Force
+    if (-not (Test-Path -LiteralPath $Folder)) { return }
+    try {
+        Invoke-Patiently { Remove-Item -LiteralPath $Folder -Recurse -Force }
+    } catch {
+        Write-Line "This could not be deleted yet, so the next run tries again: $Folder"
     }
 }
 
 # --- Replacing ---
 
-# Finishes or undoes a replacement that stopped halfway, whatever the step was.
-# Replacing is three renames: previous to aside, app to previous, new to app.
-# Going back is: app to aside, previous to app, aside to previous.
+# Undoes the renames of a replacement that did not reach the last one, and those
+# of one that did after its app was taken away.
 function Repair-Folders($Place) {
-    foreach ($source in $Place.Previous, $Place.Aside) {
-        if (-not (Test-Path -LiteralPath $Place.App) -and (Test-Path -LiteralPath $source)) {
-            Rename-Folder $source $Place.App
-        }
+    if (-not (Test-Path -LiteralPath $Place.App)) {
+        [IO.File]::Delete($Place.Unconfirmed)
+        if (Test-Path -LiteralPath $Place.Previous) { Rename-Folder $Place.Previous $Place.App }
     }
-    if (Test-Path -LiteralPath $Place.Aside) {
-        if (Test-Path -LiteralPath $Place.Previous) {
-            Remove-Folder $Place.Aside
-        } else {
-            Rename-Folder $Place.Aside $Place.Previous
+    if ((Test-Path -LiteralPath $Place.Aside) -and -not (Test-Path -LiteralPath $Place.Previous)) {
+        Rename-Folder $Place.Aside $Place.Previous
+    }
+    # Only a copy that was replaced for good is left, or one that is still needed
+    # in case the new copy does not stay open.
+    if (-not (Test-Path -LiteralPath $Place.Unconfirmed)) { Remove-Folder $Place.Aside }
+}
+
+# Takes the installed copy away and puts the one before it in its place. After
+# going back, the two copies change places instead, so that none is lost.
+function Undo-Replacement($Place) {
+    $target = Join-Path $Place.Work ('discarded-' + [IO.Path]::GetRandomFileName())
+    if ((Test-Path -LiteralPath $Place.Unconfirmed) -and
+        [IO.File]::ReadAllText($Place.Unconfirmed).Trim() -eq 'back') { $target = $Place.Aside }
+    Rename-Folder $Place.App $target
+    Repair-Folders $Place
+}
+
+# Closes Sneck and puts a copy in place with three renames: previous to aside, app
+# to previous, the new copy to app. Going back is the same, with aside as the new
+# copy.
+#
+# The mark is written while there is no app, and removed when the new copy was
+# seen to stay open. So a mark next to an app always means that nobody has seen
+# this app stay open yet.
+#
+# If a rename fails, or Ctrl+C arrives, everything is put back.
+function Switch-Folders($Place, [string]$Kind, [string]$New) {
+    $wasRunning = Close-Sneck $Place
+    $finished = $false
+    try {
+        if (Test-Path -LiteralPath $Place.Previous) { Rename-Folder $Place.Previous $Place.Aside }
+        if (Test-Path -LiteralPath $Place.App) { Rename-Folder $Place.App $Place.Previous }
+        [IO.File]::WriteAllText($Place.Unconfirmed, $Kind)
+        Rename-Folder $New $Place.App
+        $finished = $true
+    } catch {
+        Stop-Here 'Windows did not let this script put the new copy in place. The one from before is still there.',
+            'Close programs that may use its folder, then run this again.',
+            $_.Exception.GetBaseException().Message
+    } finally {
+        if (-not $finished) {
+            if ((Test-Path -LiteralPath $Place.Unconfirmed) -and (Test-Path -LiteralPath $Place.App)) {
+                Undo-Replacement $Place
+            } else {
+                Repair-Folders $Place
+            }
+            if ($wasRunning) { $null = Start-Sneck $Place }
         }
     }
 }
 
-# Does the renames in order. If one fails, or Ctrl+C arrives, it takes back the
-# ones before it, and starts Sneck again if it was running.
-function Switch-Folders($Place, [object[]]$Moves, [bool]$WasRunning) {
-    $finished = $false
-    $done = New-Object Collections.Stack
-    try {
-        foreach ($move in $Moves) {
-            if (Test-Path -LiteralPath $move[0]) {
-                Rename-Folder $move[0] $move[1]
-                $done.Push($move)
-            }
-        }
-        $finished = $true
-    } catch {
-        Stop-Here "Windows did not let this script replace Sneck. Nothing was changed.",
-            "Close programs that may use its folder, then run this again.",
-            $_.Exception.GetBaseException().Message
-    } finally {
-        if (-not $finished) {
-            foreach ($move in $done) { Rename-Folder $move[1] $move[0] }
-            if ($WasRunning) { $null = Start-Sneck $Place }
-        }
-    }
+function Confirm-Replacement($Place) {
+    [IO.File]::Delete($Place.Unconfirmed)
+    Remove-Folder $Place.Aside
 }
 
 # True if anything runs from the installed copy.
@@ -201,11 +250,12 @@ function Test-Running($Place) {
     $false
 }
 
-# Returns whether it was running.
-function Close-Sneck($Place) {
+# Returns whether it was running. The copy in $Copy passes the request on, by
+# default the installed one. Any copy can.
+function Close-Sneck($Place, [string]$Copy = $Place.App) {
     if (-not (Test-Running $Place)) { return $false }
     Write-Line 'Closing Sneck.'
-    $null = Invoke-Program (Join-Path $Place.App 'sneck.exe') @('--quit') 30
+    $null = Invoke-Program (Join-Path $Copy 'sneck.exe') @('--quit') 30
     $limit = (Get-Date).AddSeconds($SecondsToClose)
     while (Test-Running $Place) {
         if ((Get-Date) -gt $limit) {
@@ -219,6 +269,7 @@ function Close-Sneck($Place) {
 
 # Starts the installed copy. True if it is still running after a few seconds.
 function Start-Sneck($Place) {
+    Write-Line "Starting Sneck $(Get-CopyVersion $Place.App). This takes a few seconds."
     try {
         Start-App (Join-Path $Place.App 'sneck.exe')
     } catch {
@@ -247,36 +298,60 @@ function Assert-Computer {
     }
 }
 
-# Proves that a copy can run here, before it replaces anything.
-function Assert-Starts([string]$Folder, [string]$Expected, [string]$Work) {
+# Returns why a copy does not run here, or nothing if it does.
+function Get-StartProblem([string]$Folder, [string]$Expected, [string]$Work) {
     $sneck = Invoke-Program (Join-Path $Folder 'sneck.exe') @('--version') 60
     $check = Join-Path $Work 'check.cjs'
     [IO.File]::WriteAllText($check, 'console.log(process.versions.node.length > 0 && 6 * 7);')
     $node = Invoke-Program (Join-Path $Folder 'node.exe') @($check) 60
-    if ($sneck.Output -eq $Expected -and $node.Output -eq '42') { return }
+    if ($Expected -and $sneck.Output -eq $Expected -and $node.Output -eq '42') { return }
 
-    $lines = @("Sneck $Expected does not start on this PC. Nothing was changed.")
-    foreach ($result in $sneck, $node) { if ($result.Errors) { $lines += $result.Errors } }
+    "Sneck $Expected does not start on this PC."
+    foreach ($result in $sneck, $node) { if ($result.Errors) { $result.Errors } }
     if ((Get-SmartAppControl) -eq 'on') {
-        $lines += 'Smart App Control is on, and it blocks programs that are not signed, such as Sneck.'
-        $lines += 'It has no exception for a single program. docs/install.md lists what you can choose.'
+        'Smart App Control is on, and it blocks programs that are not signed, such as Sneck.'
+        'It has no exception for a single program. docs/install.md lists what you can choose.'
     }
-    Stop-Here $lines
 }
 
+# Proves that a copy can run here, before it replaces anything.
+function Assert-Starts([string]$Folder, [string]$Expected, [string]$Work) {
+    $problem = @(Get-StartProblem $Folder $Expected $Work)
+    if ($problem) { Stop-Here ($problem + 'Nothing was changed.') }
+}
+
+# Downloads a file. Returns the status of the answer, 000 if there was none, and
+# whether the file is complete.
+#
+# --disable must come first. It ignores a .curlrc, which may turn off the check of
+# the certificate. A server may ask for a pause before a retry, and an hour of
+# silence is too long.
 function Receive-File($Place, [string]$Address, [string]$File) {
     $result = Invoke-Program $Place.Curl @(
-        '--proto', $Protocols, '--tlsv1.2', '--fail', '--silent', '--show-error', '--location',
+        '--disable', '--proto', $Protocols, '--tlsv1.2', '--fail', '--silent', '--show-error', '--location',
         '--connect-timeout', '20', '--speed-limit', '1000', '--speed-time', '60', '--retry', '2',
-        '--output', $File, $Address) 1800
+        '--retry-max-time', '60', '--write-out', '%{http_code}', '--output', $File, $Address) 1800
     if ($result.Code -ne 0) { Write-Line $result.Errors }
-    $result.Code -eq 0
+    @{ Complete = $result.Code -eq 0; Status = $result.Output }
+}
+
+# What to do when GitHub's public interface did not answer.
+function Get-Advice([string]$Status) {
+    if ($Status -in '403', '429') {
+        'GitHub answers 60 such questions an hour for each internet address, and yours has used them up.'
+        'Wait an hour, then run this again.'
+    } elseif ($Status -in '', '000') {
+        'Check that you are online, then run this again.'
+    } else {
+        "GitHub answered with error $Status. Run this again later."
+    }
 }
 
 function Get-NewestRelease($Place) {
     $file = Join-Path $Place.Work 'releases.json'
-    if (-not (Receive-File $Place $ReleaseList $file)) {
-        Stop-Here 'The list of releases could not be downloaded. Nothing was changed. Try again later.'
+    $answer = Receive-File $Place $ReleaseList $file
+    if (-not $answer.Complete) {
+        Stop-Here (@('The list of releases could not be downloaded. Nothing was changed.') + (Get-Advice $answer.Status))
     }
     $newest = ''
     foreach ($match in [regex]::Matches([IO.File]::ReadAllText($file), '"tag_name": *"v([0-9.]+)"')) {
@@ -287,22 +362,118 @@ function Get-NewestRelease($Place) {
     $newest
 }
 
-# The checksum proves that the download is complete. Who built it is proved by
-# GitHub's attestation, and only GitHub's own tool can check that.
-function Assert-Origin([string]$File) {
+# Unpacks a record from GitHub, which is stored in the Snappy format. That is a
+# length, then pieces. Each piece is new text, or repeats a part of the text so far:
+# https://github.com/google/snappy/blob/main/format_description.txt
+function Expand-Record([byte[]]$Bytes) {
+    $at = 0
+    $total = 0
+    $scale = 1
+    do {
+        $total += ($Bytes[$at] % 128) * $scale
+        $scale *= 128
+    } while ($Bytes[$at++] -ge 128)
+    $text = New-Object Collections.Generic.List[byte]
+    while ($at -lt $Bytes.Length) {
+        $kind = $Bytes[$at] % 4
+        $rest = [int64]($Bytes[$at++] -shr 2)
+        # Up to four more bytes hold a longer length, or how far back the copy starts.
+        $more = if ($kind) { @(1, 2, 4)[$kind - 1] } else { [Math]::Max(0, $rest - 59) }
+        $number = [int64]0
+        for ($i = 0; $i -lt $more; $i++) { $number += [int64]$Bytes[$at++] -shl (8 * $i) }
+        if ($kind -eq 0) {
+            $length = 1 + $(if ($more) { $number } else { $rest })
+            if ($length -gt $Bytes.Length - $at) { throw 'a piece is too long' }
+            for ($i = 0; $i -lt $length; $i++) { $text.Add($Bytes[$at++]) }
+        } else {
+            $length = $rest + 1
+            if ($kind -eq 1) {
+                $length = $rest % 8 + 4
+                $number += ($rest -shr 3) * 256
+            }
+            if ($number -lt 1 -or $number -gt $text.Count) { throw 'a copy starts outside the text' }
+            for ($i = 0; $i -lt $length; $i++) { $text.Add($text[$text.Count - $number]) }
+        }
+    }
+    if ($text.Count -ne $total -or $at -ne $Bytes.Length) { throw 'the length is wrong' }
+    , $text.ToArray()
+}
+
+# Decodes a value of a record, one character for each byte.
+function Get-RecordValue([string]$Record, [string]$Name) {
+    $text = [regex]::Match($Record, '"' + $Name + '": *"([A-Za-z0-9+/=]+)"').Groups[1].Value
+    [Text.Encoding]::GetEncoding(28591).GetString([Convert]::FromBase64String($text))
+}
+
+# True if a record says that this workflow built a file with this SHA-256. Its
+# certificate holds a byte 86, the length of the workflow's address, the address.
+function Test-Record([string]$Record, [string]$Digest, [string]$Signer) {
+    (Get-RecordValue $Record 'payload').Contains('"sha256":"' + $Digest + '"') -and
+        (Get-RecordValue $Record 'rawBytes').Contains([string][char]0x86 + [char]$Signer.Length + $Signer)
+}
+
+# The checksum comes from the same place as the download. Whoever can replace one
+# can replace the other, so it proves only that the download is complete.
+#
+# GitHub also keeps records, called attestations, of which workflow built which
+# file. This looks for one that says that the release workflow, started on main or
+# by the tag of this version, built a file with this SHA-256. It trusts what GitHub
+# answers. Only gh checks the signature of the record. Returns the workflow's
+# address and leaves the record in record.json.
+function Find-BuildRecord($Place, [string]$Wanted, [string]$Digest) {
+    $list = Join-Path $Place.Work 'records.json'
+    $answer = Receive-File $Place "$BuildRecords/sha256:${Digest}?predicate_type=provenance" $list
+    $addresses = @()
+    if ($answer.Complete) {
+        $text = [IO.File]::ReadAllText($list).Replace('\u0026', '&')
+        $addresses = [regex]::Matches($text, '"bundle_url": *"(http[^"\\]+)"') | ForEach-Object { $_.Groups[1].Value }
+    } elseif ($answer.Status -ne '404') {
+        # GitHub answers 404 for a repository without any record.
+        Stop-Here (@("GitHub could not be asked who built Sneck $Wanted. Nothing was changed.") +
+            (Get-Advice $answer.Status))
+    }
+    foreach ($address in $addresses) {
+        $packed = Join-Path $Place.Work 'record.sn'
+        $answer = Receive-File $Place $address $packed
+        if (-not $answer.Complete) {
+            Stop-Here (@("GitHub's record of who built Sneck $Wanted did not arrive. Nothing was changed.") +
+                (Get-Advice $answer.Status))
+        }
+        try {
+            $bytes = Expand-Record ([IO.File]::ReadAllBytes($packed))
+        } catch {
+            Stop-Here "GitHub's record of who built Sneck $Wanted cannot be read. Nothing was changed.",
+                'Download this script again, in case GitHub changed the format. Then run it again.'
+        }
+        [IO.File]::WriteAllBytes((Join-Path $Place.Work 'record.json'), $bytes)
+        $record = [Text.Encoding]::UTF8.GetString($bytes)
+        foreach ($signer in "$ReleaseWorkflow@refs/heads/main", "$ReleaseWorkflow@refs/tags/v$Wanted") {
+            if (Test-Record $record $Digest $signer) { return $signer }
+        }
+    }
+    Stop-Here "GitHub has no record that the release workflow of $Repository built this download.",
+        'Do not use it. Nothing was changed.'
+}
+
+# GitHub's own tool also checks the signature of the record, without signing in.
+function Confirm-WithGitHubTool($Place, [string]$File, [string]$Signer) {
     $tool = Get-Command gh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $tool -or (Invoke-Program $tool.Source @('auth', 'status') 60).Code -ne 0) {
-        Write-Line "The checksum is right. To also check who built it, install GitHub's gh tool and sign in."
-        return
+    if (-not $tool) { return }
+    $keys = Invoke-Program $tool.Source @(
+        'attestation', 'trusted-root', '--hostname', 'github.com', '--verify-only') 300
+    if ($keys.Code -ne 0) {
+        Stop-Here 'The signature of that record could not be checked, because gh did not get the keys for that.',
+            'Nothing was changed. Check that you are online and that gh is up to date, then run this again.',
+            $keys.Output, $keys.Errors
     }
     $result = Invoke-Program $tool.Source @(
-        'attestation', 'verify', $File, '--repo', $Repository,
-        '--signer-workflow', "$Repository/.github/workflows/release.yml") 300
+        'attestation', 'verify', $File, '--hostname', 'github.com', '--repo', $Repository,
+        '--cert-identity', $Signer, '--bundle', (Join-Path $Place.Work 'record.json')) 300
     if ($result.Code -ne 0) {
-        Stop-Here 'GitHub does not confirm that its workflow built this download. Nothing was changed.',
+        Stop-Here 'gh does not confirm that record. Do not use this download. Nothing was changed.',
             $result.Output, $result.Errors
     }
-    Write-Line 'The checksum is right, and GitHub confirms that the release workflow built it.'
+    Write-Line "GitHub's gh tool confirmed the signature of that record."
 }
 
 # Downloads, checks and unpacks a release. Returns the folder with the new copy.
@@ -310,22 +481,24 @@ function Get-Release($Place, [string]$Wanted) {
     $name = "sneck-$Wanted-windows-x64.zip"
     Write-Line "Downloading Sneck $Wanted."
     $sums = Join-Path $Place.Work 'SHA256SUMS'
-    if (-not (Receive-File $Place "$ReleaseFiles/v$Wanted/SHA256SUMS" $sums)) {
+    if (-not (Receive-File $Place "$ReleaseFiles/v$Wanted/SHA256SUMS" $sums).Complete) {
         Stop-Here "Sneck $Wanted could not be downloaded. Nothing was changed.",
             'Check that this release exists and that you are online, then run this again.'
     }
     $line = '(?m)^([0-9a-f]{64}) [ *]' + [regex]::Escape($name) + '\r?$'
     $expected = [regex]::Match([IO.File]::ReadAllText($sums), $line).Groups[1].Value
     if (-not $expected) { Stop-Here "Release $Wanted has no checksum for $name. Nothing was changed." }
+    $signer = Find-BuildRecord $Place $Wanted $expected
 
     $file = Join-Path $Place.Work $name
-    if (-not (Receive-File $Place "$ReleaseFiles/v$Wanted/$name" $file)) {
+    if (-not (Receive-File $Place "$ReleaseFiles/v$Wanted/$name" $file).Complete) {
         Stop-Here 'The download stopped before it was complete. Nothing was changed. Run this again.'
     }
     if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $expected) {
         Stop-Here 'The download does not match its checksum, so it was thrown away. Nothing was changed.'
     }
-    Assert-Origin $file
+    Write-Line "The download is complete. GitHub's records say that the release workflow of $Repository built it."
+    Confirm-WithGitHubTool $Place $file $signer
 
     $new = Join-Path $Place.Work 'new'
     try {
@@ -454,20 +627,22 @@ namespace Sneck
             ((IPersistFile)link).Save(shortcut, true);
         }
 
-        // Returns the program, the app id and the activator that a shortcut names.
+        // Returns the program, its folder, the app id and the activator of a shortcut.
         public static string[] Read(string shortcut)
         {
             IShellLinkW link = (IShellLinkW)new ShellLink();
             ((IPersistFile)link).Load(shortcut, 0);
             StringBuilder program = new StringBuilder(1024);
             link.GetPath(program, program.Capacity, IntPtr.Zero, 0);
+            StringBuilder folder = new StringBuilder(1024);
+            link.GetWorkingDirectory(folder, folder.Capacity);
 
             IPropertyStore store = (IPropertyStore)link;
-            string[] result = new string[] { program.ToString(), "", "" };
+            string[] result = new string[] { program.ToString(), folder.ToString(), "", "" };
             PropertyKey key = Key(AppUserModelId);
             PropertyValue value;
             store.GetValue(ref key, out value);
-            if (value.Type == Text) { result[1] = Marshal.PtrToStringUni(value.Pointer); }
+            if (value.Type == Text) { result[2] = Marshal.PtrToStringUni(value.Pointer); }
             PropVariantClear(ref value);
 
             key = Key(AppUserModelToastActivator);
@@ -476,7 +651,7 @@ namespace Sneck
             {
                 byte[] bytes = new byte[16];
                 Marshal.Copy(value.Pointer, bytes, 0, bytes.Length);
-                result[2] = new Guid(bytes).ToString();
+                result[3] = new Guid(bytes).ToString();
             }
             PropVariantClear(ref value);
             return result;
@@ -485,14 +660,16 @@ namespace Sneck
 }
 '@
 
+# Windows locks the folder that a program runs in, and programs that Sneck opens
+# inherit it. So Sneck runs in your home folder. In its own folder, any program it
+# opened could block the next update.
 function Set-Shortcut($Place) {
-    $program = Join-Path $Place.App 'sneck.exe'
-    $wanted = @($program, $AppId, $ToastActivator)
+    $wanted = @((Join-Path $Place.App 'sneck.exe'), (Get-HomeFolder), $AppId, $ToastActivator)
     try {
         if (-not ('Sneck.Shortcut' -as [type])) { Add-Type -TypeDefinition $ShortcutCode }
         if ((Test-Path -LiteralPath $Place.Shortcut) -and
             -not (Compare-Object ([Sneck.Shortcut]::Read($Place.Shortcut)) $wanted -SyncWindow 0)) { return }
-        [Sneck.Shortcut]::Save($Place.Shortcut, $program, $Place.App, $AppId, $ToastActivator)
+        [Sneck.Shortcut]::Save($Place.Shortcut, $wanted[0], $wanted[1], $wanted[2], $wanted[3])
     } catch {
         Write-Line "The Start menu shortcut could not be written: $($_.Exception.GetBaseException().Message)"
         Write-Line 'Sneck works without it, but Windows will not show its notifications. Run this again to retry.'
@@ -501,44 +678,80 @@ function Set-Shortcut($Place) {
 
 # --- The two things this script can do ---
 
+# After a new copy did not stay open. This always ends the script.
+function Stop-AndPutBack($Place) {
+    $failed = Get-CopyVersion $Place.App
+    $null = Close-Sneck $Place
+    try {
+        Undo-Replacement $Place
+    } catch {
+        Stop-Here "Sneck $failed did not stay open, and Windows did not let this script take it away.",
+            'Close programs that may use its folder, then run this again.', $_.Exception.GetBaseException().Message
+    }
+    $installed = Get-CopyVersion $Place.App
+    if (-not $installed) { Stop-Here "Sneck $failed did not stay open, so it was removed again." }
+    if (Start-Sneck $Place) {
+        Stop-Here "Sneck $failed did not stay open, so version $installed was put back.",
+            "If $failed changed how your data is stored, $installed says so and leaves it alone."
+    }
+    Stop-Here "Sneck $failed did not stay open, so version $installed was put back.",
+        'That one did not stay open either.'
+}
+
+# If the run before was stopped while it waited, nobody knows whether the new
+# copy works. Find out first, because an update would keep it as the previous one.
+function Complete-LastRun($Place) {
+    Write-Line 'The last run was stopped before it had seen Sneck stay open.'
+    if (-not (Start-Sneck $Place)) { Stop-AndPutBack $Place }
+    Confirm-Replacement $Place
+    Set-Shortcut $Place
+}
+
 function Update-Sneck($Place, [string]$Wanted) {
     $installed = Get-CopyVersion $Place.App
+    $newest = ''
     if (-not $Wanted) {
-        $Wanted = Get-NewestRelease $Place
-        if ($installed -and (Test-Newer $installed $Wanted)) {
-            Write-Line "Sneck $installed is installed, and the newest release is $Wanted. Nothing to do."
-            return
-        }
+        $newest = Get-NewestRelease $Place
+        $Wanted = $newest
+    }
+    $result = "Sneck $Wanted is already installed."
+    if ($newest -and $installed -and (Test-Newer $installed $newest)) {
+        $result = "Sneck $installed is installed, and the newest release is $newest."
+        $Wanted = $installed
     }
     if ($installed -eq $Wanted) {
-        Set-Shortcut $Place
-        Write-Line "Sneck $Wanted is already installed. Nothing to do."
-        return
+        if (-not (Get-StartProblem $Place.App $installed $Place.Work)) {
+            Set-Shortcut $Place
+            if (-not (Test-Running $Place) -and -not (Start-Sneck $Place)) {
+                Stop-Here "Sneck $Wanted is installed, but it does not stay open.",
+                    'To go back to the version before, if there is one, run this again with -Back.'
+            }
+            Write-Line "$result Nothing to do."
+            return
+        }
+        Write-Line "The installed copy of Sneck $Wanted is damaged, so it is installed again."
     }
 
     $new = Get-Release $Place $Wanted
     Assert-Starts $new $Wanted $Place.Work
-    $wasRunning = Close-Sneck $Place
-    Switch-Folders $Place @(
-        @($Place.Previous, $Place.Aside), @($Place.App, $Place.Previous), @($new, $Place.App)) $wasRunning
-    if (Start-Sneck $Place) {
-        Remove-Folder $Place.Aside
-        Set-Shortcut $Place
-        Write-Line "Sneck $Wanted is installed and running."
-        if ($installed) { Write-Line "Version $installed was kept. To go back to it, run this again with -Back." }
-        if ((Get-SmartAppControl) -eq 'evaluation') {
-            Write-Line 'Smart App Control is still watching this PC and may turn itself on later. If Sneck'
-            Write-Line 'then stops opening, see docs/install.md.'
-        }
-        return
-    }
 
-    $null = Close-Sneck $Place
-    Rename-Folder $Place.App (Join-Path $Place.Work 'failed')
-    Repair-Folders $Place
-    if (-not $installed) { Stop-Here "Sneck $Wanted did not stay open, so it was removed again." }
-    $null = Start-Sneck $Place
-    Stop-Here "Sneck $Wanted did not stay open, so version $installed was put back."
+    # A damaged copy must not push out the previous one, which may be the last that
+    # works.
+    if ((Test-Path -LiteralPath $Place.App) -and (Get-StartProblem $Place.App $installed $Place.Work)) {
+        $null = Close-Sneck $Place $new
+        Undo-Replacement $Place
+        $installed = Get-CopyVersion $Place.App
+    }
+    Switch-Folders $Place 'update' $new
+    if (-not (Start-Sneck $Place)) { Stop-AndPutBack $Place }
+    Confirm-Replacement $Place
+    Set-Shortcut $Place
+    Write-Line "Sneck $Wanted is installed and running."
+    if ($installed) { Write-Line "Version $installed was kept. To go back to it, run this again with -Back." }
+    if ((Get-SmartAppControl) -eq 'evaluation') {
+        Write-Line 'Smart App Control is still watching this PC and may turn itself on later. If Sneck'
+        Write-Line 'then stops opening, see docs/install.md.'
+    }
 }
 
 function Restore-Previous($Place) {
@@ -548,17 +761,11 @@ function Restore-Previous($Place) {
     $installed = Get-CopyVersion $Place.App
     $older = Get-CopyVersion $Place.Previous
     Assert-Starts $Place.Previous $older $Place.Work
-    $moves = @(
-        @($Place.App, $Place.Aside), @($Place.Previous, $Place.App), @($Place.Aside, $Place.Previous))
-    Switch-Folders $Place $moves (Close-Sneck $Place)
-    if (Start-Sneck $Place) {
-        Write-Line "Sneck $older is running again. Version $installed was kept, and -Back returns to it."
-        Write-Line "If $installed changed how your data is stored, $older says so and leaves it alone."
-        return
-    }
-    Switch-Folders $Place $moves (Close-Sneck $Place)
-    $null = Start-Sneck $Place
-    Stop-Here "Sneck $older did not stay open, so version $installed was put back."
+    Switch-Folders $Place 'back' $Place.Aside
+    if (-not (Start-Sneck $Place)) { Stop-AndPutBack $Place }
+    Confirm-Replacement $Place
+    Write-Line "Sneck $older is running again. Version $installed was kept, and -Back returns to it."
+    Write-Line "If $installed changed how your data is stored, $older says so and leaves it alone."
 }
 
 function Install-Sneck([string]$Wanted, [bool]$GoBack) {
@@ -566,13 +773,17 @@ function Install-Sneck([string]$Wanted, [bool]$GoBack) {
     if ($Wanted -and -not (Test-Version $Wanted)) { Stop-Here 'A version looks like 0.2.0.' }
     Assert-Computer
 
+    # Windows locks the current folder of a program. It must not be Sneck's.
+    [Environment]::CurrentDirectory = Get-HomeFolder
     $folders = Get-Folders
     $base = Join-Path $folders.Programs 'Sneck'
     $Place = @{
         App = Join-Path $base 'app'
         Previous = Join-Path $base 'previous'
         Aside = Join-Path $base 'aside'
-        Work = Join-Path $base 'work'
+        Unconfirmed = Join-Path $base 'unconfirmed'
+        # A new name each time, so that a file that is still in use never blocks a run.
+        Work = Join-Path $base ('work-' + [IO.Path]::GetRandomFileName())
         Shortcut = Join-Path $folders.StartMenu 'Sneck.lnk'
         Curl = $folders.Curl
     }
@@ -584,12 +795,21 @@ function Install-Sneck([string]$Wanted, [bool]$GoBack) {
         Stop-Here 'Another installation is still running. Wait for it, then run this again.'
     }
     try {
-        Repair-Folders $Place
-        Remove-Folder $Place.Work
+        foreach ($folder in [IO.Directory]::GetDirectories($base, 'work-*')) { Remove-Folder $folder }
         $null = New-Item -ItemType Directory -Path $Place.Work
+        try {
+            Repair-Folders $Place
+        } catch {
+            Stop-Here 'A replacement that was interrupted could not be repaired.',
+                'Close programs that may use its folder, then run this again.', $_.Exception.GetBaseException().Message
+        }
+        if (Test-Path -LiteralPath $Place.Unconfirmed) { Complete-LastRun $Place }
         if ($GoBack) { Restore-Previous $Place } else { Update-Sneck $Place $Wanted }
     } finally {
         Remove-Folder $Place.Work
+        if (Test-Path -LiteralPath $Place.Unconfirmed) {
+            Write-Line 'This stopped before it had seen Sneck stay open. Run it again to finish.'
+        }
         $lock.Dispose()
     }
 }

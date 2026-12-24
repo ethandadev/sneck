@@ -2,6 +2,8 @@
 
 Works from the first release on. Each script needs no administrator, can be run twice without harm, and changes nothing until the new version is downloaded, checked and proven to start.
 
+If an installation was interrupted, run the script again. It puts back what was moved, or finds out whether the new version works.
+
 ## Mac
 
 Needs a Mac with Apple silicon and macOS 26.
@@ -15,7 +17,7 @@ Needs a Mac with Apple silicon and macOS 26.
 **Install or update.** Open Terminal and paste:
 
 ```
-curl --proto '=https' -fLO https://raw.githubusercontent.com/ethandadev/sneck/main/scripts/install/install-macos.sh
+curl --disable --proto '=https' -fLO https://raw.githubusercontent.com/ethandadev/sneck/main/scripts/install/install-macos.sh
 bash install-macos.sh
 ```
 
@@ -53,7 +55,7 @@ macOS remembers permissions and keychain access by who signed an app, not by its
 Needs Windows 11 24H2 or later on an x64 PC. Open Terminal normally, not as administrator, and paste:
 
 ```
-curl.exe --proto "=https" -fLO https://raw.githubusercontent.com/ethandadev/sneck/main/scripts/install/install-windows.ps1
+curl.exe --disable --proto "=https" -fLO https://raw.githubusercontent.com/ethandadev/sneck/main/scripts/install/install-windows.ps1
 powershell -ExecutionPolicy Bypass -File install-windows.ps1
 ```
 
@@ -89,7 +91,17 @@ We suggest the first check, and the third option if it fails.
 
 ## Checking who built a download
 
-The scripts always compare the checksum of a download. If GitHub's `gh` tool is installed and signed in, they also have it confirm that this repository's release workflow built the file.
+The scripts make these checks before anything from a download runs, and stop if one fails. There is no option to skip them.
+
+| Check | What it proves | What it does not prove |
+|---|---|---|
+| The checksum | The file is complete, and is the one that the next check is about | Who built it. The checksum is stored next to the file, so whoever replaces one can replace the other |
+| GitHub's records. The script asks GitHub's public interface who built a file with exactly this SHA-256 | GitHub says that the release workflow of this repository built this file, started on the main branch or by the tag of this version. This stops a release whose files were replaced afterward | That the record is genuine. The script trusts GitHub's answer and does not check the signature in the record. GitHub does not document whether it checks one that is uploaded, so someone who can write to the repository might get a false one in |
+| GitHub's `gh` tool, if it is installed. It needs no sign-in | The signature in the record is genuine, so a run of this workflow made it | That the code is good. It proves which workflow built the file, not what the code does |
+
+Nothing here protects you from someone who controls the whole GitHub account, or who can change the main branch. That person can change the code and let the real workflow build it. They can also change the install script, which you download from the main branch and which nothing checks. So keep the account safe with two-factor sign-in.
+
+GitHub answers 60 such questions an hour for each internet address, and each run asks one or two. If GitHub cannot be reached, or that limit is used up, the script stops, changes nothing, and says when to try again.
 
 ## Removing Sneck
 

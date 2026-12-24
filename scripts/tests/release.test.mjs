@@ -31,13 +31,30 @@ function run(command, args, options) {
   return { status: result.status, output: result.stdout + result.stderr };
 }
 
-test("a tag must be the version in Cargo.toml", () => {
+test("a release needs the version in Cargo.toml and a tag that is still free", () => {
   const script = join(release, "version.mjs");
   const version = appVersion();
-  assert.deepEqual(run(process.execPath, [script]), { status: 0, output: `${version}\n` });
-  assert.equal(run(process.execPath, [script, `v${version}`]).status, 0);
+  const folder = temporaryFolder();
+  const git = (...args) => {
+    const { status, output } = run("git", args, { cwd: folder, input: "" });
+    assert.equal(status, 0, output);
+    return output.trim();
+  };
+  const print = (...tag) => run(process.execPath, [script, ...tag], { cwd: folder });
+  git("init", "--quiet");
+
+  assert.equal(print().status, 1, "no answer from the repository counted as no tag");
+  git("remote", "add", "origin", folder);
+  assert.deepEqual(print(), { status: 0, output: `${version}\n` });
+  git("update-ref", `refs/tags/v${version}`, git("hash-object", "-w", "--stdin"));
+  const taken = print();
+  assert.equal(taken.status, 1);
+  assert.match(taken.output, /exists already/);
+
+  // Started by pushing that tag, it is there of course.
+  assert.deepEqual(print(`v${version}`), { status: 0, output: `${version}\n` });
   for (const tag of [version, `v${version}.1`, "v99.0.0", `v${version}-beta`]) {
-    assert.equal(run(process.execPath, [script, tag]).status, 1, tag);
+    assert.equal(print(tag).status, 1, tag);
   }
 });
 
@@ -114,7 +131,7 @@ function fakeNode(folder) {
   return node;
 }
 
-test("the Mac package holds the app, Node, its license and the rights", { skip }, () => {
+test("the Mac package holds the app, Node and its license", { skip }, () => {
   const folder = temporaryFolder();
   const app = join(folder, "Sneck.app");
   mkdirSync(join(app, "Contents/MacOS"), { recursive: true });
@@ -130,8 +147,7 @@ test("the Mac package holds the app, Node, its license and the rights", { skip }
   const unpacked = join(folder, "unpacked");
   mkdirSync(unpacked);
   assert.equal(run("tar", ["-xzf", file, "-C", unpacked]).status, 0);
-  assert.deepEqual(readdirSync(unpacked).sort(), ["Sneck.app", "signing"]);
-  assert.deepEqual(readdirSync(join(unpacked, "signing")).sort(), ["node.entitlements", "sneck.entitlements"]);
+  assert.deepEqual(readdirSync(unpacked), ["Sneck.app"]);
   const contents = join(unpacked, "Sneck.app/Contents");
   assert.equal(readFileSync(join(contents, "Resources/licenses/node.txt"), "utf8"), "LICENSE");
   for (const program of ["MacOS/sneck", "Helpers/node"]) {
