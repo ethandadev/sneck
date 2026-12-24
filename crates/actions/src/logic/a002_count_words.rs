@@ -244,7 +244,10 @@ impl<'a> WordCounter<'a> {
                 start = end;
                 // The segmenter cuts between a letter and a vowel sign of
                 // another script, but a word cannot start inside a character.
-                if word_end.is_some() && !segment.starts_with(|c: char| c.is_ascii()) {
+                // Two ASCII characters never form one, and most text is ASCII.
+                if word_end.is_some()
+                    && !text.as_bytes()[segment_start - 1..=segment_start].is_ascii()
+                {
                     while character_start < segment_start {
                         character_start = characters.next().unwrap_or(text.len());
                     }
@@ -694,6 +697,8 @@ mod tests {
             "a\u{1a60}\u{a3e}",
             "书\u{e34}",
             "\u{d4e}书",
+            "\u{d4e}-\u{a3e}",
+            "\u{d4e}.\u{e34}",
         ] {
             assert_eq!(numbers(text), (1, 1, 1), "{text:?}");
         }
