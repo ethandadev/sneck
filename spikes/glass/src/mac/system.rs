@@ -46,6 +46,7 @@ pub fn describe(mtm: MainThreadMarker) -> Value {
                 "brighter than white": screen.maximumPotentialExtendedDynamicRangeColorComponentValue(),
             })
         }),
+        "sizes that the screen offers": sizes(),
         "graphics": lines(
             Command::new("/usr/sbin/system_profiler")
                 .args(["-detailLevel", "mini", "SPDisplaysDataType"]),
@@ -73,10 +74,8 @@ fn lines(command: &mut Command, wanted: &[&str]) -> Vec<String> {
         .collect()
 }
 
-/// Shows two pixels per point, if the screen can. The system takes it back when
-/// the program ends. Only for machines that nobody sits at.
-pub fn sharpen() -> Option<[usize; 2]> {
-    let screen = CGMainDisplayID();
+/// Everything that the main screen can be set to.
+fn modes() -> Option<CFRetained<CFArray<CGDisplayMode>>> {
     // SAFETY: Two constants of the right types.
     let options = unsafe {
         CFDictionary::from_slices(
@@ -86,21 +85,48 @@ pub fn sharpen() -> Option<[usize; 2]> {
     };
     // SAFETY: The options have the types that the function asks for, and it gives
     // back a list of display modes.
-    let modes = unsafe {
-        CFRetained::cast_unchecked::<CFArray<CGDisplayMode>>(CGDisplayCopyAllDisplayModes(
-            screen,
-            Some(options.as_opaque()),
-        )?)
+    unsafe {
+        CGDisplayCopyAllDisplayModes(CGMainDisplayID(), Some(options.as_opaque()))
+            .map(|modes| CFRetained::cast_unchecked(modes))
+    }
+}
+
+/// The width in points, the height in points and the width in pixels of each.
+pub fn sizes() -> Vec<[usize; 3]> {
+    let Some(modes) = modes() else {
+        return Vec::new();
     };
-    let mode = modes
+    let mut sizes: Vec<_> = modes
+        .iter()
+        .map(|mode| {
+            let mode = Some(&*mode);
+            [
+                CGDisplayMode::width(mode),
+                CGDisplayMode::height(mode),
+                CGDisplayMode::pixel_width(mode),
+            ]
+        })
+        .collect();
+    sizes.sort_unstable();
+    sizes.dedup();
+    sizes
+}
+
+/// Shows two pixels per point, if the screen can. The system takes it back when
+/// the program ends. Only for machines that nobody sits at.
+pub fn sharpen() -> Option<[usize; 2]> {
+    let mode = modes()?
         .iter()
         .filter(|mode| {
             let wide = CGDisplayMode::width(Some(mode));
-            wide >= 1024 && CGDisplayMode::pixel_width(Some(mode)) == 2 * wide
+            // The window and what shows around it have to fit.
+            wide >= 960
+                && CGDisplayMode::height(Some(mode)) >= 640
+                && CGDisplayMode::pixel_width(Some(mode)) == 2 * wide
         })
         .min_by_key(|mode| CGDisplayMode::width(Some(mode)).abs_diff(1280))?;
     // SAFETY: The mode belongs to this screen.
-    let done = unsafe { CGDisplaySetDisplayMode(screen, Some(&mode), None) };
+    let done = unsafe { CGDisplaySetDisplayMode(CGMainDisplayID(), Some(&mode), None) };
     (done == CGError::Success).then(|| {
         [
             CGDisplayMode::width(Some(&mode)),

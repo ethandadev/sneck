@@ -52,7 +52,9 @@ pub fn order(window: &WebviewWindow, script: impl FnOnce(u32) -> String) -> Resu
 pub fn wait_for(window: &WebviewWindow, condition: &str) -> Result<(), Problem> {
     let start = Instant::now();
     while start.elapsed() < Duration::from_secs(40) {
-        if ask(window, condition)? == "true" {
+        // Until the page has loaded, wry keeps a script but drops whoever waits
+        // for its answer.
+        if ask(window, condition).is_ok_and(|answer| answer == "true") {
             return Ok(());
         }
         sleep(Duration::from_millis(15));
