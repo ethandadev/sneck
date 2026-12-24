@@ -1544,7 +1544,9 @@ export const actionSpecSamples: sneck.ActionSpec[] = [
   {
     "credits": [],
     "does": "Shows the item count first, then permanently deletes everything in it",
+    "enter": "Empty",
     "group": "system",
+    "icon": "trash-2",
     "id": "empty-the-trash-or-recycle-bin",
     "keywords": [],
     "kind": "useful",
@@ -1598,7 +1600,9 @@ export const actionSpecSamples: sneck.ActionSpec[] = [
   {
     "credits": [],
     "does": "Opens a web address or another app",
+    "enter": "Open",
     "group": "launcher",
+    "icon": "external-link",
     "id": "open-link",
     "keywords": [],
     "kind": "core",

@@ -19,6 +19,8 @@ number = 33
 id = "empty-the-trash-or-recycle-bin"
 title = { macos = "Empty the Trash", windows = "Empty the Recycle Bin" }
 does = "Shows the item count first, then permanently deletes everything in it"
+enter = "Empty"
+icon = "trash-2"
 keywords = ["trash", "recycle bin", "delete"]
 kind = "useful"
 group = "system"

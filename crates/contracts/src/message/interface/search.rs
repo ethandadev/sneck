@@ -73,7 +73,8 @@ pub struct Row {
     /// What Enter does, as a sentence. If the reach is `unseen`, it says that
     /// Sneck cannot see where this leads.
     pub does: String,
-    /// The word on the bar, such as "Show" or "Open".
+    /// The word on the bar, such as "Show" or "Open". For an action it is `enter`
+    /// of its entry.
     pub enter: String,
     /// The parts of the typed text that Enter sends away.
     pub leaves: Vec<TextRange>,

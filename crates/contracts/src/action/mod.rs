@@ -43,6 +43,12 @@ pub struct ActionSpec {
     pub title: PerSystem<String>,
     /// What it does, in one plain sentence without a period at the end.
     pub does: PerSystem<String>,
+    /// The word on the bar, which says what Enter does here, such as "Show",
+    /// "Copy" or "Empty". It becomes `enter` of the row.
+    pub enter: PerSystem<String>,
+    /// A Lucide icon by its name, such as `lock-keyhole`. It becomes the picture
+    /// of the row.
+    pub icon: String,
     #[serde(default)]
     pub keywords: Vec<String>,
     pub kind: ActionKind,
@@ -106,6 +112,8 @@ pub enum ViewKind {
 
 const LONGEST_TITLE: usize = 32;
 const LONGEST_SENTENCE: usize = 80;
+/// It never takes the room of the title.
+const LONGEST_ENTER: usize = 12;
 /// Together they leave room for a separator in the 64 characters of a tool name.
 const LONGEST_ACTION_ID: usize = 40;
 const LONGEST_OPERATION_ID: usize = 20;
@@ -132,6 +140,7 @@ impl ActionSpec {
             let texts = [
                 ("title", self.title.on(system), LONGEST_TITLE),
                 ("does", self.does.on(system), LONGEST_SENTENCE),
+                ("enter", self.enter.on(system), LONGEST_ENTER),
             ];
             for (name, text, longest) in texts {
                 if text.trim().is_empty() || text.trim() != text {
@@ -145,6 +154,10 @@ impl ActionSpec {
                     fault(format!("{name} has a semicolon or a long dash: {text}"));
                 }
             }
+        }
+        let is_in_icon = |one: u8| matches!(one, b'a'..=b'z' | b'0'..=b'9' | b'-');
+        if self.icon.is_empty() || !self.icon.bytes().all(is_in_icon) {
+            fault(format!("{:?} is no name of a Lucide icon", self.icon));
         }
         if self.platforms.is_empty() {
             fault("no platform".into());

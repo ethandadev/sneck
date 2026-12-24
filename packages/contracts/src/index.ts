@@ -513,7 +513,17 @@ number?: number | null, id: ActionId, title: PerSystem<string>,
 /**
  * What it does, in one plain sentence without a period at the end.
  */
-does: PerSystem<string>, keywords: Array<string>, kind: ActionKind, group: Group, view: ViewKind,
+does: PerSystem<string>,
+/**
+ * The word on the bar, which says what Enter does here, such as "Show",
+ * "Copy" or "Empty". It becomes `enter` of the row.
+ */
+enter: PerSystem<string>,
+/**
+ * A Lucide icon by its name, such as `lock-keyhole`. It becomes the picture
+ * of the row.
+ */
+icon: string, keywords: Array<string>, kind: ActionKind, group: Group, view: ViewKind,
 /**
  * How far Enter reaches, which is how far the first operation reaches.
  */
@@ -2089,7 +2099,8 @@ reach: Reach,
  */
 does: string,
 /**
- * The word on the bar, such as "Show" or "Open".
+ * The word on the bar, such as "Show" or "Open". For an action it is `enter`
+ * of its entry.
  */
 enter: string,
 /**

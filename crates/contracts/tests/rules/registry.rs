@@ -12,6 +12,8 @@ number = 5
 id = "send-a-word"
 title = "Send a word"
 does = "Sends one word to a dictionary"
+enter = "Send"
+icon = "send"
 kind = "useful"
 group = "text"
 view = "form"
@@ -84,6 +86,18 @@ fn each_mistake_is_named() {
             "\"Sends one word to a dictionary\"",
             "\"  \"",
             "does is empty",
+        ),
+        ("enter = \"Send\"", "enter = \"\"", "enter is empty"),
+        (
+            "enter = \"Send\"",
+            "enter = { macos = \"Send\", windows = \"Send it off now\" }",
+            "enter is over",
+        ),
+        ("icon = \"send\"", "icon = \"\"", "no name of a Lucide icon"),
+        (
+            "icon = \"send\"",
+            "icon = \"send.svg\"",
+            "no name of a Lucide icon",
         ),
         // Only one of the two systems has the mistake.
         (
