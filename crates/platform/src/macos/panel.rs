@@ -1,0 +1,187 @@
+//! A window that has the keyboard while another app stays the active one.
+
+use std::cell::RefCell;
+use std::ffi::c_void;
+use std::ptr;
+
+use objc2::rc::Retained;
+use objc2::runtime::{AnyClass, AnyObject, NSObjectProtocol};
+use objc2::{ClassType, MainThreadMarker, define_class, ffi, msg_send, sel};
+use objc2_app_kit::{
+    NSApplication, NSApplicationActivationOptions, NSFloatingWindowLevel, NSPanel, NSResponder,
+    NSRunningApplication, NSView, NSWindow, NSWindowAnimationBehavior, NSWindowCollectionBehavior,
+    NSWindowStyleMask, NSWorkspace,
+};
+use objc2_foundation::NSObject;
+use sneck_contracts::capability::{Answer, CapabilityError};
+
+define_class!(
+    // SAFETY: NSPanel may have subclasses, and this one adds no memory and no Drop.
+    #[unsafe(super(NSPanel, NSWindow, NSResponder, NSObject))]
+    #[thread_kind = objc2::MainThreadOnly]
+    #[name = "SneckPanel"]
+    struct Panel;
+
+    impl Panel {
+        /// A window without a title bar refuses the keyboard otherwise.
+        #[unsafe(method(canBecomeKeyWindow))]
+        fn can_become_key_window(&self) -> bool {
+            true
+        }
+
+        #[unsafe(method(canBecomeMainWindow))]
+        fn can_become_main_window(&self) -> bool {
+            false
+        }
+
+        /// A panel closes itself or beeps when nobody takes Esc. Here the page
+        /// decides what Esc does.
+        #[unsafe(method(cancelOperation:))]
+        fn cancel_operation(&self, _sender: Option<&AnyObject>) {}
+    }
+);
+
+const STYLE: NSWindowStyleMask = NSWindowStyleMask::NonactivatingPanel;
+
+/// Tauri can only make a plain window, so its class is changed afterwards.
+/// Calling this again does no harm.
+pub fn make(window: &NSWindow) -> Answer<()> {
+    if !window.isKindOfClass(Panel::class()) {
+        change_class(window)?;
+    }
+    keep(window);
+    window.setCollectionBehavior(
+        NSWindowCollectionBehavior::CanJoinAllSpaces
+            | NSWindowCollectionBehavior::FullScreenAuxiliary,
+    );
+    window.setLevel(NSFloatingWindowLevel);
+    // By default a panel hides when its app is not the active one, and every window
+    // hides with its app.
+    window.setHidesOnDeactivate(false);
+    window.setCanHide(false);
+    window.setAnimationBehavior(NSWindowAnimationBehavior::None);
+    Ok(())
+}
+
+fn change_class(window: &NSWindow) -> Answer<()> {
+    let pointer = ptr::from_ref(window);
+    // SAFETY: The window is an object of its own on the heap.
+    let room = unsafe { libc::malloc_size(pointer.cast::<c_void>()) };
+    let fits = Panel::class().instance_size() <= room
+        && Panel::class().instance_variables().is_empty()
+        && NSPanel::class().instance_variables().is_empty()
+        && NSPanel::class().superclass() == Some(NSWindow::class());
+    if !fits {
+        return Err(CapabilityError::Unsupported(
+            "This macOS cannot turn a window into a panel".to_owned(),
+        ));
+    }
+    // WebKit observes the window that its page is in, and AppKit keeps the list of
+    // observers with a hidden class of its own. Without the page there is no
+    // observer that would later look for the old class.
+    let content = window.contentView();
+    let focus = window.firstResponder();
+    window.setContentView(None);
+    // SAFETY: The window comes from NSWindow, and so does the new class. Between them
+    // there is only NSPanel, and neither adds any memory, which was checked right
+    // above. What Tauri keeps in its own class stays where it is, in the same block
+    // of memory, and its class needs no clean-up. This is the main thread, because
+    // the window can be on no other.
+    unsafe { ffi::object_setClass(pointer.cast_mut().cast(), Panel::class()) };
+    window.setContentView(content.as_deref());
+    window.setStyleMask(STYLE);
+    window.makeFirstResponder(focus.as_deref());
+    Ok(())
+}
+
+/// Some functions of Tauri, such as the one that makes a window resizable, put
+/// the style of a plain window back.
+fn keep(window: &NSWindow) {
+    if window.styleMask() != STYLE {
+        let focus = window.firstResponder();
+        window.setStyleMask(STYLE);
+        window.makeFirstResponder(focus.as_deref());
+    }
+    // AppKit tells the window server only while it makes a panel that a click must
+    // not make the app active. For a later change it has just this undocumented
+    // method.
+    if window.respondsToSelector(sel!(_setPreventsActivation:)) {
+        // SAFETY: The method is there. It takes one BOOL and gives nothing back.
+        let () = unsafe { msg_send![window, _setPreventsActivation: true] };
+    }
+}
+
+thread_local! {
+    /// The app that was in front when the launcher opened.
+    static BEFORE: RefCell<Option<Retained<NSRunningApplication>>> = const { RefCell::new(None) };
+}
+
+pub fn show(mtm: MainThreadMarker, window: &NSWindow) {
+    let is_panel = window.isKindOfClass(Panel::class());
+    if is_panel {
+        keep(window);
+    }
+    if let Some(front) = NSWorkspace::sharedWorkspace().frontmostApplication()
+        && !is_sneck(&front)
+    {
+        BEFORE.set(Some(front));
+    }
+    window.orderFrontRegardless();
+    window.makeKeyWindow();
+    if !is_panel {
+        // A plain window has the keyboard only in the active app.
+        #[expect(deprecated, reason = "the newer one asks, and may be refused")]
+        NSApplication::sharedApplication(mtm).activateIgnoringOtherApps(true);
+    }
+    // Keys that reach the window go on to the page, also if nobody chose it yet.
+    if let Some(page) = page_in(window)
+        && window
+            .firstResponder()
+            .is_none_or(|focus| focus.isKindOfClass(NSWindow::class()))
+    {
+        window.makeFirstResponder(Some(&page));
+    }
+}
+
+fn page_in(window: &NSWindow) -> Option<Retained<NSView>> {
+    let class = AnyClass::get(c"WKWebView")?;
+    let content = window.contentView()?;
+    content
+        .subviews()
+        .iter()
+        .find(|view| view.isKindOfClass(class))
+}
+
+pub fn hide(mtm: MainThreadMarker, window: &NSWindow) {
+    window.orderOut(None);
+    // Usually the app before never stopped being the active one, and has the
+    // keyboard again by itself.
+    let front = NSWorkspace::sharedWorkspace().frontmostApplication();
+    let app = NSApplication::sharedApplication(mtm);
+    // The settings are a usual window, and the approval is a panel like this one. The
+    // icon in the menu bar has a window as well, which counts for nothing here.
+    let another = |other: &NSWindow| {
+        other.isVisible() && (other.canBecomeMainWindow() || other.isKindOfClass(Panel::class()))
+    };
+    if !front.is_some_and(|front| is_sneck(&front))
+        || app.windows().iter().any(|other| another(&other))
+    {
+        return;
+    }
+    let Some(before) = BEFORE.take() else {
+        return;
+    };
+    let nothing_more = NSApplicationActivationOptions::empty();
+    // Since macOS 14 an app has to let another one go first.
+    if app.respondsToSelector(sel!(yieldActivationToApplication:)) {
+        app.yieldActivationToApplication(&before);
+        let sneck = NSRunningApplication::currentApplication();
+        before.activateFromApplication_options(&sneck, nothing_more);
+    } else {
+        before.activateWithOptions(nothing_more);
+    }
+}
+
+fn is_sneck(app: &NSRunningApplication) -> bool {
+    app.processIdentifier().unsigned_abs() == std::process::id()
+}

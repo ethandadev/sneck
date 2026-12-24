@@ -3955,6 +3955,7 @@ dependencies = [
  "objc2-service-management",
  "security-framework",
  "sneck-contracts",
+ "tempfile",
  "thiserror 2.0.21",
  "windows",
 ]
