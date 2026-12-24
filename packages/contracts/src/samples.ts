@@ -844,6 +844,11 @@ export const interfaceNotices: Notices<sneck.InterfaceNotices> = {
       "undo": null
     }
   ],
+  "strip.size": [
+    {
+      "height": 96
+    }
+  ],
   "view.changed": [
     {
       "effects": {

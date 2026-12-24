@@ -24,7 +24,7 @@ use sneck_contracts::message::interface::search::{
     ClearSearch, FailedSource, Row, SearchQuery, SearchResults,
 };
 use sneck_contracts::message::interface::settings::{AllSettings, ChangeSetting, ReadSettings};
-use sneck_contracts::message::interface::strip::{ShowStrip, StripGone, StripOffer};
+use sneck_contracts::message::interface::strip::{ShowStrip, StripGone, StripOffer, StripSize};
 use sneck_contracts::message::interface::view::{
     Effect, LeaveView, OpenViewLink, RestartView, ToastChanged, ToastClosed, ViewChanged,
     ViewClosed, ViewLost, ViewOpened, ViewUsed,
@@ -247,6 +247,7 @@ fn operations(samples: &mut Samples) {
         };
         samples.notice(Interface, gone);
     }
+    samples.notice(Interface, StripSize { height: 96 });
 }
 
 fn views(samples: &mut Samples) {

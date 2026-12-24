@@ -6,7 +6,15 @@ use crate::message::{Message, Method, Party};
 use crate::names::{HandlerId, ViewId};
 use crate::view::{StripButton, few_buttons};
 
-pub const METHODS: &[Method] = &[Method::notice::<ShowStrip>(), Method::notice::<StripGone>()];
+pub const METHODS: &[Method] = &[
+    Method::notice::<ShowStrip>(),
+    Method::notice::<StripGone>(),
+    Method::notice::<StripSize>(),
+];
+
+/// The window of the strip is never higher than this, in the pixels of its page.
+/// What does not fit then scrolls.
+pub const HIGHEST_STRIP: u32 = 192;
 
 /// Says how something went after the launcher was hidden. The strip replaces the
 /// one before, goes away after 8 seconds and never takes the keyboard.
@@ -42,6 +50,20 @@ pub struct StripGone {
     pub pressed: Option<HandlerId>,
 }
 
+/// The height that everything in the strip needs, in the pixels of its page. Sent
+/// after each `strip.show`, once it is drawn. The launcher gives the window the
+/// height from `allowed` and keeps its lower edge where it is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct StripSize {
+    pub height: u32,
+}
+
+impl StripSize {
+    pub fn allowed(&self) -> u32 {
+        self.height.min(HIGHEST_STRIP)
+    }
+}
+
 impl Message for ShowStrip {
     const METHOD: &'static str = "strip.show";
     const SENDERS: &'static [Party] = &[Party::Launcher];
@@ -49,5 +71,10 @@ impl Message for ShowStrip {
 
 impl Message for StripGone {
     const METHOD: &'static str = "strip.gone";
+    const SENDERS: &'static [Party] = &[Party::StripWindow];
+}
+
+impl Message for StripSize {
+    const METHOD: &'static str = "strip.size";
     const SENDERS: &'static [Party] = &[Party::StripWindow];
 }

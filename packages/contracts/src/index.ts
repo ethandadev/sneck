@@ -11,6 +11,7 @@ export const DEEPEST_NODE = 15;
 export const DEEPEST_MENU = 3;
 export const LARGEST_PICTURE = 262144;
 export const MOST_BUTTONS = 2;
+export const HIGHEST_STRIP = 192;
 export const HOLD_MS = 1200;
 export const CARD_DEAF_MS = 700;
 export const APPROVAL_LIFETIME_MS = 300000;
@@ -235,6 +236,10 @@ export type InterfaceNotices = {
   "strip.gone": {
     from: "strip-window";
     params: StripGone;
+  };
+  "strip.size": {
+    from: "strip-window";
+    params: StripSize;
   };
   "view.opened": {
     from: "launcher";
@@ -2445,6 +2450,13 @@ number: number,
  * At most `MOST_BUTTONS`.
  */
 buttons: Array<StripButton>, };
+
+/**
+ * The height that everything in the strip needs, in the pixels of its page. Sent
+ * after each `strip.show`, once it is drawn. The launcher gives the window the
+ * height from `allowed` and keeps its lower edge where it is.
+ */
+export type StripSize = { height: number, };
 
 export type System = "macos" | "windows";
 

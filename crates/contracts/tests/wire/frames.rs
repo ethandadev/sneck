@@ -3,7 +3,9 @@ use sneck_contracts::message::common::{Cancel, Hello, Welcome};
 use sneck_contracts::message::extension::view::{ExtensionToastChanged, ExtensionToastClosed};
 use sneck_contracts::message::extension::window::{MessageGone, NextOpen, SayBriefly};
 use sneck_contracts::message::interface::approval::{AnswerApproval, AnswerResult, ResultShown};
-use sneck_contracts::message::interface::strip::{ShowStrip, StripGone, StripOffer};
+use sneck_contracts::message::interface::strip::{
+    HIGHEST_STRIP, ShowStrip, StripGone, StripOffer, StripSize,
+};
 use sneck_contracts::message::interface::view::ToastClosed;
 use sneck_contracts::message::{
     Channel, Frame, Message, Party, RequestId, length_prefix, read, read_length_prefix,
@@ -97,9 +99,23 @@ fn only_the_approval_window_can_approve() {
 #[test]
 fn only_the_window_that_shows_a_message_reports_on_it() {
     assert_eq!(StripGone::SENDERS, [Party::StripWindow]);
+    assert_eq!(StripSize::SENDERS, [Party::StripWindow]);
     assert_eq!(ToastClosed::SENDERS, [Party::MainWindow]);
     assert_eq!(MessageGone::SENDERS, [Party::Launcher]);
     assert_eq!(ExtensionToastClosed::SENDERS, [Party::Launcher]);
+}
+
+/// Otherwise a long message of an extension could cover the screen.
+#[test]
+fn the_strip_has_a_highest_size() {
+    for (needs, gets) in [
+        (48, 48),
+        (HIGHEST_STRIP, HIGHEST_STRIP),
+        (HIGHEST_STRIP + 1, HIGHEST_STRIP),
+        (u32::MAX, HIGHEST_STRIP),
+    ] {
+        assert_eq!(StripSize { height: needs }.allowed(), gets);
+    }
 }
 
 #[test]
