@@ -48,6 +48,7 @@ fn alert(title: &str) -> Alert {
         yes: "Yes".to_owned(),
         yes_is_danger: false,
         no: "No".to_owned(),
+        no_is_danger: false,
         can_remember: false,
         on_answer: HandlerId::fixed("h1"),
     }

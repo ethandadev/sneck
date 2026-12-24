@@ -927,6 +927,7 @@ fn b13_a_view_of_our_own_loads_nothing_from_the_internet() {
                 yes: "Yes".to_owned(),
                 yes_is_danger: false,
                 no: "No".to_owned(),
+                no_is_danger: false,
                 can_remember: false,
                 on_answer: HandlerId::fixed("h1"),
             }),

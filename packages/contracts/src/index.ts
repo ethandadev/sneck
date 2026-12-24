@@ -589,11 +589,16 @@ export type Alert = { title: string, text?: string | null, picture?: Picture | n
  */
 yes: string, yes_is_danger: boolean, no: string,
 /**
+ * The button for no does the harm, as in "Keep" and "Delete all".
+ */
+no_is_danger: boolean,
+/**
  * Offers not to ask again. The owner keeps the choice.
  */
 can_remember: boolean,
 /**
- * Gets `answer`. Esc means no.
+ * Gets `answer`. Esc means no, but it does nothing with `no_is_danger`,
+ * because closing something must never do harm.
  */
 on_answer: HandlerId, };
 

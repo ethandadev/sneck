@@ -93,6 +93,7 @@ pub fn alert() -> Alert {
         yes: "Remove".to_owned(),
         yes_is_danger: true,
         no: "Cancel".to_owned(),
+        no_is_danger: false,
         can_remember: false,
         on_answer: handler(),
     }

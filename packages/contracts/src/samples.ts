@@ -2989,6 +2989,7 @@ export const viewChangeSamples: sneck.ViewChange[] = [
     "alert": {
       "can_remember": false,
       "no": "Cancel",
+      "no_is_danger": false,
       "on_answer": "h1",
       "picture": {
         "dark_source": null,
