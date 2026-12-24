@@ -203,6 +203,17 @@ test.describe("the approval card", () => {
     await expect(run).not.toHaveAttribute("aria-disabled");
   });
 
+  test("a card shows the new names and everything hidden in them", async ({ browser }) => {
+    const { page } = await open(browser, "approval", "renames");
+    const files = page.locator(".call-target");
+    await expect(files).toHaveCount(3);
+    await expect(files.nth(0)).toHaveText(
+      "/Users/sample/Documents/Doors.txtNew name Doors, checked.txt1.2 KB",
+    );
+    await expect(files.nth(2)).toContainText("LightsU+202Etxt.exe");
+    expect(await page.locator("body").innerText()).not.toContain("\u202e");
+  });
+
   test("a usual card can be answered without scrolling", async ({ browser }) => {
     const { page } = await open(browser, "approval", "usual");
     await page.waitForTimeout(800);
@@ -616,6 +627,15 @@ test.describe("what the contracts added", () => {
     expect(opened?.params).toMatchObject({ url: "https://guide.example/report" });
   });
 
+  test("an address shows what is hidden in it", async ({ browser }) => {
+    const { page } = await open(browser, "launcher", "view/form-link-hidden");
+    const link = button(page, /^Open the list/);
+    await expect(link).toHaveText("Open the list sample-notes://lists/aU+202Egnp.app, opens another app");
+    await link.click();
+    const [opened] = await sent(page, "view.open-link");
+    expect(opened?.params).toMatchObject({ url: "sample-notes://lists/a\u202egnp.app" });
+  });
+
   test("a message that is closed says so with its number", async ({ browser }) => {
     const { page } = await open(browser, "launcher", "view/dates");
     await page.keyboard.press("Enter");
@@ -641,6 +661,19 @@ test.describe("what the contracts added", () => {
     const row = page.locator("[role=option]").first();
     await expect(row).toHaveAccessibleDescription(/Reported on Monday.*It scrapes at the top/);
     await expect(row.locator(".row-title")).toHaveAttribute("title", /The whole title/);
+  });
+
+  test("a text draws the pictures of its message and opens none of them", async ({ browser }) => {
+    const { page } = await open(browser, "launcher", "view/text-pictures");
+    const text = page.locator(".markdown");
+    await expect(text.getByRole("img", { name: "A door that is 240 points wide" })).toBeVisible();
+    const wide = await text.getByRole("img", { name: /240 points/ }).boundingBox();
+    expect(wide?.width).toBe(240);
+    await expect(text.getByText("a door that never came")).toBeVisible();
+    await expect(text.getByRole("button")).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.outerHTML)).not.toContain(
+      "sneck-picture:",
+    );
   });
 
   test("a view that failed starts again from the row that opened it", async ({ browser }) => {

@@ -197,6 +197,14 @@ export const extras: { [name: string]: SampleView } = {
     ),
     on: onReport,
   },
+  // The letters after the hidden one are turned around when they are drawn.
+  "form-link-hidden": {
+    ...ready(
+      "Report",
+      report("Report something broken", { text: "Open the list", url: "sample-notes://lists/a\u202egnp.app" }),
+    ),
+    on: onReport,
+  },
   dates: { ...ready("Tickets", dates), on: onDate },
   "dates-own": {
     ...own("Tickets", dates, {

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { FakeCore, Refusal } from "../fake/core";
 import { makeCard } from "../fake/scenes";
 import { Approval, choicesOf } from "./approval";
-import { exactPieces } from "./exact";
+import { exactPieces } from "../kit/hidden";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());

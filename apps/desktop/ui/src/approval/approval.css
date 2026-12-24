@@ -54,26 +54,11 @@
   overflow-wrap: anywhere;
 }
 
-.exact-value {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.exact-empty,
 .call-source,
 .call-name {
   color: var(--sneck-text-secondary);
   font-size: var(--sneck-size-small);
   line-height: var(--sneck-size-small-line);
-}
-
-.exact-code {
-  margin-inline: var(--sneck-stroke-thin);
-  padding-inline: var(--sneck-stroke-ring);
-  border: var(--sneck-stroke-thin) solid var(--sneck-warning);
-  border-radius: var(--sneck-radius-control);
-  background: var(--sneck-warning-soft);
-  color: var(--sneck-warning);
 }
 
 .call-targets,

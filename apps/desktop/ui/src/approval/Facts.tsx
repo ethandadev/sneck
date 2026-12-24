@@ -1,28 +1,8 @@
 import type { InputSource, ResolvedCall, Target, Value } from "@sneck/contracts";
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { Exact, Told } from "../kit/Exact";
 import { LeaveArrow } from "../kit/Leave";
 import { Notice } from "../kit/Message";
-import { exactPieces } from "./exact";
-
-/** A value as it is, with a code for everything hidden in it. Words of the
- * person are `said`, so they stand in quotes and in the font for reading. */
-export function Exact({ text, said = false }: { text: string; said?: boolean }) {
-  if (text === "") return <span className="exact-empty">empty</span>;
-  const value = (
-    <bdi className={said ? "exact-value" : "exact exact-value"}>
-      {exactPieces(text).map((piece, index) =>
-        piece.kind === "text" ? (
-          <Fragment key={index}>{piece.text}</Fragment>
-        ) : (
-          <span key={index} className="exact-code">
-            {piece.code}
-          </span>
-        ),
-      )}
-    </bdi>
-  );
-  return said ? <q>{value}</q> : value;
-}
 
 function ExactValues({ value }: { value: Value }) {
   if (!Array.isArray(value)) return <Exact text={String(value)} />;
@@ -75,13 +55,17 @@ export function CallFacts({
       {call.reads.length > 0 && (
         <Fact label="Looks at">
           {call.reads.map((read) => (
-            <p key={read.what}>{read.what}</p>
+            <p key={read.what}>
+              <Told text={read.what} />
+            </p>
           ))}
         </Fact>
       )}
       {call.does !== heading && (
         <Fact label="Does">
-          <p>{call.does}</p>
+          <p>
+            <Told text={call.does} />
+          </p>
         </Fact>
       )}
       {call.targets.length > 0 && (
@@ -130,7 +114,7 @@ export function CallFacts({
       )}
       {call.notes.map((note) => (
         <Notice key={note} tone="warning">
-          {note}
+          <Told text={note} />
         </Notice>
       ))}
     </>
@@ -138,15 +122,31 @@ export function CallFacts({
 }
 
 function TargetRow({ target }: { target: Target }) {
+  const { kind, id, name, shown } = target;
+  // On a file these two say what the call does with it. `Does` has the first
+  // in words already.
+  const { opens, new_name: newName, ...known } = target.facts;
+  const isFile = kind === "file" || kind === "folder";
+  const facts = Object.entries(isFile ? known : target.facts);
   const more =
-    target.shown.length > 0
-      ? target.shown
-      : Object.entries(target.facts).map(([name, value]) => `${name} ${String(value)}`);
+    shown.length > 0
+      ? shown.filter((one) => !isFile || one !== `New name: ${String(newName)}`)
+      : facts.map(([fact, value]) => `${fact} ${String(value)}`);
   return (
     <li className="call-target">
-      {!target.id.endsWith(target.name) && <Exact text={target.name} />}
-      <Exact text={target.id} />
-      {more.length > 0 && <span className="call-source">{more.join(", ")}</span>}
+      {!id.endsWith(name) && <Exact text={name} />}
+      <Exact text={id} />
+      {isFile && newName !== undefined && (
+        <span>
+          <span className="call-name">New name </span>
+          <Exact text={String(newName)} />
+        </span>
+      )}
+      {more.length > 0 && (
+        <span className="call-source">
+          <Told text={more.join(", ")} />
+        </span>
+      )}
     </li>
   );
 }

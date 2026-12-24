@@ -350,6 +350,9 @@ export class Launcher {
     });
     peer.on("view.closed", ({ view }) => this.#close(view));
     peer.on("view.toast", ({ view, number, toast }) => {
+      const shown = this.#views.get(view)?.toast ?? this.#toasts.get(view);
+      // A late change of an older message must not take the newer one away.
+      if (shown && number < shown.number) return;
       if (number <= (this.#closedToasts.get(view) ?? -1)) return;
       this.#putToast(view, toast ? { ...toast, number } : undefined);
     });

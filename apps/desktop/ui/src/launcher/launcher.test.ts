@@ -95,6 +95,37 @@ describe("the main window", () => {
     expect(launcher.looseToast).toBeUndefined();
   });
 
+  test("a message that the person closed does not come back, and a new one does", async () => {
+    for (const isOpen of [true, false]) {
+      const { core, launcher, openView } = await running();
+      const view = openView("v");
+      const say = (title: string) => ({ kind: "working" as const, title, buttons: [] });
+      const title = () => (launcher.view?.toast ?? launcher.looseToast?.[1])?.title;
+      view.toast(say("Sending"));
+      if (!isOpen) core.notify("view.closed", { view: "v" });
+      expect(title()).toBe("Sending");
+      launcher.closeToast("v");
+      await settle();
+      const closed = core.log.filter(({ method }) => method === "view.toast-closed");
+      expect(closed.map(({ params }) => params)).toEqual([{ view: "v", number: 1 }]);
+      view.changeToast(say("Still sending"));
+      expect(title()).toBeUndefined();
+      view.toast(say("Another one"));
+      expect(title()).toBe("Another one");
+    }
+  });
+
+  test("a late change of an older message leaves the newer one alone", async () => {
+    const { core, launcher, openView } = await running();
+    const view = openView("v");
+    view.toast({ kind: "working", title: "First", buttons: [] });
+    view.toast({ kind: "success", title: "Second", buttons: [] });
+    core.notify("view.toast", { view: "v", number: 1, toast: null });
+    expect(launcher.view?.toast?.title).toBe("Second");
+    core.notify("view.toast", { view: "v", number: 2, toast: null });
+    expect(launcher.view?.toast).toBeUndefined();
+  });
+
   test("closes a view with a missing part and says so", async () => {
     const { core, launcher, openView } = await running();
     openView("v");

@@ -106,12 +106,6 @@
   gap: var(--sneck-space-2);
 }
 
-.exact {
-  font-family: var(--sneck-font-exact);
-  font-size: var(--sneck-size-small);
-  line-height: var(--sneck-size-small-line);
-}
-
 .checkbox {
   display: inline-flex;
   align-items: start;

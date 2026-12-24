@@ -360,6 +360,30 @@ const cards: { [scene: string]: () => ApprovalCard } = {
       }),
       { model: "Local model", result_goes_to: null, title: "Open a link" },
     ),
+  renames: () =>
+    card(
+      "computer",
+      call({
+        operation: { extension: null, action: "rename-files", operation: "rename" },
+        risk: "change",
+        does: "Gives 3 files a new name in the same folder.",
+        input: { values: { pattern: "{name}, checked" }, sources: { pattern: "assistant" } },
+        reads: [{ from: "files", what: "The 3 files you selected" }],
+        targets: [
+          ["Doors.txt", "Doors, checked.txt"],
+          ["Northern warehouse.txt", "Northern warehouse, checked.txt"],
+          // The last letters are turned around, so it looks like a text.
+          ["Lights.txt", "Lights\u202etxt.exe"],
+        ].map(([name = "", newName = ""]) => ({
+          kind: "file",
+          id: `/Users/sample/Documents/${name}`,
+          name,
+          facts: { size: 1200, new_name: newName },
+          shown: ["1.2 KB", `New name: ${newName}`],
+        })),
+      }),
+      { title: "Rename files" },
+    ),
   // The model runs on another computer at home, and that is outside as well.
   "sends-home": () =>
     card(

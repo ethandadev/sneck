@@ -3,6 +3,7 @@ import { affectedBy, CallFacts } from "../approval/Facts";
 import { explain } from "../core/problem";
 import { useSurroundings } from "../core/system";
 import { Choices, holdTo } from "../kit/Choices";
+import { Told } from "../kit/Exact";
 import { Notice } from "../kit/Message";
 import { ScrollText } from "../kit/ScrollText";
 import type { Asking } from "./launcher";
@@ -38,7 +39,9 @@ export function ConfirmPage({
   return (
     <div className="question" role="dialog" aria-label={title}>
       <ScrollText label="What it does">
-        <h2 className="head-title">{title}</h2>
+        <h2 className="head-title">
+          <Told text={title} />
+        </h2>
         <dl className="call">
           <CallFacts call={call} heading={title} />
         </dl>
@@ -52,7 +55,8 @@ export function ConfirmPage({
         choices={[
           {
             id: "yes",
-            title: hold_ms == null ? "Yes, go on" : holdTo("Go on", affectedBy(call)),
+            title:
+              hold_ms == null ? "Yes, go on" : <Told text={holdTo("Go on", affectedBy(call))} />,
             reach,
             holdMs: hold_ms ?? undefined,
             ...(destroys ? { tone: "danger" as const } : {}),

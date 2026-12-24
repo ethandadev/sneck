@@ -128,7 +128,10 @@ export class Approval {
 }
 
 /** The rows of the card, in the order the launcher gave them. */
-export function choicesOf(card: ApprovalCard, hasSeenAll: boolean): Choice[] {
+export function choicesOf(
+  card: ApprovalCard,
+  hasSeenAll: boolean,
+): (Choice & { title: string })[] {
   const { call, question, reach } = card;
   const destroys = call.risk === "destroy";
   const { title } = question;
@@ -139,7 +142,7 @@ export function choicesOf(card: ApprovalCard, hasSeenAll: boolean): Choice[] {
     ...(destroys ? { tone: "danger" as const, holdMs: HOLD_MS } : {}),
   };
   const goesTo = question.result_goes_to;
-  const all: Record<ApprovalChoice, Choice> = {
+  const all: Record<ApprovalChoice, Choice & { title: string }> = {
     "run-and-show": { id: "run-and-show", title: `${what}, then show me the result`, ...running },
     "run-and-send": {
       id: "run-and-send",

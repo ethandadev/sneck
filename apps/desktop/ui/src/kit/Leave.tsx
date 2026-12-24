@@ -1,5 +1,6 @@
 import { ArrowUpRight } from "lucide-react";
 import type { ReactNode } from "react";
+import { withCodes } from "./Exact";
 import { Icon } from "./Icon";
 
 /** The arrow beside something that leaves the computer when it runs. */
@@ -38,18 +39,21 @@ export function LeaveLink({
   onPress: () => void;
 }) {
   const isBare = text === address;
+  const letters = [...address];
   return (
     <button type="button" tabIndex={0} className="leave-link" onClick={onPress}>
       {!isBare && <>{text} </>}
       <span className={isBare ? undefined : "exact"}>
-        {address.slice(0, -END)}
+        {withCodes(letters.slice(0, -END).join(""))}
         {/* The arrow never stands alone on a line. */}
         <span className="leave-end">
-          {address.slice(-END)}
+          {withCodes(letters.slice(-END).join(""))}
           <Icon of={ArrowUpRight} />
         </span>
       </span>
-      <span className="unseen">, opens in your browser</span>
+      <span className="unseen">
+        , opens {/^https?:/i.test(address) ? "in your browser" : "another app"}
+      </span>
     </button>
   );
 }

@@ -4,12 +4,13 @@ import { clockTime } from "../core/clock";
 import { explain } from "../core/problem";
 import { useSurroundings } from "../core/system";
 import { Choices } from "../kit/Choices";
+import { Exact, Told } from "../kit/Exact";
 import { Frame } from "../kit/Frame";
 import { Notice } from "../kit/Message";
 import { ScrollBar } from "../kit/ScrollBar";
 import { EmptyState, FailedState, Skeleton } from "../kit/State";
 import { type Approval, choicesOf } from "./approval";
-import { CallFacts, Exact, Fact } from "./Facts";
+import { CallFacts, Fact } from "./Facts";
 
 /** The window in which the person decides about one step of a model. */
 export function ApprovalPage({ approval }: { approval: Approval }) {
@@ -78,7 +79,7 @@ function Card({ card, approval }: { card: ApprovalCard; approval: Approval }) {
     <Frame>
       <header className="card-head">
         <h1 className="head-title">
-          {question.model} asks to run step {question.step}: {question.title}
+          <Told text={`${question.model} asks to run step ${question.step}: ${question.title}`} />
         </h1>
         <p className="card-number">
           Request <span className="exact">{card.number}</span>
@@ -102,7 +103,7 @@ function Card({ card, approval }: { card: ApprovalCard; approval: Approval }) {
                   {question.earlier.map((step, index) => (
                     <li key={index}>
                       <span>
-                        {index + 1}. {step.title}
+                        {index + 1}. <Told text={step.title} />
                       </span>
                       {step.left_at != null && <LeftAt at={step.left_at} />}
                     </li>
@@ -148,7 +149,10 @@ function Card({ card, approval }: { card: ApprovalCard; approval: Approval }) {
           place="card"
           label="Your answer"
           describedBy="card-how"
-          choices={choicesOf(card, hasSeenAll)}
+          choices={choicesOf(card, hasSeenAll).map((choice) => ({
+            ...choice,
+            title: <Told text={choice.title} />,
+          }))}
           busy={answering}
           deaf={isDeaf}
           onChoose={(choice) => void approval.answer(choice as ApprovalChoice)}
