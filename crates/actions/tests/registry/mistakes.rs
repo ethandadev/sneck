@@ -254,7 +254,8 @@ fn plans_and_milestones() {
 fn ready(all: &mut Registry, handlers: ActionHandlers, source: &str) {
     all.action(16).operations[1].state = State::Ready;
     all.handlers[15] = handlers;
-    all.sources.insert(16, source.to_owned());
+    let file = "a016_hash_text_or_a_file.rs".to_owned();
+    all.sources.insert(file, source.to_owned());
 }
 
 #[test]
@@ -277,27 +278,34 @@ fn ready_operations() {
         "#[test]\n#[ignore]\nfn hash_file_reads_in_pieces() {}",
     ];
     for source in without {
-        finds("hash-file is ready but has no test", |all| {
+        finds("hash-file is ready but no test", |all| {
             ready(all, handlers(), source);
         });
     }
     finds("hash-files is not in the catalog", |all| {
         all.handlers[15] = handlers().on("hash-files", does_nothing());
     });
-    finds("it has no file with code", |all| {
-        _ = all.handlers.remove(15)
+    finds(
+        "16 hash-text-or-a-file: nothing returns its handlers",
+        |all| {
+            all.handlers.remove(15);
+        },
+    );
+    finds("there is no src/a016_hash_text_or_a_file.rs", |all| {
+        all.sources.remove("a016_hash_text_or_a_file.rs");
     });
 }
 
 /// `show` is not tested by the test of `show-lists`.
 #[test]
 fn a_test_counts_for_the_longest_name_that_fits() {
-    finds("show is ready but has no test", |all| {
+    finds("show is ready but no test", |all| {
         let spec = all.action(88);
         spec.operations[1].id = OperationId::fixed("show-lists");
         spec.operations[0].state = State::Ready;
         let test = "#[test]\nfn show_lists_works() {}";
-        all.sources.insert(88, test.to_owned());
+        let file = "a088_play_meeting_bingo.rs".to_owned();
+        all.sources.insert(file, test.to_owned());
     });
 }
 
@@ -314,13 +322,20 @@ fn code_that_goes_past_the_guard() {
         "unsafe { call() }",
     ];
     for code in codes {
-        finds("27 lock-the-screen: its code goes past the guard", |all| {
-            all.sources.insert(27, code.to_owned());
-        });
+        for file in ["a027_lock_the_screen.rs", "logic/a043/names.rs"] {
+            finds(&format!("{file} goes past the guard"), |all| {
+                all.sources.insert(file.to_owned(), code.to_owned());
+            });
+        }
     }
     let mut fine = Registry::real();
-    let code = "use std::net::Ipv4Addr;\n#[cfg(test)]\nlet processes = platform.processes();";
-    fine.sources.insert(27, code.to_owned());
+    let mut add = |file: &str, code: &str| fine.sources.insert(file.to_owned(), code.to_owned());
+    add(
+        "logic/a002.rs",
+        "use std::net::Ipv4Addr;\nlet processes = platform.processes();",
+    );
+    add("logic/a055.rs", "#[cfg(test)]\nmod make_cities;");
+    add("logic/a055/make_cities.rs", "std::fs::write(path, text)");
     assert_eq!(fine.faults(), Vec::<String>::new());
 }
 

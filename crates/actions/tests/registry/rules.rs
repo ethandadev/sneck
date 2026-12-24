@@ -21,8 +21,8 @@ pub struct Registry {
     pub handlers: Vec<ActionHandlers>,
     /// `spec/001-change-case.json` and the others, by their number.
     pub plans: BTreeMap<u16, Plan>,
-    /// The file with the code of each action, by the number of the action.
-    pub sources: BTreeMap<u16, String>,
+    /// Every file in `src`, by its path from there with `/` between folders.
+    pub sources: BTreeMap<String, String>,
 }
 
 /// What a file in `spec/` says that the catalog says too, and when it is due.
@@ -156,8 +156,8 @@ fn crate_folder() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
 
-fn files(folder: &str, ending: &str) -> Vec<(PathBuf, String)> {
-    let entries = fs::read_dir(crate_folder().join(folder)).unwrap();
+fn files(folder: &Path, ending: &str) -> Vec<(PathBuf, String)> {
+    let entries = fs::read_dir(folder).unwrap();
     let paths = entries.map(|entry| entry.unwrap().path());
     let mut paths: Vec<_> = paths
         .filter(|path| path.extension().is_some_and(|found| found == ending))
@@ -185,22 +185,31 @@ impl Registry {
             sneck_actions::catalog(&text).unwrap()
         });
         static PLANS: LazyLock<BTreeMap<u16, Plan>> = LazyLock::new(|| {
-            let plans = files("spec", "json").into_iter().map(|(path, text)| {
-                let plan: Plan = serde_json::from_str(&text).unwrap();
-                let name = format!("{:03}-{}.json", plan.number, plan.id);
-                assert!(path.ends_with(name), "{} has another name", path.display());
-                (plan.number, plan)
-            });
+            let plans =
+                files(&crate_folder().join("spec"), "json")
+                    .into_iter()
+                    .map(|(path, text)| {
+                        let plan: Plan = serde_json::from_str(&text).unwrap();
+                        let name = format!("{:03}-{}.json", plan.number, plan.id);
+                        assert!(path.ends_with(name), "{} has another name", path.display());
+                        (plan.number, plan)
+                    });
             plans.collect()
         });
-        static SOURCES: LazyLock<BTreeMap<u16, String>> = LazyLock::new(|| {
-            let is_action = Regex::new(r"^a(\d{3})_\w+$").unwrap();
-            let sources = files("src", "rs").into_iter().filter_map(|(path, text)| {
-                let name = path.file_stem()?.to_str()?.to_owned();
-                let number = is_action.captures(&name)?[1].parse().unwrap();
-                Some((number, text))
-            });
-            sources.collect()
+        static SOURCES: LazyLock<BTreeMap<String, String>> = LazyLock::new(|| {
+            let root = crate_folder().join("src");
+            let mut sources = BTreeMap::new();
+            let mut folders = vec![root.clone()];
+            while let Some(folder) = folders.pop() {
+                for (path, text) in files(&folder, "rs") {
+                    let name = path.strip_prefix(&root).unwrap().to_str().unwrap();
+                    sources.insert(name.replace('\\', "/"), text);
+                }
+                let inside = fs::read_dir(&folder).unwrap();
+                let paths = inside.map(|entry| entry.unwrap().path());
+                folders.extend(paths.filter(|path| path.is_dir()));
+            }
+            sources
         });
         Self {
             specs: SPECS.clone(),
@@ -219,6 +228,7 @@ impl Registry {
         let mut faults = self.numbers();
         faults.extend(self.names());
         faults.extend(self.milestones());
+        faults.extend(self.past_the_guard());
         for spec in &self.specs {
             let number = spec.number.unwrap_or_default();
             let found = [
@@ -309,23 +319,43 @@ impl Registry {
         }
     }
 
+    /// In every file of the crate, apart from modules that are only there in
+    /// tests.
+    fn past_the_guard(&self) -> Vec<String> {
+        static PAST: LazyLock<Regex> = LazyLock::new(|| Regex::new(PAST_THE_GUARD).unwrap());
+        static IN_TESTS: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"#\[cfg\(test\)\]\s*mod (\w+);").unwrap());
+        let sources = self.sources.values();
+        let in_tests: BTreeSet<_> = sources
+            .flat_map(|source| IN_TESTS.captures_iter(source))
+            .map(|found| format!("{}.rs", &found[1]))
+            .collect();
+        let mut faults = Vec::new();
+        for (path, source) in &self.sources {
+            let name = path.rsplit('/').next().unwrap_or_default();
+            if let Some(found) = PAST.find(source).filter(|_| !in_tests.contains(name)) {
+                let found = found.as_str();
+                faults.push(format!("{path} goes past the guard with {found}"));
+            }
+        }
+        faults
+    }
+
     /// Its handlers work on both systems, because they ask the platform and not
     /// the compiler which one it is. A test belongs to the operation whose id its
     /// name starts with, such as `hash_file_reads_in_pieces` to `hash-file`.
     fn code(&self, number: u16, spec: &ActionSpec) -> Vec<String> {
-        static PAST: LazyLock<Regex> = LazyLock::new(|| Regex::new(PAST_THE_GUARD).unwrap());
         let mut faults = Vec::new();
         match self.handlers.iter().find(|one| one.action == spec.id) {
             Some(handlers) => faults.extend(handlers.faults(spec)),
-            None => faults.push("it has no file with code".to_owned()),
+            None => faults.push("nothing returns its handlers".to_owned()),
         }
-        let source = self.sources.get(&number).map_or("", String::as_str);
-        if let Some(found) = PAST.find(source) {
-            faults.push(format!(
-                "its code goes past the guard with {}",
-                found.as_str()
-            ));
-        }
+        let snake = |id: &str| id.replace('-', "_");
+        let file = format!("a{number:03}_{}.rs", snake(spec.id.as_str()));
+        let Some(source) = self.sources.get(&file) else {
+            faults.push(format!("there is no src/{file}"));
+            return faults;
+        };
 
         let tests = tests_in(source);
         let owner = |test: &String| {
@@ -333,15 +363,17 @@ impl Registry {
                 .operations
                 .iter()
                 .map(|operation| operation.id.as_str());
-            let fits =
-                |id: &&str| format!("{test}_").starts_with(&format!("{}_", id.replace('-', "_")));
+            let fits = |id: &&str| format!("{test}_").starts_with(&format!("{}_", snake(id)));
             ids.filter(fits).max_by_key(|id| id.len())
         };
         let tested: BTreeSet<_> = tests.iter().filter_map(owner).collect();
         for operation in &spec.operations {
             let id = operation.id.as_str();
             if operation.state == State::Ready && !tested.contains(id) {
-                faults.push(format!("{id} is ready but has no test"));
+                let name = snake(id);
+                faults.push(format!(
+                    "{id} is ready but no test in {file} starts with {name}"
+                ));
             }
         }
         let has_both = System::ALL

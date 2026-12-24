@@ -14,7 +14,7 @@ pub struct Action {
 /// Every action in the order of the catalog. The launcher asks for this once and
 /// keeps the answer, because a handler holds what is kept in memory only.
 pub fn actions() -> Vec<Action> {
-    let specs = catalog(CATALOG).expect("tests/registry.rs reads the same catalog");
+    let specs = catalog(CATALOG).expect("tests/registry reads the same catalog");
     let mut code: BTreeMap<_, _> = handlers()
         .into_iter()
         .map(|handlers| (handlers.action.clone(), handlers))
@@ -22,7 +22,7 @@ pub fn actions() -> Vec<Action> {
     let join = |spec: ActionSpec| {
         let handlers = code.remove(&spec.id);
         Action {
-            handlers: handlers.expect("tests/registry.rs looks for the code of each entry"),
+            handlers: handlers.expect("tests/registry looks for the code of each entry"),
             spec,
         }
     };
