@@ -322,6 +322,14 @@ fn code_that_clippy_does_not_see() {
         "#[path = \"../../hidden.rs\"]\nmod keys;",
         "include!(\"../../hidden.rs\");",
         "if std::env::consts::OS == \"macos\" {",
+        "use std::env::consts as system;",
+        "use std::{env::consts, fmt};",
+        "path.split(std::path::MAIN_SEPARATOR)",
+        "use std::path::MAIN_SEPARATOR_STR as slash;",
+        "text.parse::<jiff::ZonedDateTime>()",
+        "let at: ZonedDateTime = text\n    .parse()\n    .unwrap();",
+        "ZonedDateTime::from_str(text)",
+        "<ZonedDateTime as FromStr>::from_str(text)",
     ];
     for code in codes {
         for file in ["a027_lock_the_screen.rs", "logic/a043/names.rs", "lib.rs"] {
@@ -348,6 +356,7 @@ fn code_that_clippy_does_not_see() {
         "#[cfg(test)]\nmod tests {",
         "#[cfg(test)]\npub(crate) mod make_cities;",
         "use std::f64::consts::PI;",
+        "fn day(now: &ZonedDateTime, text: &str) -> Option<i8> {\n    text.parse().ok()",
         "include_str!(\"words.txt\")",
     ] {
         let source = fine.sources.entry("logic/a002.rs".to_owned());

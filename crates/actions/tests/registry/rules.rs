@@ -95,8 +95,14 @@ const CHOICES: &[(&str, &str)] = &[
 /// `clippy.toml` refuses what goes past the `Context` of a handler. It cannot
 /// see code that is left out of one build, such as that of another system, or of
 /// a release. So every file is the same in each build, apart from its tests. It
-/// has no lint for a constant either, and one of them names the system.
-const NOT_SEEN_BY_CLIPPY: &str = r"\bcfg\w*|#!?\[\s*path\b|\binclude\s*!|\bconsts::\w*";
+/// has no lint for a constant either, and some of them tell which system it is.
+/// And it sees only `str::parse` where a text becomes a `ZonedDateTime`, for
+/// which jiff reads the time zone files of the system. This finds the usual ways
+/// to write that, but not one where the type is named further away.
+const NOT_SEEN_BY_CLIPPY: &str = r"(?x)
+    \bcfg\w* | \#!?\[\s*path\b | \binclude\s*! | \bconsts\b | \bMAIN_SEPARATOR\w*
+    | \bparse::<[^()]*\bZonedDateTime\b
+    | \bZonedDateTime\b[^;{}]*\b(parse\(\)|from_str\b)";
 
 /// What the scan leaves out: a module of tests, and the numbers pi and e.
 const FINE: &str = r"#\[cfg\(test\)\]\s*(pub(\(\w+\))?\s+)?mod\s|\bf(32|64)::consts\b";

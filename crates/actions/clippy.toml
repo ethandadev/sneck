@@ -41,6 +41,7 @@ disallowed-methods = [
     { path = "std::fs::symlink_metadata", reason = "Files come from context.platform().files()" },
     { path = "std::fs::write", reason = "Files come from context.platform().files()" },
     { path = "std::path::absolute", reason = "It depends on the folder that the launcher runs in" },
+    { path = "std::path::is_separator", reason = "The system is context.platform().system()" },
     { path = "std::path::Path::canonicalize", reason = "Files come from context.platform().files()" },
     { path = "std::path::Path::exists", reason = "Files come from context.platform().files()" },
     { path = "std::path::Path::is_dir", reason = "Files come from context.platform().files()" },
@@ -101,9 +102,11 @@ disallowed-methods = [
     { path = "uuid::Timestamp::now", reason = "Time comes from context.clock()" },
     { path = "jiff::tz::TimeZone::system", reason = "The time zone is context.clock().time_zone()" },
     { path = "jiff::tz::TimeZone::try_system", reason = "The time zone is context.clock().time_zone()" },
+    { path = "jiff::tz::TimeZone::try_system_with_tz_env", reason = "The time zone is context.clock().time_zone()" },
 
     # The time zone files of the system. Use TimeZoneDatabase::bundled(), so that
-    # every computer gives the same answer.
+    # every computer gives the same answer. Those in jiff::fmt have a twin that ends
+    # in _with and takes it.
     { path = "jiff::tz::db", reason = "Use TimeZoneDatabase::bundled()" },
     { path = "jiff::tz::TimeZone::get", reason = "Use TimeZoneDatabase::bundled()" },
     { path = "jiff::tz::TimeZoneDatabase::from_concatenated_path", reason = "Use TimeZoneDatabase::bundled()" },
@@ -113,6 +116,12 @@ disallowed-methods = [
     { path = "jiff::civil::DateTime::in_tz", reason = "Use TimeZoneDatabase::bundled()" },
     { path = "jiff::Timestamp::in_tz", reason = "Use TimeZoneDatabase::bundled()" },
     { path = "jiff::ZonedDateTime::in_tz", reason = "Use TimeZoneDatabase::bundled()" },
+    { path = "jiff::ZonedDateTime::strptime", reason = "Use TimeZoneDatabase::bundled()" },
+    { path = "jiff::fmt::strtime::BrokenDownTime::to_zoned_datetime", reason = "Use TimeZoneDatabase::bundled()" },
+    { path = "jiff::fmt::temporal::DateTimeParser::parse_time_zone", reason = "Use TimeZoneDatabase::bundled()" },
+    { path = "jiff::fmt::temporal::DateTimeParser::parse_zoned_datetime", reason = "Use TimeZoneDatabase::bundled()" },
+    { path = "jiff::fmt::temporal::Pieces::to_time_zone", reason = "Use TimeZoneDatabase::bundled()" },
+    { path = "jiff::fmt::temporal::TimeZoneAnnotation::to_time_zone", reason = "Use TimeZoneDatabase::bundled()" },
 
     # Chance.
     { path = "getrandom::fill", reason = "Chance comes from context.chance() or context.secure_random()" },

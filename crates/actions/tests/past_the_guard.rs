@@ -65,6 +65,7 @@ refused! { FILES:
     std::fs::symlink_metadata::<&str>,
     std::fs::write::<&str, &str>,
     std::path::absolute::<&str>,
+    std::path::is_separator,
     std::path::Path::canonicalize,
     std::path::Path::exists,
     std::path::Path::is_dir,
@@ -104,6 +105,7 @@ refused! { TIME:
     jiff::ZonedDateTime::now,
     jiff::tz::TimeZone::system,
     jiff::tz::TimeZone::try_system,
+    jiff::tz::TimeZone::try_system_with_tz_env,
     jiff::tz::db,
     jiff::tz::TimeZone::get,
     jiff::tz::TimeZoneDatabase::from_concatenated_path::<&str>,
@@ -113,6 +115,12 @@ refused! { TIME:
     jiff::civil::DateTime::in_tz,
     jiff::Timestamp::in_tz,
     jiff::ZonedDateTime::in_tz,
+    jiff::ZonedDateTime::strptime("%F", "2026-12-24"),
+    jiff::fmt::strtime::BrokenDownTime::to_zoned_datetime,
+    jiff::fmt::temporal::DateTimeParser::parse_time_zone::<&str>,
+    jiff::fmt::temporal::DateTimeParser::parse_zoned_datetime::<&str>,
+    jiff::fmt::temporal::Pieces::to_time_zone,
+    jiff::fmt::temporal::TimeZoneAnnotation::to_time_zone,
 }
 
 refused! { CHANCE:
