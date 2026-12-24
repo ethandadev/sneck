@@ -141,8 +141,9 @@ pub enum Reach {
     /// a call that opens one can have nothing in `sends`. The bar crosses the
     /// line.
     Outside,
-    /// Code of an extension runs or another app gets a link, and Sneck cannot see
-    /// what that sends. The bar crosses the line as a dashed one.
+    /// Code of an extension runs, another app gets a link, or a file opens that
+    /// only stands for something else, and Sneck cannot see what that sends. The
+    /// bar crosses the line as a dashed one.
     Unseen,
 }
 
@@ -263,7 +264,8 @@ pub enum LauncherWindow {
 }
 
 impl OperationSpec {
-    /// The farthest this operation can reach. One call can stop earlier.
+    /// The farthest this operation can reach. One call can stop earlier, and it
+    /// goes farther only if a file that it opens stands for something else.
     pub fn reach(&self) -> Reach {
         let links = self.opens.iter().map(|kind| kind.reach());
         links.fold(reach(self.risk, !self.sends_to.is_empty()), Reach::max)
@@ -416,7 +418,8 @@ impl Operation {
             return Err("it changes something without naming it".into());
         }
         // Without a fact the second look would have nothing to compare.
-        let bare = call.targets.iter().find(|target| target.facts.is_empty());
+        let is_bare = |target: &&Target| target.known().next().is_none();
+        let bare = call.targets.iter().find(is_bare);
         if let Some(bare) = bare.filter(|_| spec.risk == Risk::Destroy) {
             return Err(format!("it destroys {} without a fact about it", bare.name));
         }
@@ -441,6 +444,15 @@ impl Operation {
                 None => format!("it opens {}, which nobody may open", link.name),
                 Some(_) => format!("it opens {} without saying where that leads", link.name),
             });
+        }
+        let mut opened = call.targets.iter();
+        if let Some(file) = opened.find(|target| target.opens_a_stand_in())
+            && *caller != Caller::Person
+        {
+            return Err(format!(
+                "it opens {}, which only stands for something else, so nobody sees what opens",
+                file.name
+            ));
         }
         if let Some(note) = call
             .reads

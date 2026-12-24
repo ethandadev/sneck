@@ -6,8 +6,9 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 use sneck_contracts::action::{
-    ActionSpec, AiUse, Caller, Context, Input, LinkKind, Operation, ReadSource, ResolvedCall, Risk,
-    Screen, SendsHost, SendsTo, Target, TargetKind, Trigger, UncheckedCall,
+    ActionSpec, AiUse, Caller, Context, Input, LinkKind, Operation, Reach, ReadSource,
+    ResolvedCall, Risk, Screen, SendsHost, SendsTo, Target, TargetKind, Trigger, UncheckedCall,
+    compare,
 };
 use sneck_contracts::approval::{ApprovalChoice, ApprovalError};
 use sneck_contracts::capability::{
@@ -18,7 +19,8 @@ use sneck_contracts::capability::{
     WindowInfo,
 };
 use sneck_contracts::names::{
-    ActionId, AppId, Destination, DeviceName, ExtensionId, HostName, OperationId, RecordId,
+    ActionId, AppId, CallHash, Destination, DeviceName, ExtensionId, HostName, OperationId,
+    RecordId,
 };
 use sneck_contracts::outbound::OutboundRequest;
 use sneck_contracts::problem::Problem;
@@ -54,6 +56,8 @@ enum Thing {
     Exact(Target),
     /// The facts do not matter.
     Id(Target),
+    /// The same, but it says that the call opens it.
+    Opens(Target),
     /// Anything of this kind will do.
     Kind(TargetKind),
 }
@@ -63,6 +67,10 @@ impl Thing {
         match self {
             Self::Exact(target) => found == target,
             Self::Id(target) => (found.kind, &found.id) == (target.kind, &target.id),
+            Self::Opens(target) => {
+                let says_so = found.facts.get("opens") == Some(&true.into());
+                Self::Id(target.clone()).fits(found) && says_so
+            }
             Self::Kind(kind) => found.kind == *kind,
         }
     }
@@ -71,6 +79,7 @@ impl Thing {
     fn target(&self) -> Target {
         let target = match self {
             Self::Exact(target) | Self::Id(target) => target.clone(),
+            Self::Opens(target) => target.clone().opened().fact("seen", 1_u32),
             Self::Kind(kind) => Target::new(*kind, "this", "This one"),
         };
         match target.facts.is_empty() {
@@ -90,7 +99,7 @@ fn destroys(things: impl Into<Vec<Thing>>) -> Need {
 
 use Need::{Acts, Copies, Interrupts, Keeps, Launcher, Nothing, Reads, Shows};
 use ReadSource as From;
-use Thing::{Exact, Id, Kind};
+use Thing::{Exact, Id, Kind, Opens};
 
 /// Whether the guard let the call through to a system that can do nothing.
 trait Verdict {
@@ -228,8 +237,12 @@ fn link() -> Thing {
     Id(Target::new(TargetKind::Link, LINK, LINK))
 }
 
+fn file_at(path: &str) -> Target {
+    Target::new(TargetKind::File, path, path)
+}
+
 fn path(path: &str) -> Thing {
-    Id(Target::new(TargetKind::File, path, path))
+    Id(file_at(path))
 }
 
 fn overlay() -> OverlayRequest {
@@ -292,8 +305,8 @@ fn methods() -> impl IntoIterator<Item = (&'static str, fn(&Things) -> Need, Att
         apps.running() = Reads(From::Apps);
         apps.launch(&t.app.id) = changes([Id(t.app.target())]);
         apps.open(&t.link, None) = changes([link()]);
-        apps.open(&t.path, None) = changes([path(PATH)]);
-        apps.open(&t.path, Some(&t.app.id)) = changes([path(PATH), Id(t.app.target())]);
+        apps.open(&t.path, None) = changes([Opens(file_at(PATH))]);
+        apps.open(&t.path, Some(&t.app.id)) = changes([Opens(file_at(PATH)), Id(t.app.target())]);
         apps.usual_for(&t.path) = Reads(From::Apps);
         apps.that_open(&t.path) = Reads(From::Apps);
         apps.quit(&t.running) = changes([Exact(t.running.target())]);
@@ -323,7 +336,7 @@ fn methods() -> impl IntoIterator<Item = (&'static str, fn(&Things) -> Need, Att
         files.create(NEW, b"") = changes([path(NEW)]);
         files.append(&t.file, b"") = changes([t.file()]);
         files.cut_end(&t.file, b"") = changes([t.file()]);
-        files.rename(&t.file, "b.txt") = changes([t.file()]);
+        files.rename(&t.file, "b.txt") = changes([Exact(t.file.target().renamed("b.txt"))]);
         hotkeys.register(&t.keys, Box::new(|| ())) = Launcher;
         hotkeys.unregister(HotkeyId(1)) = Launcher;
         lock.lock() = changes([Kind(TargetKind::Computer)]);
@@ -481,7 +494,7 @@ impl Setup {
         if self.stage == Stage::Preparing {
             return look(&context);
         }
-        let mut call = context.call(Input::default());
+        let mut call = context.call(Input::default()).does("Does it");
         call.targets.clone_from(&self.targets);
         call = self
             .noted
@@ -811,23 +824,37 @@ fn a_call_opens_the_guard_only_for_its_own_operation() {
 }
 
 /// Tries it while a call runs that names only these.
-fn with_named(targets: &[(TargetKind, &str)], attempt: impl FnOnce(&dyn Platform) -> bool) -> bool {
-    let target = |(kind, id): &(TargetKind, &str)| Target::new(*kind, *id, *id).fact("seen", 1_u32);
-    let setup = Setup::open(targets.iter().map(target).collect());
-    setup.look(&Fake::on(System::Macos), |context| {
+fn with_named<T>(targets: Vec<Target>, attempt: impl FnOnce(&dyn Platform) -> T) -> T {
+    Setup::open(targets).look(&Fake::on(System::Macos), |context| {
         attempt(context.platform())
     })
+}
+
+fn seen((kind, id): (TargetKind, &str)) -> Target {
+    Target::new(kind, id, id).fact("seen", 1_u32)
+}
+
+/// What the guard says no with.
+fn no<T>(answer: Later<'_, T>) -> String {
+    match wait_for(answer).map(drop) {
+        Err(CapabilityError::Blocked(why)) => why,
+        other => panic!("{other:?}"),
+    }
 }
 
 #[test]
 fn a_path_opens_only_if_the_call_names_it_and_it_is_here() {
     let opens = |named: (TargetKind, &str), path: &str| {
-        with_named(&[named], |platform| {
-            let what = OpenTarget::Path(path.to_owned());
-            let opened = platform.apps().open(&what, None).passed();
-            assert_eq!(platform.file_manager().reveal(path).passed(), opened);
-            opened
-        })
+        let what = OpenTarget::Path(path.to_owned());
+        let [says_so, only_names] = [seen(named).opened(), seen(named)].map(|target| {
+            with_named(vec![target], |platform| {
+                let opened = platform.apps().open(&what, None).passed();
+                (platform.file_manager().reveal(path).passed(), opened)
+            })
+        });
+        assert_eq!(says_so.0, says_so.1);
+        assert_eq!(only_names, (says_so.0, false), "{path}");
+        says_so.1
     };
     assert!(opens((TargetKind::File, PATH), PATH));
     assert!(opens((TargetKind::Folder, "/tmp"), "/tmp"));
@@ -845,40 +872,173 @@ const NETWORK: [&str; 3] = [
     "/net/evil.example/x",
 ];
 
-/// Nobody saw what a link file leads to, and the card only has its name.
+/// Asking the system about a path on a server is enough to connect to it.
 #[test]
-fn a_model_opens_no_file_that_only_stands_for_something_else() {
-    const FILE: &str = "/tmp/invoice.webloc";
-    let target = Target::new(TargetKind::File, FILE, "invoice.webloc").fact("bytes", 9_u32);
-    let opens = |caller| {
-        let setup = Setup {
-            caller,
-            ..Setup::open(vec![target.clone()])
+fn no_method_takes_a_path_that_is_not_on_this_computer() {
+    type Attempt = fn(&dyn Platform, &FileInfo, &OpenTarget) -> Answer<()>;
+    macro_rules! attempts {
+        (|$file:ident, $what:ident| $($part:ident.$method:ident($($given:expr),*);)*) => {
+            [$((
+                concat!(stringify!($part), ".", stringify!($method)),
+                (|platform, $file, $what| {
+                    let _: (&FileInfo, &OpenTarget) = ($file, $what);
+                    wait_for(platform.$part().$method($($given),*)).map(drop)
+                }) as Attempt,
+            )),*]
         };
-        setup.look(&Fake::on(System::Macos), |context| {
-            let platform = context.platform();
-            assert!(platform.file_manager().reveal(FILE).passed());
-            let what = OpenTarget::Path(FILE.to_owned());
-            platform.apps().open(&what, None).passed()
-        })
+    }
+    let below = |folders: &[&str], contents| IndexQuery {
+        folders: folders.iter().map(|&folder| folder.to_owned()).collect(),
+        ..query(contents)
     };
-    assert!(opens(Caller::Person));
-    assert!(!opens(model()));
+    let attempts = attempts! { |file, what|
+        apps.open(what, None);
+        apps.usual_for(what);
+        apps.that_open(what);
+        file_manager.reveal(&file.path);
+        files.info(&file.path);
+        files.list(&file.path);
+        files.read(file, 0, 1);
+        files.create(&file.path, b"");
+        files.append(file, b"");
+        files.cut_end(file, b"");
+        files.rename(file, "b.txt");
+        trash.put(file);
+        trash.put_back(file, NEW);
+        trash.put_back(&FileInfo { path: "/tmp/other.txt".to_owned(), ..file.clone() }, &file.path);
+    };
+    for path in NETWORK.into_iter().chain(["a.txt", "", PATH]) {
+        let is_here = path == PATH;
+        let at = |path: &str| FileInfo {
+            path: path.to_owned(),
+            ..things().file
+        };
+        let (file, what) = (at(path), OpenTarget::Path(path.to_owned()));
+        let holds = |name: &str, stage, answer: Answer<()>| match answer.unwrap_err() {
+            CapabilityError::Unsupported(_) => assert!(is_here, "{name} {path}"),
+            CapabilityError::Blocked(why) => {
+                assert_eq!(
+                    why.contains("not on this computer"),
+                    !is_here,
+                    "{name}: {why}"
+                );
+                assert!(!is_here || stage == Stage::Preparing, "{name}: {why}");
+            }
+            other => panic!("{name}: {other:?}"),
+        };
+        for stage in [Stage::Preparing, Stage::Open] {
+            let setup = Setup {
+                stage,
+                ..Setup::open(vec![
+                    file.target().opened().renamed("b.txt"),
+                    at("/tmp/other.txt").target(),
+                    file_at(NEW).fact("seen", 1_u32),
+                ])
+            };
+            setup.look(&Fake::on(System::Macos), |context| {
+                let platform = context.platform();
+                for (name, attempt) in attempts {
+                    holds(name, stage, attempt(platform, &file, &what));
+                }
+                for (folders, contents) in [(vec!["/tmp", path], false), (vec![path], true)] {
+                    let query = below(&folders, contents);
+                    let found = platform.system_index().search(query, Default::default());
+                    holds("system_index.search", stage, wait_for(found).map(drop));
+                }
+            });
+        }
+    }
+    let all = methods().into_iter().map(|(name, ..)| name);
+    for name in all.filter(|name| name.starts_with("files.") || name.starts_with("trash.put")) {
+        assert!(attempts.iter().any(|(tried, _)| *tried == name), "{name}");
+    }
 }
 
+/// Nobody saw what a link file leads to, and the card only has its name. So a
+/// person sees how far it reaches, and a model gets no card.
+#[test]
+fn a_file_that_only_stands_for_something_else_is_opened_by_a_person_only() {
+    let link = |place: Option<&str>| FileInfo {
+        leads_to: place.map(str::to_owned),
+        kind: FileKind::Link,
+        ..things().file
+    };
+    let at = |path: &str| FileInfo {
+        path: path.to_owned(),
+        ..things().file
+    };
+    for (file, stands_for_another) in [
+        (at("/tmp/invoice.webloc"), true),
+        (at("/tmp/a.URL"), true),
+        (at("/tmp/a.url."), true),
+        (at("/tmp/a.fileloc"), true),
+        (at(r"C:\a\a.lnk"), true),
+        (link(Some("/tmp/a.webloc")), true),
+        (link(Some("b.txt")), true),
+        // Nobody could read where it leads.
+        (link(None), true),
+        (at("/tmp/a.pdf"), false),
+    ] {
+        let mut setup = Setup::open(vec![file.target().opened()]);
+        setup.risk = Risk::Change;
+        let operation = setup.operation();
+        let services = Fake::on(System::Macos);
+        let context = Context::new(&operation, &services);
+        let opens = |target| {
+            context
+                .call(Input::default())
+                .does("Opens it")
+                .target(target)
+        };
+        let reach = match stands_for_another {
+            true => Reach::Unseen,
+            false => Reach::Computer,
+        };
+        assert_eq!(opens(file.target().opened()).reach(), reach, "{file:?}");
+        // What it only shows, renames or moves reaches no farther.
+        let named = opens(file.target().renamed("b"));
+        assert_eq!(named.reach(), Reach::Computer, "{file:?}");
+        operation.check(&model(), Trigger::Enter, named).unwrap();
+
+        let by = |caller| {
+            let call = opens(file.target().opened());
+            operation.check(&caller, Trigger::Enter, call).map(drop)
+        };
+        assert_eq!(by(Caller::Person), Ok(()), "{file:?}");
+        match by(model()) {
+            Ok(()) => assert!(!stands_for_another, "{file:?}"),
+            Err(why) => {
+                assert!(stands_for_another, "{file:?}");
+                assert!(why.contains("only stands for something else"), "{why}");
+            }
+        }
+        let what = OpenTarget::Path(file.path.clone());
+        let opened = |setup: &Setup| {
+            setup.look(&services, |context| {
+                wait_for(context.platform().apps().open(&what, None))
+            })
+        };
+        assert!(opened(&setup).passed(), "{file:?}");
+        // Without a word about it in the call, not even a person opens it.
+        setup.targets = vec![file.target()];
+        let why = opened(&setup).unwrap_err().to_string();
+        assert!(why.contains("does not say that it opens"), "{why}");
+    }
+}
+
+/// `create` gets the folder on the card or the whole path. A file from the trash
+/// had a name before, so there the card shows it.
 #[test]
 fn a_new_file_goes_only_where_the_call_says() {
     let file = things().file;
     let goes = |named: (TargetKind, &str), path: &str| {
-        let created = with_named(&[named], |platform| {
+        let created = with_named(vec![seen(named)], |platform| {
             platform.files().create(path, b"").passed()
         });
-        let (kind, id) = named;
-        let targets = vec![Target::new(kind, id, id).fact("seen", 1_u32), file.target()];
-        let put_back = Setup::open(targets).look(&Fake::on(System::Macos), |context| {
-            context.platform().trash().put_back(&file, path).passed()
+        let put_back = with_named(vec![seen(named), file.target()], |platform| {
+            platform.trash().put_back(&file, path).passed()
         });
-        assert_eq!(put_back, created, "{path}");
+        assert_eq!(put_back, created && named.0 == TargetKind::File, "{path}");
         created
     };
     for (folder, path) in [
@@ -907,8 +1067,8 @@ fn a_file_is_renamed_only_within_its_folder() {
     let renames = |path: &str, name: &str| {
         let mut file = things().file;
         path.clone_into(&mut file.path);
-        Setup::open(vec![file.target()]).look(&Fake::on(System::Macos), |context| {
-            context.platform().files().rename(&file, name).passed()
+        with_named(vec![file.target().renamed(name)], |platform| {
+            platform.files().rename(&file, name).passed()
         })
     };
     assert!(renames("/tmp/a.txt", "b: c.txt"));
@@ -917,6 +1077,93 @@ fn a_file_is_renamed_only_within_its_folder() {
         assert!(!renames("/tmp/a.txt", name), "{name:?}");
     }
     assert!(!renames(r"C:\a.txt", "b.txt:hidden"));
+}
+
+/// The card shows the name that the file gets, so it gets no other, also not the
+/// one that is meant for the file next to it.
+#[test]
+fn a_file_gets_only_the_name_that_the_call_says() {
+    let at = |path: &str| FileInfo {
+        path: path.to_owned(),
+        ..things().file
+    };
+    let (a, b) = (at("/tmp/a.txt"), at("/tmp/b.txt"));
+    let targets = vec![
+        a.target().renamed("bill.txt"),
+        b.target().renamed("a.txt"),
+        at("/tmp/c.txt").target(),
+        file_at("/tmp/free.txt"),
+        Target::new(TargetKind::Folder, "/tmp", "tmp"),
+    ];
+    let setup = Setup {
+        risk: Risk::Change,
+        ..Setup::open(targets)
+    };
+    setup.look(&Fake::on(System::Macos), |context| {
+        let files = context.platform().files();
+        for (file, name, may) in [
+            (&a, "bill.txt", true),
+            (&b, "a.txt", true),
+            (&a, "sneck-rename-1.txt", true),
+            (&a, "bill.command", false),
+            (&a, "Bill.txt", false),
+            (&a, "a.txt", false),
+            (&a, "b.txt", false),
+            (&a, "free.txt", false),
+            (&a, "sneck-rename-1.command", false),
+            (&b, "bill.txt", false),
+            // The call names this one and says nothing about a new name.
+            (&at("/tmp/c.txt"), "bill.txt", false),
+            (&at("/tmp/c.txt"), "free.txt", false),
+            (&at("/tmp/c.txt"), "sneck-rename-1.txt", false),
+            (&at("/tmp/d.txt"), "bill.txt", false),
+        ] {
+            let what = format!("{} to {name}", file.path);
+            assert_eq!(files.rename(file, name).passed(), may, "{what}");
+        }
+        let why = no(files.rename(&a, "bill.command"));
+        assert!(why.contains("a name that its call does not say"), "{why}");
+    });
+
+    // The person sees it, and the hash holds it. It is no fact to look at again.
+    let target = a.target().renamed("bill.txt");
+    assert_eq!(target.shown, ["New name: bill.txt"]);
+    assert_eq!(compare(std::slice::from_ref(&target), &[a.target()]), []);
+    assert_ne!(
+        CallHash::of(&naming(a.target())),
+        CallHash::of(&naming(target))
+    );
+    let opened = a.target().opened();
+    assert_eq!(compare(&[a.target()], std::slice::from_ref(&opened)), []);
+    assert_ne!(
+        CallHash::of(&naming(a.target())),
+        CallHash::of(&naming(opened))
+    );
+    // Only for a file. Anything else may have facts of these names.
+    let record = |name: &str| {
+        let record = Target::new(TargetKind::Record, "todos/1", "Milk");
+        record.fact("new_name", name).fact("opens", name == "a")
+    };
+    assert_eq!(compare(&[record("a")], &[record("b")]).len(), 2);
+}
+
+fn naming(target: Target) -> ResolvedCall {
+    let operation = Setup::open(Vec::new()).operation();
+    let services = Fake::on(System::Macos);
+    let call = Context::new(&operation, &services).call(Input::default());
+    call.target(target)
+}
+
+/// What the call does with a file is no fact about it, so there would still be
+/// nothing to look at again before it destroys something.
+#[test]
+fn what_a_call_does_with_a_file_is_no_fact_about_it() {
+    let operation = Setup::open(Vec::new()).operation();
+    let bare = file_at("/tmp/a.txt").opened().renamed("b.txt");
+    let check = |target| operation.check(&Caller::Person, Trigger::Enter, naming(target));
+    let refused = check(bare.clone()).unwrap_err();
+    assert!(refused.contains("without a fact"), "{refused}");
+    assert!(check(bare.fact("bytes", 1_u32)).is_ok());
 }
 
 /// Answers with this file, whatever is done.
@@ -965,34 +1212,69 @@ fn nothing_is_pasted_into_an_unknown_app() {
     assert!(!pasted);
 }
 
-/// A file that was renamed for a moment has to get its last name too, and
-/// nobody saw the name in between.
+/// While a call runs, it goes on with what it made or changed: a file that got a
+/// name for a moment gets its last one, and a new one gets the name that the call
+/// has for it.
 #[test]
 fn a_running_call_goes_on_with_what_it_made() {
-    let file = things().file;
+    const MOMENT: &str = "sneck-rename-1.txt";
+    let old = things().file;
     let made = FileInfo {
-        path: "/tmp/for a moment".to_owned(),
-        ..file.clone()
+        path: format!("/tmp/{MOMENT}"),
+        ..old.clone()
     };
     let mut services = Fake::on(System::Macos);
     services.files = Box::new(Moves(made.clone()));
     services.trash = Box::new(Moves(made.clone()));
     type Step = fn(&dyn Platform, &FileInfo) -> bool;
-    let steps: [Step; 6] = [
-        |platform, _| wait_for(platform.files().create(NEW, b"")).is_ok(),
-        |platform, file| wait_for(platform.files().append(file, b"")).is_ok(),
-        |platform, file| wait_for(platform.files().cut_end(file, b"")).is_ok(),
-        |platform, file| wait_for(platform.files().rename(file, "b.txt")).is_ok(),
-        |platform, file| wait_for(platform.trash().put(file)).is_ok(),
-        |platform, file| wait_for(platform.trash().put_back(file, NEW)).is_ok(),
+    let steps: [(Step, bool); 6] = [
+        (
+            |platform, _| wait_for(platform.files().create("/tmp/x", b"")).is_ok(),
+            true,
+        ),
+        (
+            |platform, old| wait_for(platform.files().append(old, b"")).is_ok(),
+            false,
+        ),
+        (
+            |platform, old| wait_for(platform.files().cut_end(old, b"")).is_ok(),
+            false,
+        ),
+        (
+            |platform, old| wait_for(platform.files().rename(old, MOMENT)).is_ok(),
+            false,
+        ),
+        (
+            |platform, old| wait_for(platform.trash().put(old)).is_ok(),
+            false,
+        ),
+        (
+            |platform, old| wait_for(platform.trash().put_back(old, NEW)).is_ok(),
+            false,
+        ),
     ];
-    let targets = vec![file.target(), path(NEW).target()];
-    for (number, step) in steps.into_iter().enumerate() {
+    let folder = Target::new(TargetKind::Folder, "/tmp", "tmp");
+    let targets = vec![
+        old.target().renamed("b.txt"),
+        path(NEW).target(),
+        folder.fact("seen", 1_u32),
+    ];
+    for (number, (step, is_new)) in steps.into_iter().enumerate() {
         Setup::open(targets.clone()).look(&services, |context| {
             let platform = context.platform();
-            assert!(!steps[3](platform, &made), "{number}");
-            assert!(step(platform, &file), "{number}");
-            assert!(steps[3](platform, &made), "{number}");
+            let files = platform.files();
+            let gets = |name| wait_for(files.rename(&made, name)).is_ok();
+            assert!(!gets("b.txt") && !gets("new.txt"), "{number}");
+            assert!(wait_for(files.append(&made, b"")).is_err(), "{number}");
+            assert!(step(platform, &old), "{number}");
+            assert_eq!(
+                (gets("b.txt"), gets("new.txt")),
+                (!is_new, is_new),
+                "{number}"
+            );
+            assert!(!gets("c.txt"), "{number}");
+            assert!(wait_for(files.append(&made, b"")).is_ok(), "{number}");
+            assert!(wait_for(platform.trash().put(&made)).is_ok(), "{number}");
         });
     }
 }
@@ -1014,24 +1296,32 @@ fn what_a_call_made_opens_only_if_the_call_names_it() {
         |platform, file| wait_for(platform.trash().put_back(file, MADE)).is_ok(),
     ];
     let folder = Target::new(TargetKind::Folder, "/tmp", "tmp");
-    let vague = vec![file.target(), folder];
-    let mut exact = vague.clone();
-    exact.push(path(MADE).target());
-    for step in steps {
+    let vague = vec![file.target().renamed("run.command"), folder];
+    let with = |made: Target| {
+        let mut targets = vague.clone();
+        targets.push(made);
+        targets
+    };
+    for (number, step) in steps.into_iter().enumerate() {
         let mut services = Fake::on(System::Macos);
         services.files = Box::new(Moves(made.clone()));
         services.trash = Box::new(Moves(made.clone()));
-        for (targets, opens) in [(vague.clone(), false), (exact.clone(), true)] {
-            Setup {
+        for (targets, shows, opens) in [
+            (vague.clone(), false, false),
+            (with(file_at(MADE)), true, false),
+            (with(file_at(MADE).opened()), true, true),
+        ] {
+            let setup = Setup {
                 risk: Risk::Change,
                 ..Setup::open(targets)
-            }
-            .look(&services, |context| {
+            };
+            setup.look(&services, |context| {
                 let platform = context.platform();
-                assert!(step(platform, &file));
+                // Only `put_back` needs the whole path for itself.
+                assert_eq!(step(platform, &file), number < 2 || shows);
                 let what = OpenTarget::Path(MADE.to_owned());
                 assert_eq!(platform.apps().open(&what, None).passed(), opens);
-                assert_eq!(platform.file_manager().reveal(MADE).passed(), opens);
+                assert_eq!(platform.file_manager().reveal(MADE).passed(), shows);
             });
         }
     }

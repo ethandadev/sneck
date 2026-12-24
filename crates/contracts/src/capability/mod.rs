@@ -47,7 +47,9 @@ pub use clipboard::{Clipboard, ClipboardContents, ClipboardMarks, Copied, CopyPr
 pub use computer::{Battery, Computer, ComputerDetails, Disk};
 pub use drives::{Drive, Drives, Volume};
 pub use file_manager::{FileManager, FrontFolder};
-pub use files::{FileInfo, FileKind, Files, is_link_file, is_local_path};
+pub use files::{
+    FileInfo, FileKind, Files, MOMENT_NAME, is_link_file, is_local_path, is_moment_name,
+};
 pub use hotkeys::{HotkeyId, Hotkeys, KeyCombo, Modifier, OnPress};
 pub use lock::{Lock, LockState};
 pub use login_item::{LoginItem, LoginItemState};

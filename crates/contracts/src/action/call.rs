@@ -73,17 +73,18 @@ pub enum Needs {
 
 impl ResolvedCall {
     /// How far this one call reaches. It can stop short of what the registry
-    /// allows, for example when today's rates are already here.
+    /// allows, for example when today's rates are already here. Only a file that
+    /// it opens can take it farther, if that file stands for something else.
     pub fn reach(&self) -> Reach {
         if self.operation.extension.is_some() {
             return Reach::Unseen;
         }
-        let links = self
-            .targets
-            .iter()
-            .filter(|target| target.kind == TargetKind::Link)
-            .map(|target| LinkKind::of(&target.id).map_or(Reach::Unseen, LinkKind::reach));
-        links.fold(reach(self.risk, !self.sends.is_empty()), Reach::max)
+        let opens = self.targets.iter().map(|target| match target.kind {
+            TargetKind::Link => LinkKind::of(&target.id).map_or(Reach::Unseen, LinkKind::reach),
+            _ if target.opens_a_stand_in() => Reach::Unseen,
+            _ => Reach::None,
+        });
+        opens.fold(reach(self.risk, !self.sends.is_empty()), Reach::max)
     }
 
     pub fn needs(&self) -> Needs {

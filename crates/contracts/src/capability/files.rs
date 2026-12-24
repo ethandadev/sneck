@@ -13,7 +13,8 @@ pub struct FileInfo {
     pub id: Option<String>,
     /// How many paths lead to this same file.
     pub links: u32,
-    /// Where a link leads, as it is written in the link.
+    /// Where a link leads, as it is written in the link. Nothing for a link that
+    /// does not tell, and for everything else.
     pub leads_to: Option<String>,
     /// A folder that the system shows as one file, such as a Mac app.
     pub package: bool,
@@ -53,8 +54,8 @@ impl FileInfo {
         if let Some(id) = &self.id {
             target = target.fact("id", id.as_str());
         }
-        if let Some(place) = &self.leads_to {
-            target = target.fact("leads_to", place.as_str());
+        if self.kind == FileKind::Link || self.leads_to.is_some() {
+            target = target.fact("leads_to", self.leads_to.as_deref().unwrap_or_default());
         }
         target
     }
@@ -106,6 +107,10 @@ fn is_below_net(parts: &[&str]) -> bool {
 /// script or a folder on a server. Nobody sees where it leads before it opens,
 /// so a row that opens one says `Reach::Unseen`, and a step of a model opens
 /// none.
+///
+/// The same goes for every `FileKind::Link`, whatever its name, because the place
+/// where it leads can be another one of these. To open what is there, ask for the
+/// info of that place and name it instead.
 pub fn is_link_file(path: &str) -> bool {
     const KNOWN: [&str; 9] = [
         "appref-ms",
@@ -126,11 +131,30 @@ pub fn is_link_file(path: &str) -> bool {
     KNOWN.contains(&ending.as_str()) || ending.ends_with("loc")
 }
 
+/// How a name starts that a file has only for a moment, for example while two
+/// files swap their names.
+pub const MOMENT_NAME: &str = "sneck-rename-";
+
+/// Whether a call that renames the file at `path` may give it this name first,
+/// although the card does not show it: `MOMENT_NAME`, then letters, digits and
+/// `-`, and then the ending that the file has already, or none.
+///
+/// The operation gives it its real name in the same run. It saves both names
+/// before, so that `at_start` can repair what a crash left behind.
+pub fn is_moment_name(name: &str, path: &str) -> bool {
+    name.strip_prefix(MOMENT_NAME).is_some_and(|rest| {
+        let (number, ending) = rest.split_at(rest.find('.').unwrap_or(rest.len()));
+        let is_plain = |one: u8| one.is_ascii_alphanumeric() || one == b'-';
+        !number.is_empty() && number.bytes().all(is_plain) && path.ends_with(ending)
+    })
+}
+
 /// Files by their full path.
 ///
-/// - No method follows a path that `is_local_path` refuses, and none downloads
-///   anything. For a file that is only in the cloud, `read` answers `Blocked`,
-///   and so does `info` if it cannot tell without a download.
+/// - No method follows a path that `is_local_path` refuses. The guard holds every
+///   operation to that too, in every method that takes a path.
+/// - None downloads anything. For a file that is only in the cloud, `read` answers
+///   `Blocked`, and so does `info` if it cannot tell without a download.
 /// - Nothing here ever replaces a file. If the name is taken, the answer is
 ///   `Blocked`.
 /// - A method that takes a `FileInfo` compares the id, kind, size and time once
@@ -170,7 +194,9 @@ pub trait Files: Send + Sync {
         unsupported_later()
     }
 
-    /// Renames a file within its folder.
+    /// Renames a file within its folder. The call has it as `Target::renamed` with
+    /// this name, or this is a `MOMENT_NAME` before that. A file that the call
+    /// itself made gets the name whose full path the call has as a target.
     fn rename<'a>(&'a self, _file: &'a FileInfo, _name: &'a str) -> Later<'a, FileInfo> {
         unsupported_later()
     }
