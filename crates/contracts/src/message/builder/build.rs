@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::message::{Message, Method, Party, Request};
-use crate::names::{CommandName, ExtensionId};
+use crate::names::{CommandName, ExtensionId, FileHash};
 use crate::system::System;
 use crate::value::Json;
 
@@ -23,6 +23,22 @@ pub struct BuildExtension {
     /// An empty folder for the result.
     pub output: String,
     pub system: System,
+    /// The builder compiles no Swift and no Rust. For code that imports a part
+    /// that is not here it adds a warning, and calling that part fails.
+    pub prebuilt: Vec<PrebuiltPart>,
+}
+
+/// A part in Swift or Rust that was built beforehand for this system.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct PrebuiltPart {
+    /// The folder of its code inside `source`, with `/` between names and none at
+    /// either end. An import such as `swift:../swift/Reminders` leads there,
+    /// starting from the file with the import.
+    pub folder: String,
+    /// The built file, as a full path. The builder copies it to the output, and
+    /// builds nothing if it does not have this hash.
+    pub file: String,
+    pub hash: FileHash,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -45,6 +61,9 @@ pub struct BuiltTool {
     pub description: Option<String>,
     /// A JSON Schema of its input, read from the types in the source.
     pub input: Json,
+    /// It has a question of its own for the person. Sneck does not show that one,
+    /// because the approval card asks before every tool.
+    pub asks: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

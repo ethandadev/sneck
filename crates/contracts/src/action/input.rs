@@ -24,7 +24,8 @@ pub struct InputField {
     /// Used when nothing was given.
     #[serde(default)]
     pub default: Option<Value>,
-    /// May stay empty. An operation without it and without a default cannot run.
+    /// May stay empty, and a list without entries is empty. An operation without
+    /// it and without a default cannot run.
     #[serde(default)]
     pub optional: bool,
     /// Where the launcher looks, in this order, while the person has typed
@@ -104,6 +105,9 @@ pub enum InputSource {
     Files,
     /// The model wrote it.
     Assistant,
+    /// An earlier step of the same action found it, for example the file that an
+    /// undo is about or the link behind a button.
+    Earlier,
     Default,
 }
 
@@ -178,6 +182,11 @@ fn wrong(name: &str, found: Option<&Value>) -> Problem {
 impl InputField {
     pub(super) fn accept(&self, input: &mut Input) -> Result<(), Problem> {
         self.read_text(input);
+        let given = input.values.get(&self.name);
+        if given.is_some_and(|value| self.is_empty(value)) {
+            input.values.remove(&self.name);
+            input.sources.remove(&self.name);
+        }
         if !input.values.contains_key(&self.name) {
             return match &self.default {
                 Some(value) => {
@@ -202,20 +211,13 @@ impl InputField {
     }
 
     /// A field of a form gives text, also where the operation wants a number
-    /// or a list. An empty one means that nothing was typed.
+    /// or a list.
     fn read_text(&self, input: &mut Input) {
         let Some(Value::Text(text)) = input.values.get(&self.name) else {
             return;
         };
         let text = text.trim();
         let read = match self.accepts {
-            FieldKind::Integer { .. } | FieldKind::Decimal | FieldKind::Choice { .. }
-                if text.is_empty() =>
-            {
-                input.values.remove(&self.name);
-                input.sources.remove(&self.name);
-                return;
-            }
             FieldKind::Integer { .. } if is_decimal(text) => text.parse().map(Value::Integer).ok(),
             FieldKind::Decimal => Some(text.into()),
             FieldKind::Texts { .. } => {
@@ -226,6 +228,17 @@ impl InputField {
         };
         if let Some(value) = read {
             input.values.insert(self.name.clone(), value);
+        }
+    }
+
+    /// Whether this value says nothing, as an empty field of a form does. An
+    /// empty text is something for a text only.
+    fn is_empty(&self, value: &Value) -> bool {
+        match (&self.accepts, value) {
+            (FieldKind::Text { .. } | FieldKind::Flag, _) => false,
+            (_, Value::Text(text)) => text.trim().is_empty(),
+            (_, Value::List(items)) => items.is_empty(),
+            _ => false,
         }
     }
 

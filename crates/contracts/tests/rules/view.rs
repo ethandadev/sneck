@@ -1,16 +1,29 @@
 use proptest::prelude::*;
-use sneck_contracts::names::ActionId;
+use sneck_contracts::names::{ActionId, CommandName, ExtensionId, HandlerId};
 use sneck_contracts::problem::Problem;
 use sneck_contracts::view::{
-    ActionPanel, DEEPEST_NODE, Detail, Element, Empty, Form, List, ListItem, LoadState, MOST_NODES,
-    Metadata, Node, NodeId, PanelMenu, PanelSection, Part, Section, View, ViewChange, ViewError,
-    ViewOwner,
+    ActionPanel, Alert, Checkbox, DEEPEST_MENU, DateField, Detail, Dropdown, Element, Empty, Field,
+    FilePicker, Form, FormText, LARGEST_PICTURE, List, ListItem, LoadState, MOST_NODES,
+    MarkdownPicture, Metadata, Node, NodeId, PanelMenu, PanelSection, Part, Picture, PictureSource,
+    PictureType, Section, TagPicker, TextField, View, ViewChange, ViewError, ViewOwner,
 };
 
 fn own() -> ViewOwner {
     ViewOwner::Action {
         action: ActionId::fixed("clean-a-link"),
     }
+}
+
+fn extension() -> ViewOwner {
+    ViewOwner::Extension {
+        extension: ExtensionId::fixed("http.cat"),
+        command: CommandName::fixed("index"),
+    }
+}
+
+/// What a window with nothing in it makes of this view.
+fn check(view: &View, owner: &ViewOwner) -> Result<(), ViewError> {
+    View::default().apply(&View::default().changes_to(view), owner)
 }
 
 fn row(key: &str) -> Element {
@@ -33,6 +46,7 @@ fn menu() -> PanelMenu {
         keys: None,
         filters: false,
         loading: false,
+        selected: false,
         on_open: None,
         on_search: None,
     }
@@ -120,6 +134,14 @@ fn a_bad_update_changes_nothing() {
             vec![ViewChange::Focus { id: missing }],
             ViewError::UnknownNode(missing),
         ),
+        (
+            vec![ViewChange::Reset { id: missing }],
+            ViewError::UnknownNode(missing),
+        ),
+        (
+            vec![ViewChange::Reset { id: NodeId(1) }],
+            ViewError::NoField(NodeId(1)),
+        ),
         (vec![node(0, list(), &[9])], ViewError::UnknownNode(missing)),
         (
             vec![node(5, item(), &[]), roots(&[5])],
@@ -143,7 +165,7 @@ fn a_bad_update_changes_nothing() {
                 child: NodeId(1),
             },
         ),
-        // Only menus can form a circle, because a section of one can hold more.
+        // Only menus can form a circle, because a menu can hold more of them.
         (
             vec![
                 node(0, list(), &[1]),
@@ -182,22 +204,194 @@ fn a_view_has_a_size_limit() {
     assert_eq!(rows(MOST_NODES), Err(ViewError::TooLarge));
 }
 
+/// The way down is shown in one line, and more than three do not fit there.
 #[test]
-fn a_menu_inside_a_menu_ends_at_the_deepest_node() {
-    let nested = |menus: usize| {
+fn menus_go_three_deep() {
+    let nested = |menus: usize, in_sections: bool| {
         let mut inner = Element::from(PanelSection::default());
         for _ in 0..menus {
-            let menu = Element::from(menu()).child(inner);
-            inner = Element::from(PanelSection::default()).child(menu);
+            inner = Element::from(menu()).child(inner);
+            if in_sections {
+                inner = Element::from(PanelSection::default()).child(inner);
+            }
         }
         let panel = Element::from(ActionPanel::default()).child(inner);
-        let view = View::from(Element::from(Detail::default()).child(panel));
-        View::default().apply(&View::default().changes_to(&view), &own())
+        let page = Element::from(Detail::default()).child(panel);
+        check(&page.into(), &own())
     };
-    // The page, its panel and a section, then two for each menu.
-    let fits = (DEEPEST_NODE - 3) / 2;
-    assert_eq!(nested(fits), Ok(()));
-    assert_eq!(nested(fits + 1), Err(ViewError::TooLarge));
+    for in_sections in [false, true] {
+        assert_eq!(nested(DEEPEST_MENU, in_sections), Ok(()));
+        let refused = nested(DEEPEST_MENU + 1, in_sections);
+        assert_eq!(refused, Err(ViewError::DeepMenu));
+    }
+    // Next to each other there can be more.
+    let menus = (0..=DEEPEST_MENU).map(|_| menu().into());
+    let panel = Element::from(ActionPanel::default()).children(menus);
+    let page = Element::from(Detail::default()).child(panel);
+    assert_eq!(check(&page.into(), &own()), Ok(()));
+}
+
+#[test]
+fn a_reset_is_for_a_field_that_is_there() {
+    let field = || Field::new("name", "Name");
+    let fields = [
+        Element::from(Checkbox {
+            field: field(),
+            text: "Yes".to_owned(),
+            value: None,
+            default: None,
+        }),
+        Element::from(DateField {
+            field: field(),
+            value: None,
+            default: None,
+            with_time: false,
+            earliest: None,
+            latest: None,
+        }),
+        Element::from(Dropdown {
+            field: field(),
+            value: None,
+            default: None,
+            search: None,
+            loading: false,
+        }),
+        Element::from(FilePicker {
+            field: field(),
+            value: None,
+            default: None,
+            files: true,
+            folders: false,
+            several: false,
+            hidden_files: false,
+        }),
+        Element::from(TagPicker {
+            field: field(),
+            value: None,
+            default: None,
+            hint: None,
+        }),
+        Element::from(TextField {
+            field: field(),
+            value: None,
+            default: None,
+            hint: None,
+            lines: false,
+            secret: false,
+            markdown: false,
+        }),
+    ];
+    let count = u32::try_from(fields.len()).unwrap();
+    let text = FormText {
+        title: None,
+        text: "Between the fields".to_owned(),
+    };
+    let form = Element::from(Form::default()).children(fields).child(text);
+    let mut view = View::from(form);
+    let before = view.clone();
+    let mut reset = |id: u32| view.apply(&[ViewChange::Reset { id: NodeId(id) }], &own());
+    for id in 1..=count {
+        assert_eq!(reset(id), Ok(()));
+    }
+    let words = count + 1;
+    assert_eq!(reset(words), Err(ViewError::NoField(NodeId(words))));
+    // The fields themselves are as they were, so nothing has to be sent back.
+    assert_eq!(view, before);
+}
+
+fn web(url: &str) -> PictureSource {
+    PictureSource::Web {
+        url: url.to_owned(),
+    }
+}
+
+fn in_markdown(source: PictureSource) -> MarkdownPicture {
+    MarkdownPicture {
+        picture: source.into(),
+        width: Some(250),
+        height: None,
+    }
+}
+
+#[test]
+fn a_picture_inside_a_view_has_a_size_limit() {
+    let draw = |base64: String| {
+        let data = PictureSource::Data {
+            media_type: PictureType::Png,
+            base64,
+        };
+        check(
+            &Element::from(Detail {
+                pictures: vec![in_markdown(data)],
+                ..Detail::default()
+            })
+            .into(),
+            &own(),
+        )
+    };
+    // Four digits are three bytes, and 256 KiB is one byte more than that.
+    let digits = LARGEST_PICTURE / 3 * 4;
+    assert_eq!(draw("A".repeat(digits) + "AA=="), Ok(()));
+    for bad in ["AAA=", "AAAA", "AA\n="] {
+        let refused = draw("A".repeat(digits) + bad);
+        assert_eq!(refused, Err(ViewError::PictureData), "{bad}");
+    }
+}
+
+/// Without this a window could have the launcher read any file or call any
+/// address.
+#[test]
+fn a_window_gets_only_the_pictures_of_its_view() {
+    let file = |path: &str| PictureSource::File {
+        path: path.to_owned(),
+    };
+    let everywhere = Picture {
+        dark_source: Some(file("/tmp/dark.png")),
+        fallback: Some(file("/tmp/spare.png")),
+        ..Picture::from(file("/tmp/light.png"))
+    };
+    let markdown = "![a](https://example.com/a.png) ![b](sneck-picture:/0)";
+    let page = |loads_pictures| {
+        let detail = Detail {
+            markdown: Some(markdown.to_owned()),
+            pictures: vec![in_markdown(file("/tmp/b.png"))],
+            loads_pictures,
+            ..Detail::default()
+        };
+        let item = ListItem {
+            picture: Some(everywhere.clone()),
+            ..ListItem::default()
+        };
+        let list = Element::from(List::default()).child(Element::from(item).child(detail));
+        View {
+            alert: Some(Alert {
+                picture: Some(file("/tmp/alert.png").into()),
+                title: "Sure?".to_owned(),
+                text: None,
+                yes: "Yes".to_owned(),
+                no: "No".to_owned(),
+                yes_is_danger: false,
+                can_remember: false,
+                on_answer: HandlerId::fixed("h1"),
+            }),
+            ..View::from(list)
+        }
+    };
+    let view = page(true);
+    assert_eq!(check(&view, &extension()), Ok(()));
+    for name in ["light", "dark", "spare", "b", "alert"] {
+        assert!(view.shows(&file(&format!("/tmp/{name}.png"))), "{name}");
+    }
+    assert!(view.shows(&web("https://example.com/a.png")));
+    for other in [
+        web(""),
+        web("https://example.com/b.png"),
+        file("/tmp/a.png"),
+        file("https://example.com/a.png"),
+    ] {
+        assert!(!view.shows(&other), "{other:?}");
+    }
+    assert!(!page(false).shows(&web("https://example.com/a.png")));
 }
 
 fn any_view() -> impl Strategy<Value = View> {
@@ -208,7 +402,7 @@ fn any_view() -> impl Strategy<Value = View> {
     let section = prop::collection::vec(any_row.clone(), 0..4)
         .prop_map(|rows| Element::from(Section::default()).children(rows));
     let empty = Just(Element::from(Empty {
-        title: "Nothing".to_owned(),
+        title: Some("Nothing".to_owned()),
         text: None,
         picture: None,
     }));

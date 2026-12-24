@@ -14,19 +14,22 @@ mod panel;
 mod picture;
 
 pub use detail::{
-    Detail, Drawing, ExactText, Mark, Metadata, MetadataLink, MetadataTags, MetadataText, Notice,
-    Tag, Tone,
+    Detail, Drawing, ExactText, Mark, MarkdownPicture, Metadata, MetadataLink, MetadataTags,
+    MetadataText, Notice, Tag, Tone,
 };
 pub use event::{EventValue, Kept, KeptField, ViewEvent};
-pub use feedback::{Alert, LoadState, Toast, ToastButton, ToastKind};
+pub(crate) use feedback::few_buttons;
+pub use feedback::{Alert, LoadState, MOST_BUTTONS, StripButton, Toast, ToastButton, ToastKind};
 pub use form::{
-    Checkbox, DateField, Dropdown, DropdownItem, Field, FilePicker, Form, FormText, TagPicker,
-    TextField,
+    Checkbox, DateField, Dropdown, DropdownItem, Field, FilePicker, Form, FormLink, FormText,
+    TagPicker, TextField,
 };
 pub use grid::{Fit, Grid, GridItem, GridLayout, Inset};
 pub use list::{Accessory, Empty, Filter, List, ListItem, SearchField, Section};
-pub use panel::{ActionPanel, PanelAction, PanelMenu, PanelSection, PanelStyle};
-pub use picture::{Hue, PICTURE_SCHEME, Picture, PictureShape, PictureSource, Tint};
+pub use panel::{ActionPanel, PanelAction, PanelMenu, PanelSection, PanelStyle, PickDate};
+pub use picture::{
+    Hue, LARGEST_PICTURE, PICTURE_SCHEME, Picture, PictureShape, PictureSource, PictureType, Tint,
+};
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -105,25 +108,23 @@ pub enum Part {
 }
 
 impl Part {
-    /// Whether the launcher would fetch something from the internet to draw it.
-    fn loads_from_web(&self) -> bool {
-        let pictures = match self {
-            Self::Detail(part) => return part.loads_pictures,
-            Self::DropdownItem(part) => vec![&part.picture],
-            Self::Empty(part) => vec![&part.picture],
+    fn pictures(&self) -> Vec<&Picture> {
+        match self {
+            Self::Detail(part) => part.pictures.iter().map(|one| &one.picture).collect(),
+            Self::DropdownItem(part) => part.picture.iter().collect(),
+            Self::Empty(part) => part.picture.iter().collect(),
             Self::GridItem(part) => {
-                if part.picture.is_from_web() {
-                    return true;
-                }
-                vec![part.accessory.as_ref().map_or(&None, |one| &one.picture)]
+                let accessory = part.accessory.iter().flat_map(|one| &one.picture);
+                std::iter::once(&part.picture).chain(accessory).collect()
             }
-            Self::ListItem(part) => std::iter::once(&part.picture)
-                .chain(part.accessories.iter().map(|one| &one.picture))
-                .collect(),
-            Self::MetadataText(part) => vec![&part.picture],
-            Self::PanelAction(part) => vec![&part.picture],
-            Self::PanelMenu(part) => vec![&part.picture],
-            Self::Tag(part) => vec![&part.picture],
+            Self::ListItem(part) => {
+                let accessories = part.accessories.iter().flat_map(|one| &one.picture);
+                part.picture.iter().chain(accessories).collect()
+            }
+            Self::MetadataText(part) => part.picture.iter().collect(),
+            Self::PanelAction(part) => part.picture.iter().collect(),
+            Self::PanelMenu(part) => part.picture.iter().collect(),
+            Self::Tag(part) => part.picture.iter().collect(),
             Self::ActionPanel(_)
             | Self::Checkbox(_)
             | Self::DateField(_)
@@ -143,9 +144,20 @@ impl Part {
             | Self::PanelSection(_)
             | Self::Section(_)
             | Self::TagPicker(_)
-            | Self::TextField(_) => return false,
-        };
-        pictures.into_iter().flatten().any(Picture::is_from_web)
+            | Self::TextField(_) => Vec::new(),
+        }
+    }
+
+    fn is_field(&self) -> bool {
+        matches!(
+            self,
+            Self::Checkbox(_)
+                | Self::DateField(_)
+                | Self::Dropdown(_)
+                | Self::FilePicker(_)
+                | Self::TagPicker(_)
+                | Self::TextField(_)
+        )
     }
 
     fn may_be_root(&self) -> bool {
@@ -207,11 +219,10 @@ impl Part {
             ),
             P::Dropdown(_) => matches!(child, P::Section(_) | P::DropdownItem(_)),
             P::TagPicker(_) => matches!(child, P::DropdownItem(_)),
-            P::ActionPanel(_) => matches!(
+            P::ActionPanel(_) | P::PanelMenu(_) => matches!(
                 child,
                 P::PanelSection(_) | P::PanelAction(_) | P::PanelMenu(_)
             ),
-            P::PanelMenu(_) => matches!(child, P::PanelSection(_) | P::PanelAction(_)),
             P::PanelSection(_) => matches!(child, P::PanelAction(_) | P::PanelMenu(_)),
             P::Checkbox(_)
             | P::DateField(_)
@@ -250,7 +261,8 @@ pub struct View {
 /// Every event gets one, also when nothing changes. Only `value` of a field,
 /// `text` of a search field and `selected` depend on `generation`: where the
 /// person has changed that same thing after the event with this number, it stays
-/// as the person left it. Everywhere else they are put in place again.
+/// as the person left it. Everywhere else they are put in place again. A field
+/// that the update resets starts over in any case.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct ViewUpdate {
     pub view: ViewId,
@@ -285,6 +297,13 @@ pub enum ViewChange {
     Focus {
         id: NodeId,
     },
+    /// Starts this field over, once and after all other changes, whatever the
+    /// person typed. It shows its `value`, or else its `default`, or else
+    /// nothing, and never a draft or the value from last time. `on_change` runs
+    /// if that is not what was there.
+    Reset {
+        id: NodeId,
+    },
     State {
         state: LoadState,
     },
@@ -295,8 +314,11 @@ pub enum ViewChange {
 
 /// In all pages of a view together.
 pub const MOST_NODES: usize = 20_000;
-/// In one page, which is 1.
-pub const DEEPEST_NODE: usize = 16;
+/// Menus inside one another. The panel around them does not count.
+pub const DEEPEST_MENU: usize = 3;
+/// In one page, which is 1. No check needs it, because it follows from what each
+/// kind may hold and from `DEEPEST_MENU`, and a test says so.
+pub const DEEPEST_NODE: usize = 15;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ViewError {
@@ -308,9 +330,19 @@ pub enum ViewError {
     WrongParent { parent: NodeId, child: NodeId },
     #[error("Node {0:?} cannot be a whole page")]
     WrongRoot(NodeId),
+    #[error("Node {0:?} is reset, but it is no field")]
+    NoField(NodeId),
+    #[error("More than {DEEPEST_MENU} menus are inside one another")]
+    DeepMenu,
     #[error("Only an extension may load pictures from the internet")]
     PictureFromWeb,
-    #[error("The view has more than {MOST_NODES} nodes or is deeper than {DEEPEST_NODE}")]
+    #[error("A picture is not at a plain path on this computer")]
+    PictureElsewhere,
+    #[error("A picture belongs to another extension")]
+    PictureOfAnother,
+    #[error("A picture in the view is no base64 or has more than {LARGEST_PICTURE} bytes")]
+    PictureData,
+    #[error("The view has more than {MOST_NODES} nodes")]
     TooLarge,
 }
 
@@ -320,6 +352,7 @@ impl View {
     pub fn apply(&mut self, changes: &[ViewChange], owner: &ViewOwner) -> Result<(), ViewError> {
         let mut next = self.clone();
         let mut focused = None;
+        let mut reset = Vec::new();
         for change in changes {
             match change.clone() {
                 ViewChange::Put { node } => {
@@ -331,13 +364,18 @@ impl View {
                 }
                 ViewChange::Roots { ids } => next.roots = ids,
                 ViewChange::Focus { id } => focused = Some(id),
+                ViewChange::Reset { id } => reset.push(id),
                 ViewChange::State { state } => next.state = state,
                 ViewChange::Alert { alert } => next.alert = alert,
             }
         }
         let reached = next.check(owner)?;
-        if let Some(gone) = focused.filter(|id| !reached.contains(id)) {
+        let mut named = reset.iter().chain(&focused);
+        if let Some(&gone) = named.find(|id| !reached.contains(id)) {
             return Err(ViewError::UnknownNode(gone));
+        }
+        if let Some(&other) = reset.iter().find(|id| !next.nodes[id].part.is_field()) {
+            return Err(ViewError::NoField(other));
         }
         next.nodes.retain(|id, _| reached.contains(id));
         *self = next;
@@ -349,10 +387,11 @@ impl View {
         let may_load = matches!(owner, ViewOwner::Extension { .. });
         let mut reached = BTreeSet::new();
         let node = |id: NodeId| self.nodes.get(&id).ok_or(ViewError::UnknownNode(id));
-        let alert = self.alert.as_ref().and_then(|one| one.picture.as_ref());
-        if !may_load && alert.is_some_and(Picture::is_from_web) {
-            return Err(ViewError::PictureFromWeb);
-        }
+        let check = |picture: &Picture| {
+            let mut sources = picture.sources();
+            sources.try_for_each(|source| source.check_for(owner))
+        };
+        self.alert_picture().map_or(Ok(()), check)?;
         let mut open = Vec::new();
         for &root in &self.roots {
             if !node(root)?.part.may_be_root() {
@@ -361,13 +400,18 @@ impl View {
             if !reached.insert(root) {
                 return Err(ViewError::TwoParents(root));
             }
-            open.push((root, 1));
+            open.push((root, 0));
         }
-        while let Some((id, depth)) = open.pop() {
+        while let Some((id, menus)) = open.pop() {
             let parent = node(id)?;
-            if !may_load && parent.part.loads_from_web() {
+            let menus = menus + usize::from(matches!(parent.part, Part::PanelMenu(_)));
+            if menus > DEEPEST_MENU {
+                return Err(ViewError::DeepMenu);
+            }
+            if !may_load && matches!(&parent.part, Part::Detail(part) if part.loads_pictures) {
                 return Err(ViewError::PictureFromWeb);
             }
+            parent.part.pictures().into_iter().try_for_each(check)?;
             for &child in &parent.children {
                 if !parent.part.may_hold(&node(child)?.part) {
                     return Err(ViewError::WrongParent { parent: id, child });
@@ -375,13 +419,32 @@ impl View {
                 if !reached.insert(child) {
                     return Err(ViewError::TwoParents(child));
                 }
-                if depth == DEEPEST_NODE || reached.len() > MOST_NODES {
+                if reached.len() > MOST_NODES {
                     return Err(ViewError::TooLarge);
                 }
-                open.push((child, depth + 1));
+                open.push((child, menus));
             }
         }
         Ok(reached)
+    }
+
+    fn alert_picture(&self) -> Option<&Picture> {
+        self.alert.as_ref()?.picture.as_ref()
+    }
+
+    /// Whether a window that has this view may load the picture from the
+    /// launcher, because the view shows it. An address on the web that stands in
+    /// a Markdown counts too, letter for letter, where that may load pictures.
+    pub fn shows(&self, source: &PictureSource) -> bool {
+        let parts = || self.nodes.values().map(|node| &node.part);
+        let mut pictures = parts().flat_map(Part::pictures).chain(self.alert_picture());
+        let mut details = parts().filter_map(|part| match part {
+            Part::Detail(detail) if detail.loads_pictures => detail.markdown.as_deref(),
+            _ => None,
+        });
+        pictures.any(|picture| picture.sources().any(|one| one == source))
+            || matches!(source, PictureSource::Web { url }
+                if !url.is_empty() && details.any(|markdown| markdown.contains(url)))
     }
 
     /// The changes that turn this view into the next one.

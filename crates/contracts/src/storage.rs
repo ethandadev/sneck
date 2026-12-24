@@ -88,7 +88,9 @@ impl Backup {
 /// What to do about the database when Sneck starts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Opening {
-    /// There was never one here. Make a key, a key file and a database.
+    /// There was never one here. Make a key, a key file and a database, both
+    /// files under other names first, and give them their real names only when
+    /// both are complete. A key file that is left alone looks like lost data.
     FirstRun,
     Open(Secret),
     /// Make nothing and touch nothing. The person decides.
@@ -139,6 +141,8 @@ pub enum Collection {
     TrackedTime,
     /// The volume and microphone state before Sneck changed it.
     VolumeUndo,
+    /// The last forecast for each place.
+    Weather,
     WeatherPlaces,
 }
 
@@ -175,6 +179,7 @@ impl Collection {
         Self::ToDos,
         Self::TrackedTime,
         Self::VolumeUndo,
+        Self::Weather,
         Self::WeatherPlaces,
     ];
 
@@ -195,6 +200,7 @@ impl Collection {
             Self::ToDos => (true, Keep::UntilDeleted),
             Self::TrackedTime => (true, Keep::UntilDeleted),
             Self::VolumeUndo => (false, Keep::WhileUseful),
+            Self::Weather => (false, Keep::WhileUseful),
             Self::WeatherPlaces => (true, Keep::UntilDeleted),
         };
         CollectionRules { syncs, keep }
@@ -239,8 +245,13 @@ pub struct Record {
 impl Record {
     /// The version is a fact, so another change in the meantime stops the call.
     pub fn target(&self, collection: Collection, name: impl Into<String>) -> Target {
-        let id = format!("{collection:?}/{}", self.id);
-        Target::new(TargetKind::Record, id, name).fact("version", self.version)
+        let mut target = Self::target_of(collection, &self.id).fact("version", self.version);
+        target.name = name.into();
+        target
+    }
+
+    pub(crate) fn target_of(collection: Collection, id: &RecordId) -> Target {
+        Target::new(TargetKind::Record, format!("{collection:?}/{id}"), "")
     }
 }
 

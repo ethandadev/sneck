@@ -6,7 +6,7 @@ use ts_rs::TS;
 use crate::action::Change;
 use crate::approval::ApprovalError;
 use crate::capability::AppInfo;
-use crate::names::{FieldName, HostName};
+use crate::names::{Destination, FieldName};
 use crate::random::RandomError;
 use crate::storage::StoreError;
 use crate::system::Permission;
@@ -55,7 +55,7 @@ pub enum Problem {
     TimedOut { may_have_happened: bool },
     #[error("{message}")]
     Network {
-        host: HostName,
+        host: Destination,
         message: String,
         /// The request had already left the computer.
         sent: bool,

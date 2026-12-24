@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::{
-    ActionSpec, Caller, Input, InputField, LinkKind, Outgoing, ResolvedCall, TargetKind, Trigger,
+    ActionSpec, Caller, CheckedCall, Input, InputField, LinkKind, Outgoing, ResolvedCall, Target,
+    TargetKind, Trigger,
 };
 use crate::names::{ActionId, Destination, ExtensionId, FieldName, HostName, OperationId};
 use crate::problem::Problem;
@@ -157,13 +158,24 @@ pub enum ReadSource {
     /// Which files there are, their names and sizes.
     FileNames,
     Screen,
-    /// Which apps are open or installed.
+    /// Which apps are open or installed, and which app and window were in front.
     Apps,
     Processes,
     Network,
+    /// The model of the computer, and the names of its drives, speakers and
+    /// microphones.
     Computer,
-    /// To-dos, notes, reminders and other things saved in Sneck.
+    /// To-dos, notes, reminders and other things saved in Sneck, and its
+    /// settings.
     Saved,
+}
+
+impl ReadSource {
+    /// Whether whoever may read this may read the other too. Who may look inside
+    /// files may also know their names.
+    pub fn covers(self, other: Self) -> bool {
+        self == other || (self, other) == (Self::Files, Self::FileNames)
+    }
 }
 
 /// A place an operation may contact. Any place sees the internet address of
@@ -358,9 +370,19 @@ impl OperationSpec {
 }
 
 impl Operation {
-    /// Whether a resolved call stays within what the registry promises. The
-    /// launcher asks this for every call, before anything is shown or run.
+    /// Holds a resolved call to what the registry promises, or says how it goes
+    /// beyond that. No call is shown or runs without this.
     pub fn check(
+        &self,
+        caller: &Caller,
+        trigger: Trigger,
+        call: ResolvedCall,
+    ) -> Result<CheckedCall, String> {
+        self.stays_within(caller, trigger, &call)?;
+        Ok(CheckedCall::new(call, caller.clone(), trigger))
+    }
+
+    fn stays_within(
         &self,
         caller: &Caller,
         trigger: Trigger,
@@ -393,6 +415,23 @@ impl Operation {
         if spec.risk != Risk::Read && call.targets.is_empty() {
             return Err("it changes something without naming it".into());
         }
+        // Without a fact the second look would have nothing to compare.
+        let bare = call.targets.iter().find(|target| target.facts.is_empty());
+        if let Some(bare) = bare.filter(|_| spec.risk == Risk::Destroy) {
+            return Err(format!("it destroys {} without a fact about it", bare.name));
+        }
+        if let Some(extension) = &self.name.extension {
+            let is_own = |target: &Target| {
+                let commit = target.facts.get("commit");
+                target.id == extension.as_str()
+                    && matches!(commit, Some(Value::Text(commit)) if !commit.is_empty())
+            };
+            let named = call.targets.iter();
+            let mut named = named.filter(|target| target.kind == TargetKind::Extension);
+            if !named.next().is_some_and(is_own) || named.next().is_some() {
+                return Err("it does not name its own extension with its commit".into());
+            }
+        }
         if let Some(link) = call
             .targets
             .iter()
@@ -406,7 +445,7 @@ impl Operation {
         if let Some(note) = call
             .reads
             .iter()
-            .find(|note| !spec.reads.contains(&note.from))
+            .find(|note| !spec.reads.iter().any(|from| from.covers(note.from)))
         {
             return Err(format!("it reads {:?}, which is not declared", note.from));
         }
@@ -444,7 +483,12 @@ impl Operation {
                 return Err(format!("it sends {name}, which is empty"));
             }
         }
-        Ok(())
+        let has = |name: &&FieldName| call.input.has(name.as_str());
+        let mut filled = allowed.inputs.iter().filter(has);
+        match filled.find(|name| !outgoing.inputs.contains(name)) {
+            Some(name) => Err(format!("it does not say that it sends {name}")),
+            None => Ok(()),
+        }
     }
 }
 

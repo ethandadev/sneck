@@ -89,7 +89,7 @@ fn removes_known_tags_and_keeps_the_rest() {
     let fake = Fake::on(System::Macos);
     let run = |link: &str| {
         let input = Input::default().with("links", link, InputSource::Typed);
-        bench.type_in(input, &mut bench.context(&fake))
+        bench.type_in(input, bench.context(&fake))
     };
 
     let link = "https://example.com/a%20b?q=red+shoes&utm_source=mail&ref=home&fbclid=AbC123&size=9#reviews";

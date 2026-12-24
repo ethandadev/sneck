@@ -10,6 +10,7 @@ pub const METHODS: &[Method] = &[
     Method::request::<ListApps>(),
     Method::request::<FrontApp>(),
     Method::request::<OpenThing>(),
+    Method::request::<FindUsualApp>(),
 ];
 
 const EXTENSION: &[Party] = &[Party::Extension];
@@ -39,6 +40,20 @@ pub struct OpenThing {
     pub with: Option<AppId>,
 }
 
+/// Asks which app `apps.open` uses for this if none is named. It refuses the same
+/// paths and links.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct FindUsualApp {
+    pub what: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(optional_fields = nullable)]
+pub struct UsualApp {
+    /// Nothing if this computer has none for it.
+    pub app: Option<AppInfo>,
+}
+
 impl Message for ListApps {
     const METHOD: &'static str = "apps.list";
     const SENDERS: &'static [Party] = EXTENSION;
@@ -64,4 +79,13 @@ impl Message for OpenThing {
 
 impl Request for OpenThing {
     type Reply = Happened;
+}
+
+impl Message for FindUsualApp {
+    const METHOD: &'static str = "apps.usual";
+    const SENDERS: &'static [Party] = EXTENSION;
+}
+
+impl Request for FindUsualApp {
+    type Reply = UsualApp;
 }

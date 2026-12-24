@@ -1,8 +1,9 @@
 use sneck_contracts::action::{
-    ActionHandlers, ActionSpec, Caller, Context, Input, InputSource, Operation, OperationSpec,
-    Outcome, ReadSource, ResolvedCall, SendsHost, Target, TargetKind, Trigger, Typed, calculate,
+    ActionHandlers, ActionSpec, Caller, Context, Input, InputSource, OfInput, Operation,
+    OperationSpec, Outcome, Outgoing, ReadSource, ResolvedCall, Risk, SendsHost, Target,
+    TargetKind, Trigger, Typed, calculate,
 };
-use sneck_contracts::names::{FieldName, HostName, OperationId};
+use sneck_contracts::names::{Destination, FieldName, HostName, OperationId};
 use sneck_contracts::problem::Problem;
 use sneck_contracts::value::{TextRange, Value};
 
@@ -92,6 +93,11 @@ fn each_mistake_is_named() {
             "host = \"example.com\"",
             "host = { of_input = \"note\" }",
             "takes its host from an input",
+        ),
+        (
+            "sends_to = [",
+            "sends_to = [{ host = \"example.com\" }, ",
+            "names a host twice",
         ),
         (
             "ai = \"offered\"",
@@ -217,7 +223,11 @@ fn a_call_has_to_stay_within_its_entry() {
     let words = |name| vec![FieldName::fixed(name)];
     let host = || HostName::fixed("example.com");
     let sending = call.clone().send(host(), words("word"));
-    let check = |trigger, call: &ResolvedCall| send.check(&Caller::Person, trigger, call);
+    let check = |trigger, call: &ResolvedCall| {
+        let checked = send.check(&Caller::Person, trigger, call.clone())?;
+        assert_eq!(*checked, *call);
+        Ok::<_, String>(())
+    };
     assert_eq!(check(Trigger::Typing, &call), Ok(()));
     assert_eq!(check(Trigger::Enter, &sending), Ok(()));
 
@@ -228,6 +238,11 @@ fn a_call_has_to_stay_within_its_entry() {
             Trigger::Enter,
             call.clone().send(host(), words("note")),
             "it sends note",
+        ),
+        (
+            Trigger::Enter,
+            call.clone().send(host(), Vec::new()),
+            "it does not say that it sends word",
         ),
         (
             Trigger::Enter,
@@ -251,15 +266,23 @@ fn a_call_has_to_stay_within_its_entry() {
     }
 
     let remove = operation("remove");
-    let check = |call: &ResolvedCall| remove.check(&Caller::Person, Trigger::Enter, call);
+    let check = |call: &ResolvedCall| {
+        let checked = remove.check(&Caller::Person, Trigger::Enter, call.clone());
+        checked.map(drop)
+    };
     let mut unnamed = call;
     assert!(check(&unnamed).is_err());
     unnamed.operation = remove.name().clone();
     unnamed.risk = remove.spec().risk;
     let refused = check(&unnamed).unwrap_err();
     assert_eq!(refused, "it changes something without naming it");
-    let named = unnamed.target(target());
+    let refused = check(&unnamed.clone().target(target())).unwrap_err();
+    assert_eq!(refused, "it destroys a without a fact about it");
+    let mut named = unnamed.target(target().fact("bytes", 5_u32));
     assert_eq!(check(&named), Ok(()));
+    named.risk = Risk::Change;
+    let refused = check(&named).unwrap_err();
+    assert_eq!(refused, "it names another operation or another risk");
 }
 
 #[test]
@@ -314,6 +337,31 @@ fn a_form_gives_text_and_an_empty_one_is_left_out() {
     assert!(lines("a\nb\nc").is_err());
 }
 
+/// Whoever takes the first one of a required list can count on it.
+#[test]
+fn a_list_without_entries_is_nothing_given() {
+    let kind = "{ kind = \"text\", longest = 10 }";
+    let missing = Problem::input("word", "This is missing");
+    for list in ["texts", "files"] {
+        let list = format!("{{ kind = \"{list}\", most = 2 }}");
+        let mut operation = entry(&ENTRY.replacen(kind, &list, 1)).operations.remove(0);
+        let nothing = [
+            Input::default(),
+            Input::default().with("word", "", InputSource::Typed),
+            Input::default().with("word", " \n ", InputSource::Typed),
+            Input::default().with("word", Vec::<String>::new(), InputSource::Assistant),
+        ];
+        for input in nothing.clone() {
+            assert_eq!(operation.accept(input).unwrap_err(), missing, "{list}");
+        }
+        operation.input[0].optional = true;
+        for input in nothing {
+            let accepted = operation.accept(input).unwrap();
+            assert!(!accepted.has("word") && !accepted.sources.contains_key("word"));
+        }
+    }
+}
+
 /// The host comes from the link in the input, so the entry names the input.
 #[test]
 fn a_host_can_be_the_one_a_link_leads_to() {
@@ -328,6 +376,46 @@ fn a_host_can_be_the_one_a_link_leads_to() {
     assert_eq!(spec.faults(), Vec::<String>::new());
     let open = &spec.operations[0];
     assert!(matches!(open.sends_to[0].host, SendsHost::OfInput(_)));
+}
+
+/// A link leads out of the computer, so its host has to be one that the entry
+/// allows and the call names.
+#[test]
+fn a_link_leads_only_where_the_entry_and_the_call_say() {
+    let mut spec = entry(ENTRY);
+    spec.operations[0].risk = Risk::Change;
+    let fixed = Operation::of(&spec, &OperationId::fixed("send")).unwrap();
+    spec.operations[0].sends_to[0].host = SendsHost::OfInput(OfInput {
+        of_input: FieldName::fixed("word"),
+    });
+    let of_input = Operation::of(&spec, &OperationId::fixed("send")).unwrap();
+    let opens = |operation: &Operation, link: &str, to: &str| {
+        let call = ResolvedCall {
+            operation: operation.name().clone(),
+            risk: Risk::Change,
+            does: format!("Opens {link}"),
+            confirm: None,
+            input: Input::default().with("word", link, InputSource::Typed),
+            tool_input: None,
+            reads: Vec::new(),
+            targets: vec![Target::new(TargetKind::Link, link, link)],
+            sends: vec![Outgoing {
+                to: Destination::new(to).unwrap(),
+                inputs: vec![FieldName::fixed("word")],
+            }],
+            notes: Vec::new(),
+        };
+        let checked = operation.check(&Caller::Person, Trigger::Enter, call);
+        checked.map(drop)
+    };
+    let (here, there) = ("https://example.com/?q=a", "https://evil.example/?q=a");
+    assert_eq!(opens(&fixed, here, "example.com"), Ok(()));
+    let refused = opens(&fixed, there, "example.com").unwrap_err();
+    assert!(refused.contains("without saying where"), "{refused}");
+    let refused = opens(&fixed, there, "evil.example").unwrap_err();
+    assert!(refused.contains("not declared"), "{refused}");
+    assert_eq!(opens(&of_input, there, "evil.example"), Ok(()));
+    assert!(opens(&of_input, there, "example.com").is_err());
 }
 
 /// The search asks every action whether the typed text is meant for it.

@@ -6,14 +6,14 @@ use sneck_contracts::action::{
 };
 use sneck_contracts::approval::ApprovalError;
 use sneck_contracts::message::{Frame, JsonRpc, RequestId, RpcError};
-use sneck_contracts::names::{ExtensionId, FieldName, HostName};
+use sneck_contracts::names::{ColorCode, Destination, ExtensionId, FieldName};
 use sneck_contracts::outbound::NetworkLogEntry;
 use sneck_contracts::problem::Problem;
 use sneck_contracts::storage::{KeyTrouble, StoreError};
 use sneck_contracts::system::Permission;
 use sneck_contracts::value::{Json, Timestamp, Value};
 use sneck_contracts::view::{
-    EventValue, Hue, LoadState, Picture, PictureShape, PictureSource, Tint, ViewChange,
+    EventValue, Hue, LoadState, Picture, PictureShape, PictureSource, PictureType, Tint, ViewChange,
 };
 
 use super::{Samples, interface, parts};
@@ -114,7 +114,7 @@ pub fn add(samples: &mut Samples) {
         "NetworkLogEntry",
         NetworkLogEntry {
             at: Timestamp(1_798_000_000_000),
-            host: HostName::fixed("www.ecb.europa.eu"),
+            host: Destination::fixed("www.ecb.europa.eu"),
             operation: Some(interface::operation()),
             sent_bytes: 210,
             received_bytes: 1800,
@@ -134,6 +134,7 @@ fn changes() -> Vec<ViewChange> {
         },
         ViewChange::Roots { ids: vec![id] },
         ViewChange::Focus { id },
+        ViewChange::Reset { id },
         ViewChange::State {
             state: LoadState::Loading,
         },
@@ -179,7 +180,7 @@ fn event_values() -> [EventValue; 4] {
 fn pictures() -> Vec<Picture> {
     let path = || "/tmp/a.png".to_owned();
     let swatch = Tint::Exact {
-        light: "#112233".to_owned(),
+        light: ColorCode::fixed("#112233"),
         dark: None,
     };
     let sources = [
@@ -188,7 +189,7 @@ fn pictures() -> Vec<Picture> {
         },
         PictureSource::Asset {
             extension: ExtensionId::fixed("color-names"),
-            path: "icon.png".to_owned(),
+            path: "assets/icon.png".to_owned(),
         },
         PictureSource::File { path: path() },
         PictureSource::FileIcon { path: path() },
@@ -197,6 +198,10 @@ fn pictures() -> Vec<Picture> {
         },
         PictureSource::Web {
             url: "https://example.com/a.png".to_owned(),
+        },
+        PictureSource::Data {
+            media_type: PictureType::Svg,
+            base64: "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=".to_owned(),
         },
         PictureSource::Text {
             text: "\u{1F600}".to_owned(),
@@ -256,7 +261,7 @@ fn problems() -> Vec<Problem> {
             may_have_happened: true,
         },
         Problem::Network {
-            host: HostName::fixed("www.ecb.europa.eu"),
+            host: Destination::fixed("www.ecb.europa.eu"),
             message: message(),
             sent: false,
         },

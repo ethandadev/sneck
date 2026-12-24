@@ -7,7 +7,10 @@ export const INTERFACE_LIMIT = 16777216;
 export const EXTENSION_LIMIT = 16777216;
 export const BUILDER_LIMIT = 4194304;
 export const MOST_NODES = 20000;
-export const DEEPEST_NODE = 16;
+export const DEEPEST_NODE = 15;
+export const DEEPEST_MENU = 3;
+export const LARGEST_PICTURE = 262144;
+export const MOST_BUTTONS = 2;
 export const HOLD_MS = 1200;
 export const CARD_DEAF_MS = 700;
 export const APPROVAL_LIFETIME_MS = 300000;
@@ -207,6 +210,10 @@ export type InterfaceNotices = {
     from: "launcher";
     params: ShowStrip;
   };
+  "strip.gone": {
+    from: "strip-window";
+    params: StripGone;
+  };
   "view.opened": {
     from: "launcher";
     params: ViewOpened;
@@ -222,6 +229,10 @@ export type InterfaceNotices = {
   "view.toast": {
     from: "launcher";
     params: ToastChanged;
+  };
+  "view.toast-closed": {
+    from: "main-window";
+    params: ToastClosed;
   };
   "view.leave": {
     from: "main-window";
@@ -273,6 +284,11 @@ export type ExtensionRequests = {
     from: "extension";
     params: OpenThing;
     reply: Happened;
+  };
+  "apps.usual": {
+    from: "extension";
+    params: FindUsualApp;
+    reply: UsualApp;
   };
   "clipboard.read": {
     from: "extension";
@@ -327,6 +343,16 @@ export type ExtensionRequests = {
   "files.trash": {
     from: "extension";
     params: TrashFiles;
+    reply: Happened;
+  };
+  "offer.quick-link": {
+    from: "extension";
+    params: OfferQuickLink;
+    reply: Happened;
+  };
+  "offer.snippet": {
+    from: "extension";
+    params: OfferSnippet;
     reply: Happened;
   };
   "storage.read": {
@@ -396,6 +422,10 @@ export type ExtensionNotices = {
     from: "extension";
     params: ExtensionToastChanged;
   };
+  "view.toast-closed": {
+    from: "launcher";
+    params: ExtensionToastClosed;
+  };
   "view.used": {
     from: "launcher";
     params: ExtensionViewUsed;
@@ -403,6 +433,10 @@ export type ExtensionNotices = {
   "view.back": {
     from: "launcher";
     params: GoBack;
+  };
+  "window.message-gone": {
+    from: "launcher";
+    params: MessageGone;
   };
 };
 
@@ -540,7 +574,9 @@ problems: { [key in string]: string }, };
 export type AnswerApproval = { id: ApprovalId, choice: ApprovalChoice, };
 
 /**
- * How the system names an app: a bundle id, an app model id or a path.
+ * How the system names an app: a bundle id, an app model id or a path that
+ * `is_local_path` accepts. Windows also lists links to web pages among the
+ * apps, with the address as the id. Those are no apps and are refused.
  */
 export type AppId = string;
 
@@ -562,7 +598,7 @@ export type ApprovalCard = { id: ApprovalId,
 /**
  * The start of the hash. The log shows the same number.
  */
-number: string, reach: Reach, expires_at: Timestamp, question: ApprovalQuestion, };
+number: string, reach: Reach, expires_at: Timestamp, call: ResolvedCall, question: ApprovalQuestion, };
 
 export type ApprovalChoice = "run-and-show" | "run-and-send" | "skip" | "stop";
 
@@ -581,7 +617,8 @@ export type ApprovalHold = { id: ApprovalId, held: boolean, };
 export type ApprovalId = string;
 
 /**
- * Code writes every word of it except `asked`.
+ * What the card says around the call. Code writes every word of it except
+ * `asked`.
  */
 export type ApprovalQuestion = {
 /**
@@ -595,11 +632,16 @@ model: string, earlier: Array<EarlierStep>,
 /**
  * Counts from 1.
  */
-step: number, title: string, call: ResolvedCall,
+step: number, title: string,
 /**
- * Where the result would go if it is sent on. Nothing for a local model.
+ * Where the result would go if it is sent on. Nothing only if the model runs
+ * on this computer, which `Destination::is_this_computer` says for its
+ * address. A model on another computer at home is named with its port, and
+ * the card says of it too that the result leaves this computer. If a program
+ * here passes the text on, as Ollama does for its cloud models, the host
+ * behind it is named.
  */
-result_goes_to?: HostName | null,
+result_goes_to?: Destination | null,
 /**
  * In this order. The card opens with none of them selected.
  */
@@ -635,7 +677,12 @@ source: string,
 /**
  * An empty folder for the result.
  */
-output: string, system: System, };
+output: string, system: System,
+/**
+ * The builder compiles no Swift and no Rust. For code that imports a part
+ * that is not here it adds a warning, and calling that part fails.
+ */
+prebuilt: Array<PrebuiltPart>, };
 
 export type BuildProgress = {
 /**
@@ -665,7 +712,12 @@ export type BuiltTool = { file: string, description?: string | null,
 /**
  * A JSON Schema of its input, read from the types in the source.
  */
-input: Json, };
+input: Json,
+/**
+ * It has a question of its own for the person. Sneck does not show that one,
+ * because the approval card asks before every tool.
+ */
+asks: boolean, };
 
 /**
  * Asks to stop a request from the same sender.
@@ -723,6 +775,10 @@ remembers: boolean,
  * one.
  */
 on_change?: HandlerId | null,
+/**
+ * Gets the value when the field gets the keyboard.
+ */
+on_focus?: HandlerId | null,
 /**
  * Gets the value when the field loses the keyboard.
  */
@@ -789,7 +845,12 @@ export type CloseWindow = { clears_search: boolean, next_open: NextOpen, };
 /**
  * One kind of record in the database.
  */
-export type Collection = "journal" | "chats" | "clipboard" | "extension-data" | "network-log" | "search-history" | "plant" | "rates" | "reminders" | "rename-undo" | "saved-lists" | "timers" | "to-dos" | "tracked-time" | "volume-undo" | "weather-places";
+export type Collection = "journal" | "chats" | "clipboard" | "extension-data" | "network-log" | "search-history" | "plant" | "rates" | "reminders" | "rename-undo" | "saved-lists" | "timers" | "to-dos" | "tracked-time" | "volume-undo" | "weather" | "weather-places";
+
+/**
+ * A color as `#RRGGBB`, or as `#RRGGBBAA` with how opaque it is.
+ */
+export type ColorCode = string;
 
 /**
  * The extension threw something that nothing caught.
@@ -845,6 +906,10 @@ remembers: boolean,
  */
 on_change?: HandlerId | null,
 /**
+ * Gets the value when the field gets the keyboard.
+ */
+on_focus?: HandlerId | null,
+/**
  * Gets the value when the field loses the keyboard.
  */
 on_leave?: HandlerId | null, };
@@ -870,7 +935,9 @@ export type Destination = string;
  */
 export type Detail = { title?: string | null,
 /**
- * More of this page is on its way.
+ * More of it is on its way. If it is a whole page, its owner sets this
+ * together with the `LoadState` of the view: true while that is `loading`, or
+ * `partial` and still working.
  */
 loading: boolean,
 /**
@@ -878,10 +945,19 @@ loading: boolean,
  */
 markdown?: string | null,
 /**
- * Fetches the pictures in the Markdown, through the launcher and never from
- * the interface. Without it each of them is a link to press. A picture
- * address can carry away anything that is in the text, so only a view of an
- * extension may set this, and text of a model never does.
+ * The pictures that the Markdown shows by their place in this list, the
+ * first one with `![words](sneck-picture:/0)`. That is for everything but a
+ * plain address on the web: a file, an icon, a picture with a size. They are
+ * checked and loaded like all other pictures of a view, so the address
+ * needs no check of its own. A number without a picture shows its words.
+ */
+pictures: Array<MarkdownPicture>,
+/**
+ * Fetches the pictures that the Markdown names by an address on the web,
+ * through the launcher and never from the interface. Without it each of them
+ * is a link to press. A picture address can carry away anything that is in
+ * the text, so only a view of an extension may set this, and text of a model
+ * never does.
  */
 loads_pictures: boolean, };
 
@@ -944,6 +1020,10 @@ remembers: boolean,
  */
 on_change?: HandlerId | null,
 /**
+ * Gets the value when the field gets the keyboard.
+ */
+on_focus?: HandlerId | null,
+/**
  * Gets the value when the field loses the keyboard.
  */
 on_leave?: HandlerId | null, };
@@ -965,7 +1045,7 @@ export type Effect = {
  */
 reach: Reach,
 /**
- * As a sentence.
+ * As a sentence. `Screen::on` gets it from the action.
  */
 does: string,
 /**
@@ -976,7 +1056,12 @@ leaves: Array<FieldName>, };
 /**
  * What a list or a grid shows when it has nothing.
  */
-export type Empty = { title: string, text?: string | null, picture?: Picture | null, };
+export type Empty = {
+/**
+ * Without a title and a text the window uses its own words, such as
+ * "Nothing found" after a search.
+ */
+title?: string | null, text?: string | null, picture?: Picture | null, };
 
 export type Ended = Record<symbol, never>;
 
@@ -996,7 +1081,8 @@ monospaced: boolean,
 marks: Array<Mark>, };
 
 /**
- * An extension's folder name in the public repository.
+ * An extension's folder name in the public repository. Some have capitals,
+ * so see `ExtensionId::folder` for the name on this computer.
  */
 export type ExtensionId = string;
 
@@ -1040,7 +1126,17 @@ large_text: boolean, };
  * Shows, replaces or takes away the toast of this command, also after its view
  * has closed.
  */
-export type ExtensionToastChanged = { toast?: Toast | null, };
+export type ExtensionToastChanged = {
+/**
+ * Goes up with each new toast. It stays the same while a toast gets other
+ * words or is taken away.
+ */
+number: number, toast?: Toast | null, };
+
+/**
+ * The person closed the toast, so its buttons are gone too.
+ */
+export type ExtensionToastClosed = { number: number, };
 
 /**
  * The launcher checks an update before it passes it on to the window. Alerts
@@ -1069,6 +1165,11 @@ lines: boolean, longest: number, } | { "kind": "integer", min: number, max: numb
  * The name of an input, an output value or a form field.
  */
 export type FieldName = string;
+
+/**
+ * The SHA-256 of a file, as 64 hexadecimal digits.
+ */
+export type FileHash = string;
 
 export type FileList = {
 /**
@@ -1103,6 +1204,10 @@ remembers: boolean,
  */
 on_change?: HandlerId | null,
 /**
+ * Gets the value when the field gets the keyboard.
+ */
+on_focus?: HandlerId | null,
+/**
  * Gets the value when the field loses the keyboard.
  */
 on_leave?: HandlerId | null, };
@@ -1110,6 +1215,12 @@ on_leave?: HandlerId | null, };
 export type FillFrom = "selection" | "clipboard" | "selected-files" | "front-folder";
 
 export type Filter = "ranked" | "keep-order" | "owner";
+
+/**
+ * Asks which app `apps.open` uses for this if none is named. It refuses the same
+ * paths and links.
+ */
+export type FindUsualApp = { what: string, };
 
 export type Fit = "contain" | "fill";
 
@@ -1119,6 +1230,10 @@ export type Fit = "contain" | "fill";
  */
 export type Form = { title?: string | null,
 /**
+ * Beside the title, for example to the page that explains the fields.
+ */
+link?: FormLink | null,
+/**
  * Keeps what was typed when the form is closed without submitting, and
  * hands it back when the command starts again.
  */
@@ -1127,6 +1242,11 @@ keeps_draft: boolean,
  * Gets every field after each change of one of them.
  */
 on_change?: HandlerId | null, };
+
+/**
+ * Opened through the launcher, like every link in a view.
+ */
+export type FormLink = { text: string, url: string, };
 
 /**
  * Words between the fields.
@@ -1179,7 +1299,10 @@ export type GridItem = {
  */
 key: string, picture: Picture,
 /**
- * Read aloud, because a picture alone says nothing to a screen reader.
+ * What the picture shows, as the hint of the picture and for a screen reader.
+ * Only what the owner wrote about it. An item without a title and without
+ * these words is read by its place in the grid, and nobody fills the title in
+ * here, because it would be read twice.
  */
 picture_words?: string | null, title?: string | null, subtitle?: string | null, accessory?: Accessory | null,
 /**
@@ -1262,7 +1385,8 @@ about?: string | null,
  */
 default?: Value | null,
 /**
- * May stay empty. An operation without it and without a default cannot run.
+ * May stay empty, and a list without entries is empty. An operation without
+ * it and without a default cannot run.
  */
 optional: boolean,
 /**
@@ -1275,7 +1399,7 @@ fill_from: Array<FillFrom>, };
 /**
  * Where one value came from. The approval card names it.
  */
-export type InputSource = "typed" | "selection" | "clipboard" | "files" | "assistant" | "default";
+export type InputSource = "typed" | "selection" | "clipboard" | "files" | "assistant" | "earlier" | "default";
 
 /**
  * The space around a picture in its cell.
@@ -1346,6 +1470,11 @@ export type KeyTrouble = "missing" | "refused" | "wrong";
 
 /**
  * Runs another command, in a process of its own.
+ *
+ * Sneck has no commands for the menu bar. One of those runs nothing and is
+ * answered with `Unsupported`, whatever the `reason` is and without asking the
+ * person. A command that is not there or that the person switched off is
+ * answered with `Failed`. An extension gets both as an error.
  */
 export type LaunchCommand = {
 /**
@@ -1408,9 +1537,10 @@ export type ListItem = {
  */
 key: string, title: string, subtitle?: string | null,
 /**
- * More about it, shown when the pointer rests on it.
+ * More about it, shown when the pointer rests on the row, except where one of
+ * the next three has something else to say.
  */
-hint?: string | null, picture?: Picture | null, accessories: Array<Accessory>,
+hint?: string | null, title_hint?: string | null, subtitle_hint?: string | null, picture_hint?: string | null, picture?: Picture | null, accessories: Array<Accessory>,
 /**
  * More words that find it.
  */
@@ -1462,6 +1592,31 @@ export type Mark = { tone: Tone,
 label: string, start: number, end: number, };
 
 /**
+ * In points. With one of the two, the other follows from the shape of the
+ * picture, and none is drawn wider than its page.
+ */
+export type MarkdownPicture = { width?: number | null, height?: number | null, source: PictureSource,
+/**
+ * Used instead with the dark theme.
+ */
+dark_source?: PictureSource | null,
+/**
+ * Used when the source cannot be loaded.
+ */
+fallback?: PictureSource | null,
+/**
+ * Colors a picture of one color.
+ */
+tint?: Tint | null, shape: PictureShape, };
+
+/**
+ * The short message is gone, because the person pressed a button on it, its
+ * time was over or another one came. Sent once for each one with buttons, and
+ * for no other.
+ */
+export type MessageGone = { number: number, pressed?: HandlerId | null, };
+
+/**
  * Facts with a label each.
  */
 export type Metadata = Record<symbol, never>;
@@ -1480,7 +1635,11 @@ export type Modifier = "command" | "control" | "option" | "shift" | "windows";
 /**
  * One line of the network log. It has no content, only what left and where to.
  */
-export type NetworkLogEntry = { at: Timestamp, host: HostName,
+export type NetworkLogEntry = { at: Timestamp,
+/**
+ * Also a model on another computer at home, with its port.
+ */
+host: Destination,
 /**
  * Nothing for the launcher's own requests, such as an update check.
  */
@@ -1510,6 +1669,33 @@ export type NodeId = number;
 export type Notice = { tone: Tone, text: string, };
 
 export type OfInput = { of_input: FieldName, };
+
+/**
+ * Opens the launcher's own form for a new quick link with this in it. The form
+ * says which extension filled it in, and only the person can save it. The reply
+ * comes when the form is open and does not say what became of it.
+ *
+ * A tool and a command that runs in the background get `Unsupported`.
+ */
+export type OfferQuickLink = { title?: string | null,
+/**
+ * With `{text}` where the typed text goes, as in a saved quick link. One
+ * that `LinkKind::of` refuses is refused, and a path is no link.
+ */
+link: string,
+/**
+ * The app that opens it.
+ */
+with?: AppId | null, };
+
+/**
+ * The same for a new snippet.
+ */
+export type OfferSnippet = { title?: string | null, text: string,
+/**
+ * A word that finds it.
+ */
+keyword?: string | null, };
 
 export type OpenPreferences = {
 /**
@@ -1584,8 +1770,9 @@ unlisted: boolean, };
  */
 export type Outgoing = { to: Destination,
 /**
- * The inputs whose words go there, exactly as they stand in the call. Empty
- * if nothing typed goes there.
+ * The inputs whose words go there, exactly as they stand in the call: all
+ * that the entry lists for this place and that are filled in. Empty if
+ * nothing typed goes there.
  */
 inputs: Array<FieldName>, };
 
@@ -1657,11 +1844,23 @@ export type PanelAction = { title: string, picture?: Picture | null, keys?: KeyC
  */
 submits: boolean,
 /**
+ * Asks for a date before it runs. Then it submits nothing.
+ */
+picks_date?: PickDate | null,
+/**
  * Selected when its panel or menu opens. Otherwise the first one is.
  */
 selected: boolean, on_run: HandlerId, };
 
+/**
+ * More actions behind one entry. A menu can hold menus, up to `DEEPEST_MENU`.
+ */
 export type PanelMenu = { title: string, picture?: Picture | null, keys?: KeyCombo | null, filters: boolean, loading: boolean,
+/**
+ * Selected when the panel or menu around it opens, but not opened itself.
+ * If none is, the first entry is selected.
+ */
+selected: boolean,
 /**
  * Runs when it opens, so that its actions can be loaded then.
  */
@@ -1700,6 +1899,12 @@ export type PermissionNeed = { permission: Permission,
  */
 optional: boolean, };
 
+/**
+ * `on_run` gets the date as a `date-field` writes it, and an empty text if the
+ * person picks none. After Esc the action does not run.
+ */
+export type PickDate = { with_time: boolean, earliest?: string | null, latest?: string | null, };
+
 export type Picture = { source: PictureSource,
 /**
  * Used instead with the dark theme.
@@ -1716,7 +1921,30 @@ tint?: Tint | null, shape: PictureShape, };
 
 export type PictureShape = "plain" | "circle" | "rounded";
 
-export type PictureSource = { "from": "icon", name: string, } | { "from": "asset", extension: ExtensionId, path: string, } | { "from": "file", path: string, } | { "from": "file-icon", path: string, } | { "from": "app-icon", app: AppId, } | { "from": "web", url: string, } | { "from": "text", text: string, } | { "from": "drawing", name: string, } | { "from": "swatch", color: Tint, };
+export type PictureSource = { "from": "icon", name: string, } | { "from": "asset", extension: ExtensionId, path: string, } | { "from": "file", path: string, } | { "from": "file-icon", path: string, } | { "from": "app-icon", app: AppId, } | { "from": "web", url: string, } | { "from": "data", media_type: PictureType,
+/**
+ * With the padding at its end and without spaces. The picture has at
+ * most `LARGEST_PICTURE` bytes. A larger one goes into a file.
+ */
+base64: string, } | { "from": "text", text: string, } | { "from": "drawing", name: string, } | { "from": "swatch", color: Tint, };
+
+export type PictureType = "image/png" | "image/jpeg" | "image/webp" | "image/gif" | "image/svg+xml";
+
+/**
+ * A part in Swift or Rust that was built beforehand for this system.
+ */
+export type PrebuiltPart = {
+/**
+ * The folder of its code inside `source`, with `/` between names and none at
+ * either end. An import such as `swift:../swift/Reminders` leads there,
+ * starting from the file with the import.
+ */
+folder: string,
+/**
+ * The built file, as a full path. The builder copies it to the output, and
+ * builds nothing if it does not have this hash.
+ */
+file: string, hash: FileHash, };
 
 /**
  * A resolved call that waits. The interface shows it and can only name it.
@@ -1753,7 +1981,7 @@ app?: AppInfo | null, } | { "code": "blocked", message: string, } | { "code": "f
  * The change may still have happened, so it must not be repeated
  * without looking.
  */
-may_have_happened: boolean, } | { "code": "cancelled" } | { "code": "timed-out", may_have_happened: boolean, } | { "code": "network", host: HostName, message: string,
+may_have_happened: boolean, } | { "code": "cancelled" } | { "code": "timed-out", may_have_happened: boolean, } | { "code": "network", host: Destination, message: string,
 /**
  * The request had already left the computer.
  */
@@ -1869,7 +2097,7 @@ export type RpcError = { code: number, message: string, data: Problem, };
 /**
  * Runs the one command of this process. The reply comes when it ends: at once
  * for a command without a view, and otherwise when its view closes. The process
- * stays as long as a toast with buttons is there.
+ * stays as long as a toast or a short message with buttons is there.
  */
 export type RunCommand = { start: ExtensionStart, command: CommandName, mode: CommandMode, view: ViewId, arguments: { [key in string]: string }, reason: LaunchReason,
 /**
@@ -1892,9 +2120,19 @@ draft?: { [key in string]: KeptField } | null, };
 export type RunTool = { start: ExtensionStart, tool: CommandName, input: Json, };
 
 /**
- * Hides the launcher and shows a few words in the strip.
+ * Hides the launcher and shows a few words in the strip. The reply comes as soon
+ * as they are there.
  */
-export type SayBriefly = { text: string, clears_search: boolean, next_open: NextOpen, };
+export type SayBriefly = { text: string,
+/**
+ * Goes up with each message of this process.
+ */
+number: number,
+/**
+ * At most `MOST_BUTTONS`. A tool and a command that runs in the background
+ * cannot have any, and get `Unsupported` for them.
+ */
+buttons: Array<StripButton>, clears_search: boolean, next_open: NextOpen, };
 
 export type SearchField = { hint?: string | null,
 /**
@@ -1991,7 +2229,11 @@ export type ShowApproval = { card: ApprovalCard, };
  * Says how something went after the launcher was hidden. The strip replaces the
  * one before, goes away after 8 seconds and never takes the keyboard.
  */
-export type ShowStrip = { message: string, undo?: UndoOffer | null, };
+export type ShowStrip = { message: string, undo?: UndoOffer | null,
+/**
+ * Never together with `undo`, which only our own actions have.
+ */
+offer?: StripOffer | null, };
 
 /**
  * Runs the row that was highlighted when Enter was pressed. If the call now
@@ -2027,6 +2269,33 @@ export type StoreError = { "why": "locked", key: KeyTrouble, } | { "why": "gone"
 
 export type StoredValues = { values: { [key in string]: Json }, };
 
+/**
+ * On the short message of a command. It has no key, because the strip never
+ * takes the keyboard.
+ */
+export type StripButton = { title: string, on_press: HandlerId, };
+
+/**
+ * A strip with an `offer` is gone, because the person pressed a button, its
+ * time was over or another one came. Sent once for each of them, because the
+ * command waits for it.
+ */
+export type StripGone = { view: ViewId, number: number, pressed?: HandlerId | null, };
+
+/**
+ * What the short message of an extension lets the person do. A press takes the
+ * strip away.
+ */
+export type StripOffer = { view: ViewId,
+/**
+ * From `window.say`.
+ */
+number: number,
+/**
+ * At most `MOST_BUTTONS`.
+ */
+buttons: Array<StripButton>, };
+
 export type System = "macos" | "windows";
 
 export type Tag = { text?: string | null, picture?: Picture | null, tint?: Tint | null, on_press?: HandlerId | null, };
@@ -2057,6 +2326,10 @@ remembers: boolean,
  * one.
  */
 on_change?: HandlerId | null,
+/**
+ * Gets the value when the field gets the keyboard.
+ */
+on_focus?: HandlerId | null,
 /**
  * Gets the value when the field loses the keyboard.
  */
@@ -2128,6 +2401,10 @@ remembers: boolean,
  */
 on_change?: HandlerId | null,
 /**
+ * Gets the value when the field gets the keyboard.
+ */
+on_focus?: HandlerId | null,
+/**
  * Gets the value when the field loses the keyboard.
  */
 on_leave?: HandlerId | null, };
@@ -2150,9 +2427,14 @@ export type Timestamp = number;
 
 /**
  * A color that an extension or an action asks for. The interface makes sure
- * that it stays readable.
+ * that it stays readable, so it may draw a text darker, lighter or less
+ * transparent than this.
  */
-export type Tint = { "kind": "named", hue: Hue, } | { "kind": "exact", light: string, dark?: string | null, };
+export type Tint = { "kind": "named", hue: Hue, } | { "kind": "exact", light: ColorCode,
+/**
+ * Used instead with the dark theme.
+ */
+dark?: ColorCode | null, };
 
 /**
  * A short message of an extension. Each command has at most one. It stays until
@@ -2161,7 +2443,7 @@ export type Tint = { "kind": "named", hue: Hue, } | { "kind": "exact", light: st
  */
 export type Toast = { kind: ToastKind, title: string, text?: string | null,
 /**
- * At most two.
+ * At most `MOST_BUTTONS`.
  */
 buttons: Array<ToastButton>, };
 
@@ -2171,7 +2453,17 @@ export type ToastButton = { title: string, keys?: KeyCombo | null, on_press: Han
  * Shows, replaces or takes away the toast of a command. It can come after
  * `view.closed`, and its buttons still answer with `view.used`.
  */
-export type ToastChanged = { view: ViewId, toast?: Toast | null, };
+export type ToastChanged = { view: ViewId,
+/**
+ * The one from the extension. Once the person has closed a toast, nothing
+ * that comes with its number shows it again.
+ */
+number: number, toast?: Toast | null, };
+
+/**
+ * The person closed a toast. Not sent when the extension took it away.
+ */
+export type ToastClosed = { view: ViewId, number: number, };
 
 export type ToastKind = "working" | "success" | "failure";
 
@@ -2197,6 +2489,12 @@ export type UndoOffer = { id: UndoId,
  */
 what: string, until: Timestamp, };
 
+export type UsualApp = {
+/**
+ * Nothing if this computer has none for it.
+ */
+app?: AppInfo | null, };
+
 /**
  * A plain value: an input, a result or a fact about a target. It has no
  * fractions, because two systems can write the same one differently. An exact
@@ -2204,7 +2502,7 @@ what: string, until: Timestamp, };
  */
 export type Value = boolean | number | string | Array<Value>;
 
-export type ViewChange = { "change": "put", node: Node, } | { "change": "children", id: NodeId, children: Array<NodeId>, } | { "change": "roots", ids: Array<NodeId>, } | { "change": "focus", id: NodeId, } | { "change": "state", state: LoadState, } | { "change": "alert", alert?: Alert | null, };
+export type ViewChange = { "change": "put", node: Node, } | { "change": "children", id: NodeId, children: Array<NodeId>, } | { "change": "roots", ids: Array<NodeId>, } | { "change": "focus", id: NodeId, } | { "change": "reset", id: NodeId, } | { "change": "state", state: LoadState, } | { "change": "alert", alert?: Alert | null, };
 
 export type ViewChanged = { update: ViewUpdate,
 /**
@@ -2268,7 +2566,8 @@ export type ViewOwner = { "kind": "action", action: ActionId, } | { "kind": "ext
  * Every event gets one, also when nothing changes. Only `value` of a field,
  * `text` of a search field and `selected` depend on `generation`: where the
  * person has changed that same thing after the event with this number, it stays
- * as the person left it. Everywhere else they are put in place again.
+ * as the person left it. Everywhere else they are put in place again. A field
+ * that the update resets starts over in any case.
  */
 export type ViewUpdate = { view: ViewId,
 /**

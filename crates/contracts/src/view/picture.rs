@@ -1,7 +1,9 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::names::{AppId, ExtensionId};
+use super::{ViewError, ViewOwner};
+use crate::capability::is_local_path;
+use crate::names::{AppId, ColorCode, ExtensionId};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(optional_fields = nullable)]
@@ -21,8 +23,15 @@ pub struct Picture {
 /// source as JSON, percent-encoded, which in a window is
 /// `convertFileSrc(JSON.stringify(source), PICTURE_SCHEME)`.
 ///
-/// The launcher answers only for sources that it has sent to that window.
+/// The launcher answers only for sources that it has sent to that window. For a
+/// view, `View::shows` knows them.
+///
+/// Markdown uses the same scheme with a number for its path, which says which of
+/// `Detail::pictures` stands there. Such an address is never loaded.
 pub const PICTURE_SCHEME: &str = "sneck-picture";
+
+/// In bytes, for one picture inside a message.
+pub const LARGEST_PICTURE: usize = 256 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "from", rename_all = "kebab-case")]
@@ -31,7 +40,8 @@ pub enum PictureSource {
     Icon {
         name: String,
     },
-    /// A file that came with the extension, by its path inside the extension.
+    /// A file that came with the extension, by its path from the folder of the
+    /// extension, with forward slashes, such as `assets/icon.png`.
     Asset {
         extension: ExtensionId,
         path: String,
@@ -52,6 +62,15 @@ pub enum PictureSource {
     Web {
         url: String,
     },
+    /// A small picture inside the message itself. A window draws it with an
+    /// image element and never puts it into its page, because an SVG can hold
+    /// more than a picture.
+    Data {
+        media_type: PictureType,
+        /// With the padding at its end and without spaces. The picture has at
+        /// most `LARGEST_PICTURE` bytes. A larger one goes into a file.
+        base64: String,
+    },
     /// Mostly a single emoji.
     Text {
         text: String,
@@ -66,21 +85,74 @@ pub enum PictureSource {
     },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub enum PictureType {
+    #[serde(rename = "image/png")]
+    Png,
+    #[serde(rename = "image/jpeg")]
+    Jpeg,
+    #[serde(rename = "image/webp")]
+    Webp,
+    #[serde(rename = "image/gif")]
+    Gif,
+    #[serde(rename = "image/svg+xml")]
+    Svg,
+}
+
 impl Picture {
-    pub(super) fn is_from_web(&self) -> bool {
-        [
-            Some(&self.source),
-            self.dark_source.as_ref(),
-            self.fallback.as_ref(),
-        ]
-        .into_iter()
-        .flatten()
-        .any(|source| matches!(source, PictureSource::Web { .. }))
+    pub(super) fn sources(&self) -> impl Iterator<Item = &PictureSource> {
+        let others = [&self.dark_source, &self.fallback];
+        others.into_iter().flatten().chain([&self.source])
     }
 }
 
 impl PictureSource {
-    /// Reads the path of an address with `PICTURE_SCHEME`.
+    /// Whether this owner of a view may show it.
+    pub(super) fn check_for(&self, owner: &ViewOwner) -> Result<(), ViewError> {
+        let own = match owner {
+            ViewOwner::Extension { extension, .. } => Some(extension),
+            ViewOwner::Action { .. } => None,
+        };
+        match self {
+            Self::Web { .. } if own.is_none() => Err(ViewError::PictureFromWeb),
+            Self::Asset { extension, .. } if own != Some(extension) => {
+                Err(ViewError::PictureOfAnother)
+            }
+            _ => self.check(),
+        }
+    }
+
+    /// What holds for every owner.
+    ///
+    /// Windows connects to a server as soon as it is asked for a file there, so
+    /// drawing a row would be enough. `AppId` refuses such a path itself.
+    fn check(&self) -> Result<(), ViewError> {
+        let is_well_placed = match self {
+            Self::File { path } | Self::FileIcon { path } => is_local_path(path),
+            // Joined to the folder of the extension, it stays in there.
+            Self::Asset { path, .. } => {
+                !path.is_empty()
+                    && !path.starts_with(['/', '\\'])
+                    && !path.contains([':', '\0'])
+                    && path.split(['/', '\\']).all(|part| part != "..")
+            }
+            Self::Data { base64, .. } => {
+                return match decoded_length(base64) {
+                    Some(0..=LARGEST_PICTURE) => Ok(()),
+                    _ => Err(ViewError::PictureData),
+                };
+            }
+            _ => true,
+        };
+        if is_well_placed {
+            Ok(())
+        } else {
+            Err(ViewError::PictureElsewhere)
+        }
+    }
+
+    /// Reads the path of an address with `PICTURE_SCHEME`. Nothing for a file
+    /// that `View::apply` would refuse too.
     pub fn from_path(path: &str) -> Option<Self> {
         let mut encoded = path.strip_prefix('/')?.bytes();
         let mut json = Vec::with_capacity(path.len());
@@ -93,8 +165,19 @@ impl PictureSource {
                 other => other,
             });
         }
-        serde_json::from_slice(&json).ok()
+        serde_json::from_slice(&json)
+            .ok()
+            .filter(|source: &Self| source.check().is_ok())
     }
+}
+
+/// How many bytes this stands for, or nothing if it is no base64.
+fn decoded_length(base64: &str) -> Option<usize> {
+    let digits = base64.trim_end_matches('=');
+    let padding = base64.len() - digits.len();
+    let is_digit = |one: u8| one.is_ascii_alphanumeric() || b"+/".contains(&one);
+    let is_base64 = base64.len().is_multiple_of(4) && padding <= 2 && digits.bytes().all(is_digit);
+    is_base64.then(|| base64.len() / 4 * 3 - padding)
 }
 
 impl From<PictureSource> for Picture {
@@ -118,7 +201,8 @@ pub enum PictureShape {
 }
 
 /// A color that an extension or an action asks for. The interface makes sure
-/// that it stays readable.
+/// that it stays readable, so it may draw a text darker, lighter or less
+/// transparent than this.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 #[ts(optional_fields = nullable)]
@@ -126,10 +210,10 @@ pub enum Tint {
     Named {
         hue: Hue,
     },
-    /// As `#RRGGBB`.
     Exact {
-        light: String,
-        dark: Option<String>,
+        light: ColorCode,
+        /// Used instead with the dark theme.
+        dark: Option<ColorCode>,
     },
 }
 
@@ -159,8 +243,31 @@ mod tests {
             path: "/tmp/\"\u{e4} \u{1F600}%.png".to_owned(),
         };
         assert_eq!(PictureSource::from_path(path), Some(source));
-        for bad in ["", "/", "/%", "/%2", "/%7Z", "/etc/passwd"] {
+        let server = "/%7B%22from%22%3A%22file%22%2C%22path%22%3A%22%2F%2Fevil.example%2Fa%22%7D";
+        // The last one is how Markdown names a picture.
+        for bad in ["", "/", "/%", "/%2", "/%7Z", "/etc/passwd", server, "/0"] {
             assert_eq!(PictureSource::from_path(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn base64_says_how_long_it_is() {
+        for (text, length) in [
+            ("", Some(0)),
+            ("QQ==", Some(1)),
+            ("QUI=", Some(2)),
+            ("QUJD", Some(3)),
+            ("+/+/", Some(3)),
+            ("QQ", None),
+            ("QQ=", None),
+            ("Q===", None),
+            ("====", None),
+            ("QQ==QUJD", None),
+            ("QU D", None),
+            ("QU-_", None),
+            ("\"/>x", None),
+        ] {
+            assert_eq!(decoded_length(text), length, "{text}");
         }
     }
 }

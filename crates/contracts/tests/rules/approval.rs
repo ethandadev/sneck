@@ -1,24 +1,81 @@
 use std::time::Duration;
 
 use sneck_contracts::action::{
-    Caller, Reach, ResolvedCall, Risk, Target, TargetKind, UncheckedCall,
+    ActionSpec, Caller, CheckedCall, Operation, Reach, ResolvedCall, Risk, Target, TargetKind,
+    Trigger, UncheckedCall,
 };
 use sneck_contracts::approval::{
-    Approval, ApprovalChoice, ApprovalError, ApprovalQuestion, CARD_DEAF, HOLD, LIFETIME,
-    PendingApproval, Press, Step,
+    Answered, Approval, ApprovalChoice, ApprovalError, ApprovalQuestion, CARD_DEAF, HOLD, LIFETIME,
+    PendingApproval, Press,
 };
 use sneck_contracts::clock::Moment;
-use sneck_contracts::names::{ApprovalId, CallHash, ConversationId, ToolCallId};
+use sneck_contracts::names::{ApprovalId, CallHash, ConversationId, OperationId, ToolCallId};
 use sneck_contracts::problem::Problem;
 use sneck_contracts::value::Timestamp;
 
-use crate::canonical::call;
+use crate::canonical;
 
-fn step(tool_call: &'static str) -> Step {
-    Step {
+const ENTRY: &str = r#"
+number = 5
+id = "move-things"
+title = "Move things"
+does = "Moves things"
+kind = "useful"
+group = "files"
+view = "form"
+reach = "outside"
+platforms = ["macos", "windows"]
+
+[[operations]]
+id = "move"
+risk = "change"
+reads = ["selection"]
+sends_to = [{ host = "example.com", inputs = ["to"] }]
+ai = "offered"
+ai_description = "Moves things."
+timeout_ms = 1000
+state = "ready"
+
+[[operations.input]]
+name = "to"
+label = "To"
+accepts = { kind = "text" }
+
+[[operations.input]]
+name = "all"
+label = "All"
+accepts = { kind = "flag" }
+"#;
+
+fn call() -> ResolvedCall {
+    ResolvedCall {
+        tool_input: None,
+        ..canonical::call()
+    }
+}
+
+/// The call after the check, for an entry with its risk.
+fn checked(caller: Caller, call: ResolvedCall) -> CheckedCall {
+    let mut entry: ActionSpec = toml::from_str(ENTRY).unwrap();
+    entry.operations[0].risk = call.risk;
+    let operation = Operation::of(&entry, &OperationId::fixed("move")).unwrap();
+    operation.check(&caller, Trigger::Enter, call).unwrap()
+}
+
+fn step(tool_call: &'static str) -> Caller {
+    Caller::Assistant {
         conversation: ConversationId::fixed("chat"),
         tool_call: ToolCallId::fixed(tool_call),
     }
+}
+
+/// As the step that every card here belongs to.
+fn asked(call: ResolvedCall) -> CheckedCall {
+    checked(step("one"), call)
+}
+
+fn started(call: ResolvedCall) -> CheckedCall {
+    checked(Caller::Person, call)
 }
 
 /// So many seconds after the call was resolved.
@@ -55,24 +112,27 @@ fn pending(call: ResolvedCall) -> PendingApproval {
         earlier: Vec::new(),
         step: 1,
         title: "Move things".to_owned(),
-        call,
         result_goes_to: None,
         choices: vec![ApprovalChoice::RunAndShow, ApprovalChoice::Skip],
     };
-    PendingApproval::new(ApprovalId::fixed("card"), question, step("one"), after(0))
+    let id = ApprovalId::fixed("card");
+    PendingApproval::new(id, question, &asked(call), after(0)).unwrap()
 }
 
 fn approval() -> Approval {
     let mut card = pending(call());
     card.shown(after(1));
-    card.answer(ApprovalChoice::RunAndShow, tap(after(2)))
-        .unwrap()
+    match card.answer(ApprovalChoice::RunAndShow, tap(after(2))) {
+        Ok(Answered::Run(approval)) => approval,
+        other => panic!("{other:?}"),
+    }
 }
 
 #[test]
 fn the_card_follows_from_the_call() {
     let pending = pending(call());
     let card = pending.card();
+    assert_eq!(card.call, call());
     assert_eq!(card.number, CallHash::of(&call()).request_number());
     assert_eq!(card.reach, Reach::Outside);
     let lifetime = LIFETIME.as_millis() as i64;
@@ -81,7 +141,7 @@ fn the_card_follows_from_the_call() {
 
 #[test]
 fn it_opens_exactly_the_call_that_was_shown() {
-    let granted = approval().redeem(call(), &step("one"), after(299)).unwrap();
+    let granted = approval().redeem(asked(call()), after(299)).unwrap();
     let call_again = granted.call.recheck(&call().targets).unwrap();
     assert_eq!(call_again, call());
 }
@@ -92,31 +152,40 @@ fn another_call_is_refused() {
     other.targets[0]
         .facts
         .insert("bytes".to_owned(), 641_u32.into());
-    let refused = approval().redeem(other, &step("one"), after(1));
+    let refused = approval().redeem(asked(other), after(1));
     assert_eq!(refused.unwrap_err(), ApprovalError::OtherCall);
 }
 
 #[test]
 fn another_step_or_another_chat_is_refused() {
-    let refused = approval().redeem(call(), &step("two"), after(1));
-    assert_eq!(refused.unwrap_err(), ApprovalError::OtherStep);
-    let elsewhere = Step {
+    let elsewhere = Caller::Assistant {
         conversation: ConversationId::fixed("other"),
-        ..step("one")
+        tool_call: ToolCallId::fixed("one"),
     };
-    let refused = approval().redeem(call(), &elsewhere, after(1));
+    for other in [step("two"), elsewhere, Caller::Person] {
+        let refused = approval().redeem(checked(other, call()), after(1));
+        assert_eq!(refused.unwrap_err(), ApprovalError::OtherStep);
+    }
+}
+
+/// A call for a person was never asked whether a model may have it.
+#[test]
+fn a_call_that_was_checked_for_a_person_gets_no_card() {
+    let question = pending(call()).card().question.clone();
+    let id = ApprovalId::fixed("card");
+    let refused = PendingApproval::new(id, question, &started(call()), after(0));
     assert_eq!(refused.unwrap_err(), ApprovalError::OtherStep);
 }
 
 #[test]
 fn it_expires_after_five_minutes() {
-    let refused = approval().redeem(call(), &step("one"), after(300));
+    let refused = approval().redeem(asked(call()), after(300));
     assert_eq!(refused.unwrap_err(), ApprovalError::Expired);
 }
 
 #[test]
 fn a_target_that_changed_after_the_approval_stops_the_call() {
-    let granted = approval().redeem(call(), &step("one"), after(1)).unwrap();
+    let granted = approval().redeem(asked(call()), after(1)).unwrap();
     let mut now = call().targets;
     now[1] = Target::new(TargetKind::File, "/tmp/c", "c");
     let Err(Problem::Changed { changes }) = granted.call.recheck(&now) else {
@@ -162,8 +231,9 @@ fn a_card_takes_no_answer_that_began_before_it_was_read() {
         let refused = answer(&mut card, tap(after(59)));
         assert_eq!(refused, ApprovalError::TooEarly);
 
-        let answered = card.answer(choice, tap(after(61)));
-        assert_eq!(answered.is_ok(), choice == ApprovalChoice::RunAndShow);
+        let answered = card.answer(choice, tap(after(61))).unwrap();
+        let runs = matches!(answered, Answered::Run(_));
+        assert_eq!(runs, choice == ApprovalChoice::RunAndShow);
         let again = answer(&mut card, tap(after(62)));
         assert_eq!(again, ApprovalError::Missing);
     }
@@ -181,9 +251,8 @@ fn a_card_takes_no_answer_that_began_before_it_was_read() {
 /// often still down when the call appears.
 #[test]
 fn a_press_answers_only_what_was_already_shown() {
-    let start = |call, press, shown| {
-        UncheckedCall::by_person(call, &Caller::Person, press, shown).map(drop)
-    };
+    let start =
+        |call, press, shown| UncheckedCall::by_person(started(call), press, shown).map(drop);
     let asks = || call().confirm("Really?");
     let shown = Some(after(1));
     for wants_more in [asks(), destroys()] {
@@ -208,7 +277,7 @@ fn a_press_answers_only_what_was_already_shown() {
 fn a_hold_needs_its_whole_time() {
     let start = |press| {
         let shown = Some(after(1));
-        UncheckedCall::by_person(destroys(), &Caller::Person, press, shown).map(drop)
+        UncheckedCall::by_person(started(destroys()), press, shown).map(drop)
     };
     let too_short = Err(ApprovalError::HeldTooShort);
     assert_eq!(start(hold(after(2), HOLD)), Ok(()));
@@ -216,6 +285,9 @@ fn a_hold_needs_its_whole_time() {
     assert_eq!(start(tap(after(2))), too_short);
     let backwards = tap(after(4)).released(after(2));
     assert_eq!(start(backwards), too_short);
+    // The key came up, and the bar in the window went on filling.
+    let let_go = hold(after(2), HOLD - TICK);
+    assert_eq!(start(let_go.released(after(60))), too_short);
 }
 
 #[test]
@@ -241,5 +313,5 @@ fn an_approval_cannot_be_copied_or_written_down() {
     const { assert!(!Copies::<UncheckedCall>::ANSWER) };
     // `answer` and `by_person` take it, so one hold cannot start two things.
     const { assert!(!Copies::<Press>::ANSWER) };
-    const { assert!(Copies::<Step>::ANSWER) };
+    const { assert!(Copies::<CheckedCall>::ANSWER) };
 }

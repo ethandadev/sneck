@@ -1,8 +1,12 @@
+use std::ops::Deref;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use super::guard::Running;
 use super::operation::reach;
 use super::{
     AiUse, Caller, Input, LinkKind, Operation, OperationRef, Reach, ReadSource, Risk, Target,
@@ -10,7 +14,7 @@ use super::{
 };
 use crate::approval::{ApprovalError, Press};
 use crate::clock::Moment;
-use crate::names::{Destination, FieldName, HostName};
+use crate::names::{Destination, FieldName};
 use crate::problem::Problem;
 use crate::value::Json;
 
@@ -50,8 +54,9 @@ pub struct ReadNote {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct Outgoing {
     pub to: Destination,
-    /// The inputs whose words go there, exactly as they stand in the call. Empty
-    /// if nothing typed goes there.
+    /// The inputs whose words go there, exactly as they stand in the call: all
+    /// that the entry lists for this place and that are filled in. Empty if
+    /// nothing typed goes there.
     pub inputs: Vec<FieldName>,
 }
 
@@ -87,13 +92,6 @@ impl ResolvedCall {
             (_, Some(_)) => Needs::SecondPress,
             (_, None) => Needs::Press,
         }
-    }
-
-    /// Whether the person was told about exactly this thing.
-    pub(super) fn names(&self, kinds: &[TargetKind], id: &str) -> bool {
-        self.targets
-            .iter()
-            .any(|target| kinds.contains(&target.kind) && target.id == id)
     }
 
     #[must_use]
@@ -137,17 +135,63 @@ impl ResolvedCall {
     }
 }
 
+/// A resolved call that stays within its catalog entry. Only `Operation::check`
+/// makes one, and everything that shows or runs a call takes this type, so the
+/// check cannot be left out. It reads like a `ResolvedCall`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckedCall {
+    call: ResolvedCall,
+    /// Whom it was checked for. A call for a person is not one for a model.
+    caller: Caller,
+    trigger: Trigger,
+}
+
+impl CheckedCall {
+    pub(super) fn new(call: ResolvedCall, caller: Caller, trigger: Trigger) -> Self {
+        Self {
+            call,
+            caller,
+            trigger,
+        }
+    }
+
+    pub fn caller(&self) -> &Caller {
+        &self.caller
+    }
+
+    pub fn trigger(&self) -> Trigger {
+        self.trigger
+    }
+}
+
+impl Deref for CheckedCall {
+    type Target = ResolvedCall;
+
+    fn deref(&self) -> &ResolvedCall {
+        &self.call
+    }
+}
+
 /// A call that may run, on its way into `execute`. Only a person's press, a
 /// relaxed read or `Approval::redeem` makes one.
 ///
 /// It opens only after the targets were looked at again, so that this step
-/// cannot be forgotten. The launcher runs it at once and never keeps one.
+/// cannot be forgotten. The `Context` that comes with it lets nothing be
+/// changed, shown or sent before that. The launcher runs it at once and never
+/// keeps one.
 #[derive(Debug)]
-pub struct UncheckedCall(ResolvedCall);
+pub struct UncheckedCall {
+    call: CheckedCall,
+    /// Shared with the guard.
+    opened: Arc<AtomicBool>,
+}
 
 impl UncheckedCall {
-    pub(crate) fn approved(call: ResolvedCall) -> Self {
-        Self(call)
+    pub(crate) fn approved(call: CheckedCall) -> Self {
+        Self {
+            call,
+            opened: Arc::default(),
+        }
     }
 
     /// The person started it. A model's step never gets through here, and
@@ -156,12 +200,11 @@ impl UncheckedCall {
     /// `shown` is when the call appeared with what it asks for, or nothing if it
     /// was not shown. A press that was already down then is no answer to it.
     pub fn by_person(
-        call: ResolvedCall,
-        caller: &Caller,
+        call: CheckedCall,
         press: Press,
         shown: Option<Moment>,
     ) -> Result<Self, ApprovalError> {
-        if *caller != Caller::Person || call.operation.extension.is_some() {
+        if call.caller != Caller::Person || call.operation.extension.is_some() {
             return Err(ApprovalError::Missing);
         }
         let needs = call.needs();
@@ -174,48 +217,53 @@ impl UncheckedCall {
         if needs == Needs::Hold && !press.is_full_hold() {
             return Err(ApprovalError::HeldTooShort);
         }
-        Ok(Self(call))
+        Ok(Self::approved(call))
     }
 
     /// A model's step that the person allowed for good by relaxing the rule for
-    /// reading. `goes_to` is where the model is, or nothing if it runs here.
+    /// reading. `goes_to` is where the model is, as in
+    /// `ApprovalQuestion::result_goes_to`.
     pub fn by_relaxed_read(
-        call: ResolvedCall,
+        call: CheckedCall,
         operation: &Operation,
-        goes_to: Option<&HostName>,
+        goes_to: Option<&Destination>,
     ) -> Result<Self, ApprovalError> {
         let spec = operation.spec();
-        let private = !spec.reads.is_empty() || !call.reads.is_empty();
         let allowed = call.operation == *operation.name()
+            && call.caller != Caller::Person
             && spec.risk == Risk::Read
             && spec.ai == AiUse::Offered
             && call.reach() == Reach::Here
             && call.confirm.is_none()
-            && !(private && goes_to.is_some());
+            && (spec.reads.is_empty() || goes_to.is_none());
         if allowed {
-            Ok(Self(call))
+            Ok(Self::approved(call))
         } else {
             Err(ApprovalError::Missing)
         }
     }
 
     /// What the guard goes by. Nothing for the call of another operation.
-    pub(super) fn running(
-        &self,
-        operation: &OperationRef,
-        trigger: Trigger,
-    ) -> Option<ResolvedCall> {
-        let mut call = self.0.clone();
-        if trigger == Trigger::Typing {
-            call.sends.clear();
-        }
-        (call.operation == *operation).then_some(call)
+    pub(super) fn running(&self, operation: &OperationRef) -> Option<Running> {
+        (self.call.operation == *operation).then(|| Running {
+            call: self.call.clone(),
+            opened: Arc::clone(&self.opened),
+            made: Mutex::default(),
+        })
+    }
+
+    pub fn caller(&self) -> &Caller {
+        self.call.caller()
+    }
+
+    pub fn trigger(&self) -> Trigger {
+        self.call.trigger()
     }
 
     /// What to look at again. The facts stay hidden, because they have to come
     /// from the system and not from here.
     pub fn wanted(&self) -> impl Iterator<Item = (TargetKind, &str)> {
-        self.0
+        self.call
             .targets
             .iter()
             .map(|target| (target.kind, target.id.as_str()))
@@ -224,9 +272,10 @@ impl UncheckedCall {
     /// Opens the call if every target is still what it was. A call without
     /// targets opens with `recheck(&[])`.
     pub fn recheck(self, now: &[Target]) -> Result<ResolvedCall, Problem> {
-        let changes = compare(&self.0.targets, now);
+        let changes = compare(&self.call.targets, now);
         if changes.is_empty() {
-            Ok(self.0)
+            self.opened.store(true, Ordering::Release);
+            Ok(self.call.call)
         } else {
             Err(Problem::Changed { changes })
         }

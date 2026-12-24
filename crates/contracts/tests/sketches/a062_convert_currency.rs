@@ -124,7 +124,7 @@ impl Handler for Convert {
             let call = context
                 .call(input)
                 .does("Converts with the latest saved rates");
-            if context.trigger == Trigger::Typing {
+            if context.trigger() == Trigger::Typing {
                 return Ok(call);
             }
             Ok(call
@@ -191,7 +191,7 @@ impl Outbound for &'static Bank {
         self.asked.lock().unwrap().push(request);
         let answer = if self.offline {
             Err(Problem::Network {
-                host,
+                host: host.into(),
                 message: "No connection".to_owned(),
                 sent: false,
             })
@@ -221,8 +221,7 @@ fn asks_the_bank_on_enter_and_never_while_typing() {
     let mut fake = Fake::on(System::Macos);
     fake.outbound = Box::new(bank);
 
-    let mut typing = bench.context(&fake);
-    let nothing_saved = bench.type_in(hundred_dollars_to("INR"), &mut typing);
+    let nothing_saved = bench.type_in(hundred_dollars_to("INR"), bench.context(&fake));
     assert!(matches!(nothing_saved, Err(Problem::Failed { .. })));
     assert!(bank.asked.lock().unwrap().is_empty());
 
@@ -240,7 +239,7 @@ fn asks_the_bank_on_enter_and_never_while_typing() {
     assert!(!format!("{request:?}").contains("100 "));
 
     let while_typing = bench
-        .type_in(hundred_dollars_to("INR"), &mut typing)
+        .type_in(hundred_dollars_to("INR"), bench.context(&fake))
         .unwrap();
     assert_eq!(while_typing.output.text.as_deref(), Some("9279.47 INR"));
     assert!(bank.asked.lock().unwrap().is_empty());

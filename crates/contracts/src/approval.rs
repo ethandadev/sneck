@@ -9,10 +9,10 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::action::{Needs, Reach, ResolvedCall, UncheckedCall};
+use crate::action::{Caller, CheckedCall, Needs, Reach, ResolvedCall, UncheckedCall};
 use crate::canonical;
 use crate::clock::Moment;
-use crate::names::{ApprovalId, CallHash, ConversationId, HostName, ToolCallId};
+use crate::names::{ApprovalId, CallHash, Destination};
 use crate::value::Timestamp;
 
 /// Counted from the moment the card was made, because that is how old its facts
@@ -43,7 +43,8 @@ impl CallHash {
 #[derive(Debug)]
 pub struct Press {
     began: Moment,
-    ended: Moment,
+    /// Nothing while it is down, and then the first moment it was up.
+    ended: Option<Moment>,
 }
 
 impl Press {
@@ -51,14 +52,19 @@ impl Press {
     pub fn new(now: Moment) -> Self {
         Self {
             began: now,
-            ended: now,
+            ended: None,
         }
     }
 
-    /// The same press when the key came up again, or when its bar was full.
+    /// The same press when the key came up again, or when the window said that
+    /// its bar was full. Only the first of these counts, so a tap cannot become
+    /// a hold later.
     #[must_use]
     pub fn released(self, now: Moment) -> Self {
-        Self { ended: now, ..self }
+        Self {
+            ended: self.ended.or(Some(now)),
+            ..self
+        }
     }
 
     /// Whether it began later than `wait` after the thing it answers appeared.
@@ -72,17 +78,9 @@ impl Press {
 
     pub(crate) fn is_full_hold(&self) -> bool {
         self.ended
-            .elapsed
-            .checked_sub(self.began.elapsed)
+            .and_then(|ended| ended.elapsed.checked_sub(self.began.elapsed))
             .is_some_and(|held| held >= HOLD)
     }
-}
-
-/// The step of a chat that an approval belongs to.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Step {
-    pub conversation: ConversationId,
-    pub tool_call: ToolCallId,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, thiserror::Error)]
@@ -111,10 +109,12 @@ pub struct ApprovalCard {
     pub number: String,
     pub reach: Reach,
     pub expires_at: Timestamp,
+    pub call: ResolvedCall,
     pub question: ApprovalQuestion,
 }
 
-/// Code writes every word of it except `asked`.
+/// What the card says around the call. Code writes every word of it except
+/// `asked`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(optional_fields = nullable)]
 pub struct ApprovalQuestion {
@@ -126,9 +126,13 @@ pub struct ApprovalQuestion {
     /// Counts from 1.
     pub step: u32,
     pub title: String,
-    pub call: ResolvedCall,
-    /// Where the result would go if it is sent on. Nothing for a local model.
-    pub result_goes_to: Option<HostName>,
+    /// Where the result would go if it is sent on. Nothing only if the model runs
+    /// on this computer, which `Destination::is_this_computer` says for its
+    /// address. A model on another computer at home is named with its port, and
+    /// the card says of it too that the result leaves this computer. If a program
+    /// here passes the text on, as Ollama does for its cloud models, the host
+    /// behind it is named.
+    pub result_goes_to: Option<Destination>,
     /// In this order. The card opens with none of them selected.
     pub choices: Vec<ApprovalChoice>,
 }
@@ -159,31 +163,42 @@ pub enum ApprovalChoice {
 pub struct PendingApproval {
     card: ApprovalCard,
     hash: CallHash,
-    step: Step,
+    /// The step of a chat that it belongs to.
+    step: Caller,
     asked: Moment,
     shown: Option<Moment>,
     answered: bool,
 }
 
 impl PendingApproval {
-    /// `now` is the moment at which the call was resolved.
-    pub fn new(id: ApprovalId, question: ApprovalQuestion, step: Step, now: Moment) -> Self {
-        let hash = CallHash::of(&question.call);
+    /// `now` is the moment at which the call was resolved. A call that was
+    /// checked for a person is no step of a model and gets no card.
+    pub fn new(
+        id: ApprovalId,
+        question: ApprovalQuestion,
+        call: &CheckedCall,
+        now: Moment,
+    ) -> Result<Self, ApprovalError> {
+        if *call.caller() == Caller::Person {
+            return Err(ApprovalError::OtherStep);
+        }
+        let hash = CallHash::of(call);
         let lifetime = i64::try_from(LIFETIME.as_millis()).unwrap_or(i64::MAX);
-        Self {
+        Ok(Self {
             card: ApprovalCard {
                 id,
                 number: hash.request_number(),
-                reach: question.call.reach(),
+                reach: call.reach(),
                 expires_at: Timestamp(now.now.0.saturating_add(lifetime)),
+                call: ResolvedCall::clone(call),
                 question,
             },
             hash,
-            step,
+            step: call.caller().clone(),
             asked: now,
             shown: None,
             answered: false,
-        }
+        })
     }
 
     pub fn card(&self) -> &ApprovalCard {
@@ -196,15 +211,14 @@ impl PendingApproval {
         self.shown = Some(now);
     }
 
-    /// The person's answer. Only a choice that is on the card and runs the call
-    /// gives an approval, and only once. A press that came too early and a hold
-    /// that was too short leave the card as it was, so that the person can press
-    /// again.
+    /// The person's answer. Only a choice that is on the card counts, and only
+    /// one. A press that came too early and a hold that was too short leave the
+    /// card as it was, so that the person can press again.
     pub fn answer(
         &mut self,
         choice: ApprovalChoice,
         press: Press,
-    ) -> Result<Approval, ApprovalError> {
+    ) -> Result<Answered, ApprovalError> {
         let question = &self.card.question;
         if self.answered || !question.choices.contains(&choice) {
             return Err(ApprovalError::Missing);
@@ -218,22 +232,36 @@ impl PendingApproval {
         let result = match choice {
             ApprovalChoice::RunAndShow => ResultUse::ShowOnly,
             ApprovalChoice::RunAndSend => ResultUse::Send(question.result_goes_to.clone()),
-            ApprovalChoice::Skip | ApprovalChoice::Stop => {
+            ApprovalChoice::Skip => {
                 self.answered = true;
-                return Err(ApprovalError::Missing);
+                return Ok(Answered::Skipped);
+            }
+            ApprovalChoice::Stop => {
+                self.answered = true;
+                return Ok(Answered::Stopped);
             }
         };
-        if question.call.needs() == Needs::Hold && !press.is_full_hold() {
+        if self.card.call.needs() == Needs::Hold && !press.is_full_hold() {
             return Err(ApprovalError::HeldTooShort);
         }
         self.answered = true;
-        Ok(Approval {
+        Ok(Answered::Run(Approval {
             hash: self.hash.clone(),
             step: self.step.clone(),
             asked: self.asked,
             result,
-        })
+        }))
     }
+}
+
+/// What the person decided.
+#[derive(Debug)]
+pub enum Answered {
+    Run(Approval),
+    /// See `ApprovalChoice::Skip`.
+    Skipped,
+    /// See `ApprovalChoice::Stop`.
+    Stopped,
 }
 
 /// A yes to one call. It cannot be copied, saved or sent, and using it takes it
@@ -241,7 +269,7 @@ impl PendingApproval {
 #[derive(Debug)]
 pub struct Approval {
     hash: CallHash,
-    step: Step,
+    step: Caller,
     asked: Moment,
     result: ResultUse,
 }
@@ -257,22 +285,17 @@ pub struct Granted {
 pub enum ResultUse {
     /// The person sees it. The model gets nothing yet.
     ShowOnly,
-    /// To the model at this host and nowhere else, or to the model on this
+    /// To the model at this place and nowhere else, or to the model on this
     /// computer.
-    Send(Option<HostName>),
+    Send(Option<Destination>),
 }
 
 impl Approval {
     /// Uses the approval up, whatever the answer is.
-    pub fn redeem(
-        self,
-        call: ResolvedCall,
-        step: &Step,
-        now: Moment,
-    ) -> Result<Granted, ApprovalError> {
+    pub fn redeem(self, call: CheckedCall, now: Moment) -> Result<Granted, ApprovalError> {
         if self.asked.is_over(LIFETIME, now) {
             Err(ApprovalError::Expired)
-        } else if self.step != *step {
+        } else if self.step != *call.caller() {
             Err(ApprovalError::OtherStep)
         } else if self.hash != CallHash::of(&call) {
             Err(ApprovalError::OtherCall)

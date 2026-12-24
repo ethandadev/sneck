@@ -475,66 +475,66 @@ export const interfaceNotices: Notices<sneck.InterfaceNotices> = {
   "approval.show": [
     {
       "card": {
+        "call": {
+          "confirm": "Hidden item. Use it?",
+          "does": "Deletes 3 items, 5.2 MB",
+          "input": {
+            "sources": {
+              "from": "typed"
+            },
+            "values": {
+              "from": "USD"
+            }
+          },
+          "notes": [
+            "Size not available"
+          ],
+          "operation": {
+            "action": "convert-currency",
+            "extension": null,
+            "operation": "convert"
+          },
+          "reads": [
+            {
+              "from": "selection",
+              "what": "The text you selected, 12 characters"
+            }
+          ],
+          "risk": "change",
+          "sends": [
+            {
+              "inputs": [
+                "from"
+              ],
+              "to": "www.ecb.europa.eu"
+            }
+          ],
+          "targets": [
+            {
+              "facts": {
+                "bytes": 640,
+                "changed_at": 1798000000000
+              },
+              "id": "/tmp/a.txt",
+              "kind": "file",
+              "name": "a.txt",
+              "shown": [
+                "Text file"
+              ]
+            }
+          ],
+          "tool_input": {
+            "due": {
+              "day": "friday"
+            },
+            "radius": 0.5
+          }
+        },
         "expires_at": 1798000300000,
         "id": "a1",
         "number": "4F2A",
         "question": {
           "asked": "What is 100 dollars in rupees?",
-          "call": {
-            "confirm": "Hidden item. Use it?",
-            "does": "Deletes 3 items, 5.2 MB",
-            "input": {
-              "sources": {
-                "from": "typed"
-              },
-              "values": {
-                "from": "USD"
-              }
-            },
-            "notes": [
-              "Size not available"
-            ],
-            "operation": {
-              "action": "convert-currency",
-              "extension": null,
-              "operation": "convert"
-            },
-            "reads": [
-              {
-                "from": "selection",
-                "what": "The text you selected, 12 characters"
-              }
-            ],
-            "risk": "change",
-            "sends": [
-              {
-                "inputs": [
-                  "from"
-                ],
-                "to": "www.ecb.europa.eu"
-              }
-            ],
-            "targets": [
-              {
-                "facts": {
-                  "bytes": 640,
-                  "changed_at": 1798000000000
-                },
-                "id": "/tmp/a.txt",
-                "kind": "file",
-                "name": "a.txt",
-                "shown": [
-                  "Text file"
-                ]
-              }
-            ],
-            "tool_input": {
-              "due": {
-                "day": "friday"
-              },
-              "radius": 0.5
-            }
-          },
           "choices": [
             "run-and-show",
             "run-and-send",
@@ -547,8 +547,8 @@ export const interfaceNotices: Notices<sneck.InterfaceNotices> = {
               "title": "Convert units"
             }
           ],
-          "model": "Claude",
-          "result_goes_to": "api.example.com",
+          "model": "Qwen",
+          "result_goes_to": "192.168.1.20:11434",
           "step": 2,
           "title": "Convert currency"
         },
@@ -699,14 +699,41 @@ export const interfaceNotices: Notices<sneck.InterfaceNotices> = {
       "waiting_for": []
     }
   ],
+  "strip.gone": [
+    {
+      "number": 1,
+      "pressed": "h1",
+      "view": "v1"
+    },
+    {
+      "number": 1,
+      "pressed": null,
+      "view": "v1"
+    }
+  ],
   "strip.show": [
     {
       "message": "Renamed 12 files",
+      "offer": null,
       "undo": {
         "id": "u1",
         "until": 1798000100000,
         "what": "Renamed 12 files"
       }
+    },
+    {
+      "message": "Saved the color",
+      "offer": {
+        "buttons": [
+          {
+            "on_press": "h1",
+            "title": "Open it"
+          }
+        ],
+        "number": 1,
+        "view": "v1"
+      },
+      "undo": null
     }
   ],
   "view.changed": [
@@ -749,9 +776,12 @@ export const interfaceNotices: Notices<sneck.InterfaceNotices> = {
               "keywords": [],
               "kind": "list-item",
               "picture": null,
+              "picture_hint": null,
               "preview": null,
               "subtitle": null,
-              "title": "Red"
+              "subtitle_hint": null,
+              "title": "Red",
+              "title_hint": null
             }
           },
           {
@@ -839,6 +869,7 @@ export const interfaceNotices: Notices<sneck.InterfaceNotices> = {
   ],
   "view.toast": [
     {
+      "number": 1,
       "toast": {
         "buttons": [
           {
@@ -860,7 +891,14 @@ export const interfaceNotices: Notices<sneck.InterfaceNotices> = {
       "view": "v1"
     },
     {
+      "number": 1,
       "toast": null,
+      "view": "v1"
+    }
+  ],
+  "view.toast-closed": [
+    {
+      "number": 1,
       "view": "v1"
     }
   ],
@@ -946,6 +984,28 @@ export const extensionRequests: Requests<sneck.ExtensionRequests> = {
     ],
     "replies": [
       {}
+    ]
+  },
+  "apps.usual": {
+    "params": [
+      {
+        "what": "/tmp/a.txt"
+      },
+      {
+        "what": "/tmp/a.txt"
+      }
+    ],
+    "replies": [
+      {
+        "app": {
+          "id": "com.example.editor",
+          "name": "Editor",
+          "path": null
+        }
+      },
+      {
+        "app": null
+      }
     ]
   },
   "clipboard.clear": {
@@ -1160,6 +1220,30 @@ export const extensionRequests: Requests<sneck.ExtensionRequests> = {
       }
     ]
   },
+  "offer.quick-link": {
+    "params": [
+      {
+        "link": "https://example.com/?q={text}",
+        "title": "Search the docs",
+        "with": null
+      }
+    ],
+    "replies": [
+      {}
+    ]
+  },
+  "offer.snippet": {
+    "params": [
+      {
+        "keyword": "bw",
+        "text": "Best wishes",
+        "title": null
+      }
+    ],
+    "replies": [
+      {}
+    ]
+  },
   "storage.change": {
     "params": [
       {
@@ -1237,8 +1321,15 @@ export const extensionRequests: Requests<sneck.ExtensionRequests> = {
   "window.say": {
     "params": [
       {
+        "buttons": [
+          {
+            "on_press": "h1",
+            "title": "Open it"
+          }
+        ],
         "clears_search": true,
         "next_open": "main-search",
+        "number": 1,
         "text": "Copied"
       }
     ],
@@ -1302,9 +1393,12 @@ export const extensionNotices: Notices<sneck.ExtensionNotices> = {
               "keywords": [],
               "kind": "list-item",
               "picture": null,
+              "picture_hint": null,
               "preview": null,
               "subtitle": null,
-              "title": "Red"
+              "subtitle_hint": null,
+              "title": "Red",
+              "title_hint": null
             }
           },
           {
@@ -1322,6 +1416,7 @@ export const extensionNotices: Notices<sneck.ExtensionNotices> = {
   ],
   "view.toast": [
     {
+      "number": 1,
       "toast": {
         "buttons": [
           {
@@ -1342,7 +1437,13 @@ export const extensionNotices: Notices<sneck.ExtensionNotices> = {
       }
     },
     {
+      "number": 1,
       "toast": null
+    }
+  ],
+  "view.toast-closed": [
+    {
+      "number": 1
     }
   ],
   "view.used": [
@@ -1357,6 +1458,16 @@ export const extensionNotices: Notices<sneck.ExtensionNotices> = {
         "view": "v1"
       }
     }
+  ],
+  "window.message-gone": [
+    {
+      "number": 1,
+      "pressed": "h1"
+    },
+    {
+      "number": 1,
+      "pressed": null
+    }
   ]
 };
 
@@ -1367,6 +1478,13 @@ export const builderRequests: Requests<sneck.BuilderRequests> = {
         "commit": "0123456789abcdef0123456789abcdef01234567",
         "extension": "color-names",
         "output": "/tmp/output",
+        "prebuilt": [
+          {
+            "file": "/tmp/prebuilt/ports.exe",
+            "folder": "rust",
+            "hash": "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae"
+          }
+        ],
         "source": "/tmp/source",
         "system": "windows"
       }
@@ -1379,6 +1497,7 @@ export const builderRequests: Requests<sneck.BuilderRequests> = {
         "raycast_addresses": [],
         "tools": {
           "search": {
+            "asks": true,
             "description": "Finds a color by its name",
             "file": "tools/search.js",
             "input": {
@@ -1849,9 +1968,12 @@ export const nodeSamples: sneck.Node[] = [
       },
       "tint": null
     },
+    "picture_hint": null,
     "preview": "/tmp/red.png",
     "subtitle": "#FF0000",
-    "title": "Red"
+    "subtitle_hint": null,
+    "title": "Red",
+    "title_hint": "One of the three basic colors of a screen"
   },
   {
     "children": [
@@ -1940,6 +2062,10 @@ export const nodeSamples: sneck.Node[] = [
     "id": 7,
     "keeps_draft": true,
     "kind": "form",
+    "link": {
+      "text": "How to name one",
+      "url": "https://example.com/names"
+    },
     "on_change": "h1",
     "title": "New color"
   },
@@ -1958,6 +2084,7 @@ export const nodeSamples: sneck.Node[] = [
     "markdown": false,
     "name": "name",
     "on_change": "h1",
+    "on_focus": "h1",
     "on_leave": null,
     "remembers": false,
     "secret": true,
@@ -1975,6 +2102,7 @@ export const nodeSamples: sneck.Node[] = [
     "label": "Name",
     "name": "name",
     "on_change": "h1",
+    "on_focus": "h1",
     "on_leave": null,
     "remembers": false,
     "text": "Warm",
@@ -1994,6 +2122,7 @@ export const nodeSamples: sneck.Node[] = [
     "latest": null,
     "name": "name",
     "on_change": "h1",
+    "on_focus": "h1",
     "on_leave": null,
     "remembers": false,
     "value": "2026-12-23T14:00",
@@ -2012,6 +2141,7 @@ export const nodeSamples: sneck.Node[] = [
     "loading": false,
     "name": "name",
     "on_change": "h1",
+    "on_focus": "h1",
     "on_leave": null,
     "remembers": false,
     "search": {
@@ -2047,6 +2177,7 @@ export const nodeSamples: sneck.Node[] = [
     "label": "Name",
     "name": "name",
     "on_change": "h1",
+    "on_focus": "h1",
     "on_leave": null,
     "remembers": false,
     "value": [
@@ -2070,6 +2201,7 @@ export const nodeSamples: sneck.Node[] = [
     "label": "Name",
     "name": "name",
     "on_change": "h1",
+    "on_focus": "h1",
     "on_leave": null,
     "remembers": false,
     "several": true,
@@ -2092,7 +2224,21 @@ export const nodeSamples: sneck.Node[] = [
     "kind": "detail",
     "loading": false,
     "loads_pictures": true,
-    "markdown": "# Red\n\n**Warm**",
+    "markdown": "# Red\n\n**Warm** ![A coin](sneck-picture:/0)",
+    "pictures": [
+      {
+        "dark_source": null,
+        "fallback": null,
+        "height": null,
+        "shape": "plain",
+        "source": {
+          "from": "icon",
+          "name": "coins"
+        },
+        "tint": null,
+        "width": 250
+      }
+    ],
     "title": null
   },
   {
@@ -2159,7 +2305,7 @@ export const nodeSamples: sneck.Node[] = [
     "picture": null,
     "text": "Red",
     "tint": {
-      "dark": "#FF8888",
+      "dark": "#FF888880",
       "kind": "exact",
       "light": "#AA0000"
     }
@@ -2230,6 +2376,7 @@ export const nodeSamples: sneck.Node[] = [
     "on_open": "h1",
     "on_search": null,
     "picture": null,
+    "selected": true,
     "title": "Copy as"
   },
   {
@@ -2240,6 +2387,11 @@ export const nodeSamples: sneck.Node[] = [
     "keys": null,
     "kind": "panel-action",
     "on_run": "h1",
+    "picks_date": {
+      "earliest": "2026-12-24T00:00",
+      "latest": null,
+      "with_time": true
+    },
     "picture": {
       "dark_source": null,
       "fallback": null,
@@ -2284,7 +2436,7 @@ export const pictureSamples: sneck.Picture[] = [
     "source": {
       "extension": "color-names",
       "from": "asset",
-      "path": "icon.png"
+      "path": "assets/icon.png"
     },
     "tint": null
   },
@@ -2325,6 +2477,17 @@ export const pictureSamples: sneck.Picture[] = [
     "source": {
       "from": "web",
       "url": "https://example.com/a.png"
+    },
+    "tint": null
+  },
+  {
+    "dark_source": null,
+    "fallback": null,
+    "shape": "plain",
+    "source": {
+      "base64": "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=",
+      "from": "data",
+      "media_type": "image/svg+xml"
     },
     "tint": null
   },
@@ -2557,6 +2720,10 @@ export const viewChangeSamples: sneck.ViewChange[] = [
   },
   {
     "change": "focus",
+    "id": 1
+  },
+  {
+    "change": "reset",
     "id": 1
   },
   {

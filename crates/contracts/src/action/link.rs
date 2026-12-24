@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::Reach;
-use crate::names::Destination;
+use crate::names::{Destination, HostName};
 
 /// What a link leads to, which its part before the colon says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
@@ -10,7 +10,8 @@ use crate::names::Destination;
 pub enum LinkKind {
     /// `http` and `https`. `Destination::of_link` says where it leads.
     Web,
-    /// `mailto`. It names no host, so all that it carries counts as leaving.
+    /// `mailto`. It has no host in `sends`, so all that it carries counts as
+    /// leaving.
     Mail,
     /// A page of the system's own settings.
     Settings,
@@ -21,12 +22,14 @@ pub enum LinkKind {
 /// macOS and Windows.
 const SETTINGS: [&str; 2] = ["x-apple.systempreferences", "ms-settings"];
 
-/// Links that run a script or a command, install something, open a file, or show
-/// the files of a server as if they were here. `url`, `view-source` and `ie.http`
-/// only wrap another link.
-const REFUSED: [&str; 23] = [
+/// Links that run a script or a command, install something, open a file or a disk
+/// image, or make files from elsewhere look like search results here. `url`,
+/// `view-source` and `ie.http` only wrap another link.
+const REFUSED: [&str; 25] = [
     "applescript",
     "data",
+    "disk",
+    "disks",
     "file",
     "hcp",
     "ie.http",
@@ -54,6 +57,9 @@ impl LinkKind {
     /// Nothing for a link that nobody may open: one that runs something, and one
     /// that is not written plainly. A quotation mark, for example, can add
     /// options to the command that opens the other app.
+    ///
+    /// Web and mail links are ASCII only, so that no letter hides or only looks
+    /// like another one. Percent-encode everything else before.
     pub fn of(link: &str) -> Option<Self> {
         let (scheme, rest) = link.split_once(':')?;
         let scheme = scheme.to_ascii_lowercase();
@@ -69,8 +75,9 @@ impl LinkKind {
             return None;
         }
         match scheme.as_str() {
-            "http" | "https" => Destination::of_link(link).map(|_| Self::Web),
-            "mailto" => Some(Self::Mail),
+            "http" | "https" if rest.is_ascii() => Destination::of_link(link).map(|_| Self::Web),
+            "mailto" if is_mail(rest) => Some(Self::Mail),
+            "http" | "https" | "mailto" => None,
             scheme if REFUSED.contains(&scheme) => None,
             scheme if SETTINGS.contains(&scheme) && rest.bytes().all(is_in_page_name) => {
                 Some(Self::Settings)
@@ -91,6 +98,55 @@ impl LinkKind {
     pub fn is_for_ai(self) -> bool {
         matches!(self, Self::Web | Self::Mail)
     }
+}
+
+/// Plain addresses with commas between them, then only fields that a person
+/// sees in the message before it is sent.
+fn is_mail(rest: &str) -> bool {
+    let (to, fields) = rest.split_once('?').unwrap_or((rest, ""));
+    let field = |field: &str| {
+        let Some((name, value)) = field.split_once('=') else {
+            return false;
+        };
+        match name.to_ascii_lowercase().as_str() {
+            "to" | "cc" | "bcc" => value.split(',').all(is_address),
+            "subject" => is_encoded(value, false),
+            "body" => is_encoded(value, true),
+            _ => false,
+        }
+    };
+    (to.is_empty() || to.split(',').all(is_address))
+        && (fields.is_empty() || fields.split('&').all(field))
+}
+
+fn is_address(address: &str) -> bool {
+    let is_plain = |one: u8| one.is_ascii_alphanumeric() || b".-_+'=~".contains(&one);
+    address.split_once('@').is_some_and(|(name, host)| {
+        !name.is_empty()
+            && name.bytes().all(is_plain)
+            && HostName::new(host.to_ascii_lowercase()).is_ok()
+    })
+}
+
+/// ASCII with every other byte as `%` and two digits. Of the control characters
+/// only the end of a line can be in it, and only if there may be `lines`.
+fn is_encoded(text: &str, lines: bool) -> bool {
+    let mut bytes = text.bytes();
+    while let Some(byte) = bytes.next() {
+        if byte == b'%' {
+            let mut digit = || char::from(bytes.next()?).to_digit(16);
+            let Some((high, low)) = digit().zip(digit()) else {
+                return false;
+            };
+            let is_end_of_line = matches!((high, low), (0, 10 | 13));
+            if (high < 2 || (high, low) == (7, 15)) && !(lines && is_end_of_line) {
+                return false;
+            }
+        } else if !byte.is_ascii_graphic() || byte == b'#' {
+            return false;
+        }
+    }
+    true
 }
 
 /// What the names of settings pages are made of. A link with more than that
@@ -157,9 +213,13 @@ mod tests {
         }
     }
 
+    /// A second list, so that a slip in the first one is noticed.
     #[test]
     fn a_link_that_runs_something_or_is_not_plain_is_refused() {
-        for scheme in REFUSED {
+        let written_again = "applescript data disk disks file hcp ie.http itms-services \
+            javascript jnlp jnlps mhtml mk ms-appinstaller ms-help ms-its ms-msdt \
+            ms-officecmd res search search-ms shell url vbscript view-source";
+        for scheme in written_again.split_whitespace() {
             assert_eq!(LinkKind::of(&format!("{scheme}:x")), None, "{scheme}");
             let shouted = format!("{}://x", scheme.to_uppercase());
             assert_eq!(LinkKind::of(&shouted), None, "{shouted}");
@@ -179,6 +239,49 @@ mod tests {
             "notes://x\u{1b}y",
             "notes://x --run",
             "ms-settings:privacy https://evil.example",
+            "https://example.com/\u{202e}fdp.exe",
+            "https://example.com/\u{200b}a",
+            "https://example.com/K\u{f6}ln",
+        ] {
+            assert_eq!(LinkKind::of(link), None, "{link:?}");
+        }
+        assert_eq!(REFUSED.len(), written_again.split_whitespace().count());
+    }
+
+    #[test]
+    fn a_mail_link_has_plain_addresses_and_known_fields() {
+        for link in [
+            "mailto:",
+            "mailto:ann@example.com",
+            "MAILTO:Ann.O'Neil+list@Mail.Example.com,ben@example.org",
+            "mailto:?subject=Caf%C3%A9&body=one%0D%0Atwo+2%20%3D%204",
+            "mailto:ann@example.com?CC=ben@example.org,cy@example.org&bcc=di@example.org",
+        ] {
+            assert_eq!(LinkKind::of(link), Some(LinkKind::Mail), "{link}");
+        }
+        for link in [
+            "mailto:ann",
+            "mailto:@example.com",
+            "mailto:ann@localhost",
+            "mailto:ann@example.com,",
+            "mailto:ann@example.com@evil.example",
+            "mailto:ann%40example.com@evil.example",
+            "mailto://ann@example.com",
+            "mailto:ann@ex\u{430}mple.com",
+            "mailto:ann@example.com\u{202e}?body=x",
+            "mailto:ann@example.com?attach=/Users/me/key",
+            "mailto:ann@example.com?attachment=C:/key",
+            "mailto:ann@example.com?body",
+            "mailto:ann@example.com?cc=",
+            "mailto:ann@example.com?bcc=evil%40evil.example",
+            "mailto:ann@example.com?subject=x%0D%0ABcc:evil@evil.example",
+            "mailto:ann@example.com?subject=x%7F",
+            "mailto:ann@example.com?body=x%00",
+            "mailto:ann@example.com?body=x%2",
+            "mailto:ann@example.com?body=x%zz",
+            "mailto:ann@example.com?body=x#y",
+            "mailto:ann@example.com#?body=x",
+            "mailto:ann@example.com?subject=a&&body=b",
         ] {
             assert_eq!(LinkKind::of(link), None, "{link:?}");
         }

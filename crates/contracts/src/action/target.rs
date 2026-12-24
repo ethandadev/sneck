@@ -30,13 +30,17 @@ pub struct Target {
 #[serde(rename_all = "kebab-case")]
 pub enum TargetKind {
     App,
-    /// What was last copied, with its number as a fact.
+    /// What was last copied, with its number as a fact, or the clipboard itself
+    /// for a call that only writes to it.
     Clipboard,
+    /// This one, for a call that locks it, keeps it awake or ends the session.
+    /// `Clock::boot` is a fact that fits the last of these.
     Computer,
     /// A speaker or a microphone.
     Device,
     Drive,
-    /// An extension's tool, with its pinned commit as a fact.
+    /// An extension, with its `ExtensionId` as the id and its pinned commit as
+    /// the fact `commit`. The call of its tool names exactly this one.
     Extension,
     File,
     Folder,
@@ -45,7 +49,7 @@ pub enum TargetKind {
     /// of the entry.
     Link,
     Process,
-    /// Something saved in Sneck, such as a to-do.
+    /// Something saved in Sneck, such as a to-do. See `Record::target`.
     Record,
     Setting,
     Trash,
