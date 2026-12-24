@@ -99,9 +99,9 @@ The scripts make these checks before anything from a download runs, and stop if 
 | GitHub's records. The script asks GitHub's public interface who built a file with exactly this SHA-256 | GitHub says that the release workflow of this repository built this file, started on the main branch or by the tag of this version. This stops a release whose files were replaced afterward | That the record is genuine. The script trusts GitHub's answer and does not check the signature in the record. GitHub does not document whether it checks one that is uploaded, so someone who can write to the repository might get a false one in |
 | GitHub's `gh` tool, if it is installed. It needs no sign-in | The signature in the record is genuine, so a run of this workflow made it | That the code is good. It proves which workflow built the file, not what the code does |
 
-Nothing here protects you from someone who controls the whole GitHub account, or who can change the main branch. That person can change the code and let the real workflow build it. They can also change the install script, which you download from the main branch and which nothing checks. So keep the account safe with two-factor sign-in.
+Nothing here protects you from someone who controls the whole GitHub account, or who can write to the repository. That person can change the code on the main branch, or push a tag such as `v9.9.9` that points at changed code, and let the real workflow build it. The scripts accept both. Whoever can change the main branch can also change the install script, which you download from there and which nothing checks. So keep the account safe with two-factor sign-in, and give write access to nobody you would not let install programs on your computer. `docs/building.md` lists who can publish, and has an optional rule for tags.
 
-GitHub answers 60 such questions an hour for each internet address, and each run asks one or two. If GitHub cannot be reached, or that limit is used up, the script stops, changes nothing, and says when to try again.
+GitHub answers 60 such questions an hour for each internet address, and each run asks one or two. If GitHub cannot be reached, or that limit is used up, the script stops, changes nothing, and says what to do.
 
 ## Removing Sneck
 

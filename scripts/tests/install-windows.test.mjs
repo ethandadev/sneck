@@ -210,6 +210,20 @@ test("a copy that cannot start is never put in place", { skip }, async () => {
     /Smart App Control is on, and it blocks programs that are not signed/, place, "0.1.0");
 });
 
+test("a copy that does not answer is ended after a while", { skip }, async () => {
+  const place = setUp();
+  lay(place, { app: "0.1.0" });
+  const { address } = await startServer({ "0.2.0": pack(place, "0.2.0", { behavior: "0.2.0 slow" }) });
+  // It would answer after a minute, and then be installed.
+  await stopped(run(place, address, `
+    $real = \${function:Invoke-Program}
+    function Invoke-Program($Program, $Arguments, $Seconds) {
+      if ($Arguments[0] -eq '--version') { $Seconds = 1 }
+      & $real $Program $Arguments $Seconds
+    }
+    Install`), /0\.2\.0 does not start on this PC\.\s+It did not finish within 1 seconds/, place, "0.1.0");
+});
+
 test("a copy that does not stay open is replaced by the one before", { skip }, async () => {
   const { place, releases, server } = await installed(["0.1.0", "0.2.0"]);
   releases["0.3.0"] = pack(place, "0.3.0", { behavior: "0.3.0 crashes" });
@@ -247,7 +261,8 @@ test("Windows refusing the replacement leaves the installed copy running", { ski
   for (const number of [1, 2, 3]) {
     for (const then of ["Install", "Install -Back"]) {
       rmSync(join(place.state, "started"), { force: true });
-      await stopped(run(place, server.address, refuse(number, then)), /did not let this script put the new copy in place/, place, "0.2.0");
+      await stopped(run(place, server.address, refuse(number, then)),
+        /did not let this script put the new copy in place\. The one from before is still there/, place, "0.2.0");
       assert.equal(version(place.previous), "0.1.0", `${then}, move ${number}`);
       assert.equal(running(place), "0.2.0");
     }
@@ -269,6 +284,45 @@ test("a folder that stays locked is named in plain words, and the next run goes 
   result = await run(place, nowhere);
   assert.match(result.output, /0\.3\.0 did not stay open, so version 0\.2\.0 was put back/);
   wholeState(place, "0.2.0", undefined, result.output);
+});
+
+test("Sneck is opened again if Windows refuses to move anything back, or it says why not", { skip }, async () => {
+  // Refuses every rename from this one on.
+  const refuse = (number) => `
+    $allowed = \${function:Rename-Folder}
+    $script:tries = 0
+    function Rename-Folder($From, $To) {
+      $script:tries++
+      if ($script:tries -ge ${number}) { throw 'in use' }
+      & $allowed $From $To
+    }
+    $null = Start-Sneck @{ App = 'APP' }
+    Install`;
+  const advice = "Close programs that may use its folder, then run this again\\.";
+  const undo = `not finished, and Windows did not let this script undo it\\.\\s+${advice}\\s+`;
+  const damaged = `damaged copy of Sneck could not be taken away\\.\\s+${advice}\\s+`;
+  await Promise.all([
+    ["", refuse(2), `${undo}in use`, true],
+    ["", refuse(3), `${undo}Sneck cannot be opened until then\\.\\s+in use`, false],
+    ["damaged", refuse(1), `${damaged}in use`, true],
+    ["damaged", refuse(2), `${damaged}Sneck cannot be opened until then\\.\\s+in use`, false],
+  ].map(async ([state, body, words, opened]) => {
+    const place = setUp();
+    lay(place, { app: "0.2.0", previous: "0.1.0" });
+    if (state) rmSync(join(place.app, "node.exe"));
+    const { address } = await startServer({ "0.3.0": pack(place, "0.3.0") });
+    const { status, output } = await run(place, address, body.replace("APP", place.app));
+    assert.equal(status, 1, output);
+    assert.match(output, new RegExp(words));
+    assert.match(output, /Closing Sneck/);
+    assert.equal(output.match(/Starting Sneck 0\.2\.0/g)?.length, opened ? 2 : 1, output);
+    assert.equal(version(place.app), opened ? "0.2.0" : undefined, output);
+
+    // Without a network, so that the next run can only repair.
+    const next = await run(place, nowhere);
+    if (state && !opened) wholeState(place, "0.1.0", undefined, next.output);
+    else wholeState(place, "0.2.0", "0.1.0", next.output);
+  }));
 });
 
 test("half a replacement is repaired, whatever the last step was", { skip }, async () => {
@@ -512,10 +566,12 @@ test("GitHub's records must say who built the download", { skip }, async () => {
     [[{ signer: `${main}-2` }, { signer: `${releaseWorkflow}@refs/tags/v0.1.0` }], none],
     [[{ digest: "0".repeat(64) }], none],
     [[{ damaged: true }], /record of who built Sneck 0\.2\.0 cannot be read/],
-    [[{ missing: true }], /did not arrive[^]*answered with error 404\. Run this again later/],
-    [403, /could not be asked who built Sneck 0\.2\.0[^]*Wait an hour, then run this again/],
-    [429, /Wait an hour, then run this again/],
-    [503, /answered with error 503\. Run this again later/],
+    [[{ status: 404 }], /did not arrive\. Nothing was changed\.\s+The answer was error 404\. Run this again later/],
+    [[{ status: 403 }], /did not arrive\. Nothing was changed\.\s+The answer was error 403\. Your network may block/],
+    [[{ cut: true }], /did not arrive\. Nothing was changed\.\s+Check that you are online/],
+    [403, /could not be asked who built Sneck 0\.2\.0[^]*may have used them up\.\s+Wait an hour[^]*network may block GitHub/],
+    [429, /may have used them up\.\s+Wait an hour, then run this again/],
+    [503, /answer was error 503\. Run this again later/],
   ].map(async ([records, words]) => {
     const place = setUp();
     lay(place, { app: "0.1.0" });
@@ -580,6 +636,18 @@ test("a record is unpacked exactly, or refused", { skip }, async () => {
   assert.equal(status, 0, output);
   assert.equal(readFileSync(join(place.folder, "packed-0.txt"), "utf8"), text);
   assert.deepEqual(output.trim().split(/\r?\n/), files.slice(1).map((_, index) => `refused ${index + 1}`));
+});
+
+test("nothing is asked for without encryption", { skip }, async () => {
+  const { address, requests } = await startServer({});
+  // Reading the script again brings back its own value, which the other tests replace.
+  const { status, output } = await run(setUp(), address, `
+    . $Script
+    $answer = Receive-File $folders "$env:SNECK_TEST_ADDRESS/releases" (Join-Path $env:SNECK_TEST_FOLDER 'list')
+    Write-Host "complete: $($answer.Complete), status: $($answer.Status)"`);
+  assert.equal(status, 0, output);
+  assert.match(output, /http[^]*complete: False, status: 000/);
+  assert.deepEqual(requests, []);
 });
 
 test("curl ignores the settings of the user", { skip }, async () => {

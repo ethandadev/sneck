@@ -190,6 +190,19 @@ function Repair-Folders($Place) {
     if (-not (Test-Path -LiteralPath $Place.Unconfirmed)) { Remove-Folder $Place.Aside }
 }
 
+# Ends the script after Windows refused to move a folder. The next run goes on from
+# where this one stopped. Until then, an installed copy that was closed for this is
+# opened again, if it is still there.
+function Stop-Refused($Place, [string]$Problem, [string]$Reason, [bool]$WasRunning = $false) {
+    $lines = @($Problem, 'Close programs that may use its folder, then run this again.')
+    if (-not (Test-Path -LiteralPath $Place.App)) {
+        $lines += 'Sneck cannot be opened until then.'
+    } elseif ($WasRunning) {
+        $null = Start-Sneck $Place
+    }
+    Stop-Here ($lines + $Reason)
+}
+
 # Takes the installed copy away and puts the one before it in its place. After
 # going back, the two copies change places instead, so that none is lost.
 function Undo-Replacement($Place) {
@@ -208,9 +221,11 @@ function Undo-Replacement($Place) {
 # seen to stay open. So a mark next to an app always means that nobody has seen
 # this app stay open yet.
 #
-# If a rename fails, or Ctrl+C arrives, everything is put back.
+# If a rename fails, or Ctrl+C arrives, everything is put back. If Windows refuses
+# that too, the next run does it.
 function Switch-Folders($Place, [string]$Kind, [string]$New) {
     $wasRunning = Close-Sneck $Place
+    $before = if (Test-Path -LiteralPath $Place.App) { ' The one from before is still there.' } else { '' }
     $finished = $false
     try {
         if (Test-Path -LiteralPath $Place.Previous) { Rename-Folder $Place.Previous $Place.Aside }
@@ -219,15 +234,20 @@ function Switch-Folders($Place, [string]$Kind, [string]$New) {
         Rename-Folder $New $Place.App
         $finished = $true
     } catch {
-        Stop-Here 'Windows did not let this script put the new copy in place. The one from before is still there.',
+        Stop-Here "Windows did not let this script put the new copy in place.$before",
             'Close programs that may use its folder, then run this again.',
             $_.Exception.GetBaseException().Message
     } finally {
         if (-not $finished) {
-            if ((Test-Path -LiteralPath $Place.Unconfirmed) -and (Test-Path -LiteralPath $Place.App)) {
-                Undo-Replacement $Place
-            } else {
-                Repair-Folders $Place
+            try {
+                if ((Test-Path -LiteralPath $Place.Unconfirmed) -and (Test-Path -LiteralPath $Place.App)) {
+                    Undo-Replacement $Place
+                } else {
+                    Repair-Folders $Place
+                }
+            } catch {
+                Stop-Refused $Place 'The replacement was not finished, and Windows did not let this script undo it.' `
+                    $_.Exception.GetBaseException().Message $wasRunning
             }
             if ($wasRunning) { $null = Start-Sneck $Place }
         }
@@ -335,15 +355,19 @@ function Receive-File($Place, [string]$Address, [string]$File) {
     @{ Complete = $result.Code -eq 0; Status = $result.Output }
 }
 
-# What to do when GitHub's public interface did not answer.
-function Get-Advice([string]$Status) {
-    if ($Status -in '403', '429') {
-        'GitHub answers 60 such questions an hour for each internet address, and yours has used them up.'
-        'Wait an hour, then run this again.'
-    } elseif ($Status -in '', '000') {
+# What to do when a download failed. A status below 400 means that no answer came,
+# or only a part of it. Limited stands for GitHub's public interface, which counts
+# the questions. A network that blocks an address often answers 403 as well.
+function Get-Advice([string]$Status, [switch]$Limited) {
+    if ($Status -notmatch '^[45]') {
         'Check that you are online, then run this again.'
+    } elseif ($Limited -and $Status -in '403', '429') {
+        'GitHub answers 60 such questions an hour for each internet address, and yours may have used them up.'
+        'Wait an hour, then run this again. If that does not help, your network may block GitHub.'
+    } elseif ($Status -eq '403') {
+        'The answer was error 403. Your network may block that address. Run this again later, or use another network.'
     } else {
-        "GitHub answered with error $Status. Run this again later."
+        "The answer was error $Status. Run this again later."
     }
 }
 
@@ -351,7 +375,8 @@ function Get-NewestRelease($Place) {
     $file = Join-Path $Place.Work 'releases.json'
     $answer = Receive-File $Place $ReleaseList $file
     if (-not $answer.Complete) {
-        Stop-Here (@('The list of releases could not be downloaded. Nothing was changed.') + (Get-Advice $answer.Status))
+        Stop-Here (@('The list of releases could not be downloaded. Nothing was changed.') +
+            (Get-Advice $answer.Status -Limited))
     }
     $newest = ''
     foreach ($match in [regex]::Matches([IO.File]::ReadAllText($file), '"tag_name": *"v([0-9.]+)"')) {
@@ -430,7 +455,7 @@ function Find-BuildRecord($Place, [string]$Wanted, [string]$Digest) {
     } elseif ($answer.Status -ne '404') {
         # GitHub answers 404 for a repository without any record.
         Stop-Here (@("GitHub could not be asked who built Sneck $Wanted. Nothing was changed.") +
-            (Get-Advice $answer.Status))
+            (Get-Advice $answer.Status -Limited))
     }
     foreach ($address in $addresses) {
         $packed = Join-Path $Place.Work 'record.sn'
@@ -685,8 +710,8 @@ function Stop-AndPutBack($Place) {
     try {
         Undo-Replacement $Place
     } catch {
-        Stop-Here "Sneck $failed did not stay open, and Windows did not let this script take it away.",
-            'Close programs that may use its folder, then run this again.', $_.Exception.GetBaseException().Message
+        Stop-Refused $Place "Sneck $failed did not stay open, and Windows did not let this script take it away." `
+            $_.Exception.GetBaseException().Message
     }
     $installed = Get-CopyVersion $Place.App
     if (-not $installed) { Stop-Here "Sneck $failed did not stay open, so it was removed again." }
@@ -738,8 +763,13 @@ function Update-Sneck($Place, [string]$Wanted) {
     # A damaged copy must not push out the previous one, which may be the last that
     # works.
     if ((Test-Path -LiteralPath $Place.App) -and (Get-StartProblem $Place.App $installed $Place.Work)) {
-        $null = Close-Sneck $Place $new
-        Undo-Replacement $Place
+        $wasRunning = Close-Sneck $Place $new
+        try {
+            Undo-Replacement $Place
+        } catch {
+            Stop-Refused $Place 'The damaged copy of Sneck could not be taken away.' `
+                $_.Exception.GetBaseException().Message $wasRunning
+        }
         $installed = Get-CopyVersion $Place.App
     }
     Switch-Folders $Place 'update' $new
@@ -800,8 +830,8 @@ function Install-Sneck([string]$Wanted, [bool]$GoBack) {
         try {
             Repair-Folders $Place
         } catch {
-            Stop-Here 'A replacement that was interrupted could not be repaired.',
-                'Close programs that may use its folder, then run this again.', $_.Exception.GetBaseException().Message
+            Stop-Refused $Place 'A replacement that was interrupted could not be repaired.' `
+                $_.Exception.GetBaseException().Message
         }
         if (Test-Path -LiteralPath $Place.Unconfirmed) { Complete-LastRun $Place }
         if ($GoBack) { Restore-Previous $Place } else { Update-Sneck $Place $Wanted }
