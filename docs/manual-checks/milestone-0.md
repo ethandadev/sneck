@@ -88,7 +88,7 @@ The visit is short, so these wait for the milestone that builds them:
 | Holding the hotkey down on Windows | 1 |
 | Opening the launcher 10 times after it was hidden for 10 minutes, and 3 times after sleep | 1 |
 | Password fields on a Mac, where macOS keeps keys from other apps | 1 |
-| The message that asks you to press the keys yourself. The test app counts each such paste as not proved | 1 |
+| The message that asks you to press the keys yourself. The test app has none. It leaves such a paste out, so the test cannot pass, and it fails after the third one | 1 |
 | A timer that comes due during more than 5 minutes of sleep on Windows. Windows drops scheduled notifications then, so timers need a check of their own at waking | 2a |
 
 ## For the people who build Sneck
