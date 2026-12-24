@@ -294,6 +294,7 @@ impl Run {
 /// Explains one line of a crontab. The runs are those after `now`, in its time
 /// zone.
 pub fn explain_cron(text: &str, now: &ZonedDateTime) -> Result<CronExplanation, CronError> {
+    // A command can end with a hidden character that belongs to an emoji.
     let text = text.trim_start_matches(is_hidden).trim_end();
     if text.is_empty() {
         return Err(CronError::Empty);

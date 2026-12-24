@@ -526,7 +526,6 @@ fn hidden_characters_are_named_or_ignored() {
     for text in ["\u{feff}30 4 * * 1", " \u{200e}\u{200b} 30 4 * * 1\n"] {
         assert_eq!(explain(text), explain("30 4 * * 1"), "{text:?}");
     }
-    // Nothing is taken from the end, because a command can end with an emoji.
     let heart = "echo \u{2764}\u{fe0f}";
     assert_eq!(
         explain(&format!("30 4 * * 1 {heart}")).command.as_deref(),
