@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Six ways to draw</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background: #dce5e7;
+        color: #081113;
+        font: 600 16px system-ui, sans-serif;
+      }
+      main {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 16px;
+        padding: 16px;
+      }
+      section {
+        padding: 8px;
+        background: #ffffff;
+      }
+      .color {
+        display: block;
+        width: 100%;
+        height: 150px;
+        margin-top: 8px;
+      }
+      #plain {
+        background: #e5322d;
+      }
+      #layer {
+        background: #1b998b;
+        will-change: transform;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <section>Plain style<div id="plain" class="color"></div></section>
+      <section>Layer of its own<div id="layer" class="color"></div></section>
+      <section>Canvas<canvas id="canvas" class="color"></canvas></section>
+      <section>Canvas in memory<canvas id="memory" class="color"></canvas></section>
+      <section>WebGL<canvas id="gl" class="color"></canvas></section>
+      <section>Picture<img id="picture" class="color" alt="" /></section>
+    </main>
+    <script>
+      const find = (name) => document.getElementById(name);
+      let frames = 0;
+      const count = () => {
+        frames += 1;
+        requestAnimationFrame(count);
+      };
+      requestAnimationFrame(count);
+
+      const paint = (name, color, options) => {
+        const pen = find(name).getContext("2d", options);
+        pen.fillStyle = color;
+        pen.fillRect(0, 0, 300, 150);
+        return pen;
+      };
+      const pens = {
+        canvas: paint("canvas", "#2e5bff"),
+        memory: paint("memory", "#f2b705", { willReadFrequently: true }),
+      };
+      const gl = find("gl").getContext("webgl", { preserveDrawingBuffer: true });
+      gl?.clearColor(0.6, 0.2, 0.8, 1);
+      gl?.clear(gl.COLOR_BUFFER_BIT);
+      find("picture").src =
+        "data:image/svg+xml," +
+        encodeURIComponent(
+          '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="150"><rect width="300" height="150" fill="#f08a24"/></svg>',
+        );
+
+      const read = (name) => {
+        try {
+          return [...pens[name].getImageData(20, 20, 1, 1).data].join(" ");
+        } catch (problem) {
+          return String(problem);
+        }
+      };
+      function facts() {
+        const pixel = new Uint8Array(4);
+        gl?.readPixels(20, 20, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        return {
+          visibility: document.visibilityState,
+          focus: document.hasFocus(),
+          frames,
+          "ms since the start": Math.round(performance.now()),
+          "canvas gives back": read("canvas"),
+          "canvas in memory gives back": read("memory"),
+          "webgl gives back": gl ? [...pixel].join(" ") : "no webgl",
+          "words are": find("plain").parentElement.innerText.trim(),
+        };
+      }
+    </script>
+  </body>
+</html>

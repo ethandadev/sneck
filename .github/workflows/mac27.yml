@@ -1,0 +1,123 @@
+name: Web pages on macOS 27
+
+# Finds out why no web page is visible on GitHub's Mac with macOS 27, see
+# spikes/mac27/README.md. Nothing of it is part of the product.
+#
+# macos-26 runs only the first part, to compare.
+on:
+  push:
+    branches: [build/mac27]
+    paths:
+      - .github/workflows/mac27.yml
+      - spikes/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac27-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  look:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS 27 arm64
+            runner: xcode-27
+            all: true
+          - name: macOS 26 arm64
+            runner: macos-26
+            all: false
+    env:
+      PICTURES: ${{ github.workspace }}/pictures
+      STALL: ${{ matrix.all && 'yes' || 'no' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Needs nothing but Xcode, so its pictures are there within minutes.
+      - name: Look at pages without Sneck
+        timeout-minutes: 20
+        run: spikes/mac27/run.sh pages "$PICTURES/pages"
+      - name: Keep the pictures of the pages
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pages-${{ matrix.runner }}
+          path: ${{ env.PICTURES }}/pages
+          if-no-files-found: error
+          retention-days: 7
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: always() && matrix.all
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: always() && matrix.all
+        with:
+          node-version-file: .node-version
+      - run: rustup toolchain install
+        if: always() && matrix.all
+      - name: Restore cache
+        if: always() && matrix.all
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &cached |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+            spikes/glass/target
+          key: mac27-${{ hashFiles('Cargo.lock', 'spikes/glass/Cargo.lock', 'rust-toolchain.toml') }}
+      - run: pnpm install --frozen-lockfile
+        if: always() && matrix.all
+
+      # The product as it is, only packed as an app, which it is not yet by itself.
+      - name: Build the product
+        if: always() && matrix.all
+        timeout-minutes: 30
+        working-directory: apps/desktop/src-tauri
+        run: |
+          ../../../node_modules/.bin/tauri build --debug --bundles app --no-sign \
+            --config '{"bundle":{"active":true}}'
+      - name: Look at the product
+        if: always() && matrix.all
+        timeout-minutes: 5
+        run: spikes/mac27/run.sh product "$PICTURES/product"
+      - name: Keep the pictures of the product
+        if: always() && matrix.all
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: product-${{ matrix.runner }}
+          path: ${{ env.PICTURES }}/product
+          retention-days: 7
+
+      - name: Build the test app with the glass
+        if: always() && matrix.all
+        timeout-minutes: 20
+        run: |
+          pnpm --filter @sneck/ui exec vite build --config ../../../spikes/glass/page/vite.config.mjs
+          cd spikes/glass
+          ../../node_modules/.bin/tauri build --bundles app --no-sign
+      - name: Look at the glass
+        if: always() && matrix.all
+        timeout-minutes: 20
+        run: spikes/mac27/run.sh glass "$PICTURES/glass"
+      - name: Keep the pictures of the glass
+        if: always() && matrix.all
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: glass-${{ matrix.runner }}
+          path: ${{ env.PICTURES }}/glass
+          retention-days: 7
+
+      - name: Save cache
+        if: always() && matrix.all && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *cached
+          key: ${{ steps.cache.outputs.cache-primary-key }}
