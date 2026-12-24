@@ -336,7 +336,7 @@ fn b04_an_approval_remembers_what_was_chosen() {
     let call = bench.prepare(Input::default(), &context).unwrap();
     let to_cloud = |choices: &[ApprovalChoice]| {
         let mut question = question();
-        question.result_goes_to = Some(HostName::fixed("api.example.com"));
+        question.result_goes_to = Some(Destination::fixed("192.168.1.20:11434"));
         question.choices = choices.to_vec();
         card_with(question, &call)
     };
@@ -346,7 +346,7 @@ fn b04_an_approval_remembers_what_was_chosen() {
         (ApprovalChoice::RunAndShow, ResultUse::ShowOnly),
         (
             ApprovalChoice::RunAndSend,
-            ResultUse::Send(Some(HostName::fixed("api.example.com"))),
+            ResultUse::Send(Some(Destination::fixed("192.168.1.20:11434"))),
         ),
     ] {
         let yes = yes(to_cloud(&both).answer(choice, whole_hold()));

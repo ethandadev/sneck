@@ -30,8 +30,8 @@ use sneck_contracts::message::interface::window::{
     AskPermission, ClearWindow, Cleared, HideWindow, LookChanged, WindowShown,
 };
 use sneck_contracts::names::{
-    ActionId, AppId, ApprovalId, CommandName, ExtensionId, FieldName, HandlerId, HostName, ItemKey,
-    OperationId, PreparedId, UndoId, ViewId,
+    ActionId, AppId, ApprovalId, CommandName, Destination, ExtensionId, FieldName, HandlerId,
+    HostName, ItemKey, OperationId, PreparedId, UndoId, ViewId,
 };
 use sneck_contracts::problem::Problem;
 use sneck_contracts::settings::{Document, HOTKEY_OPEN, LOOK_THEME};
@@ -350,14 +350,14 @@ fn approvals(samples: &mut Samples) {
         call: call(),
         question: ApprovalQuestion {
             asked: "What is 100 dollars in rupees?".to_owned(),
-            model: "Claude".to_owned(),
+            model: "Qwen".to_owned(),
             earlier: vec![EarlierStep {
                 title: "Convert units".to_owned(),
                 left_at: None,
             }],
             step: 2,
             title: "Convert currency".to_owned(),
-            result_goes_to: Some(HostName::fixed("api.example.com")),
+            result_goes_to: Some(Destination::fixed("192.168.1.20:11434")),
             choices: vec![
                 ApprovalChoice::RunAndShow,
                 ApprovalChoice::RunAndSend,

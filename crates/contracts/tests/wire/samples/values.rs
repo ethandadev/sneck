@@ -6,7 +6,7 @@ use sneck_contracts::action::{
 };
 use sneck_contracts::approval::ApprovalError;
 use sneck_contracts::message::{Frame, JsonRpc, RequestId, RpcError};
-use sneck_contracts::names::{ColorCode, ExtensionId, FieldName, HostName};
+use sneck_contracts::names::{ColorCode, Destination, ExtensionId, FieldName};
 use sneck_contracts::outbound::NetworkLogEntry;
 use sneck_contracts::problem::Problem;
 use sneck_contracts::storage::{KeyTrouble, StoreError};
@@ -114,7 +114,7 @@ pub fn add(samples: &mut Samples) {
         "NetworkLogEntry",
         NetworkLogEntry {
             at: Timestamp(1_798_000_000_000),
-            host: HostName::fixed("www.ecb.europa.eu"),
+            host: Destination::fixed("www.ecb.europa.eu"),
             operation: Some(interface::operation()),
             sent_bytes: 210,
             received_bytes: 1800,
@@ -261,7 +261,7 @@ fn problems() -> Vec<Problem> {
             may_have_happened: true,
         },
         Problem::Network {
-            host: HostName::fixed("www.ecb.europa.eu"),
+            host: Destination::fixed("www.ecb.europa.eu"),
             message: message(),
             sent: false,
         },

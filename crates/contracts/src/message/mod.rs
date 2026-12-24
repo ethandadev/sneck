@@ -113,7 +113,8 @@ pub enum Channel {
 impl Channel {
     pub const ALL: [Self; 3] = [Self::Interface, Self::Extension, Self::Builder];
 
-    /// The largest message in bytes. Pictures and files travel as paths.
+    /// The largest message in bytes. Files travel as paths, and so does a picture
+    /// over `LARGEST_PICTURE`.
     pub const fn limit(self) -> u32 {
         match self {
             Self::Interface | Self::Extension => 16 * 1024 * 1024,

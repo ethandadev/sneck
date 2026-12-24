@@ -18,7 +18,7 @@ use sneck_contracts::capability::{
     WindowInfo,
 };
 use sneck_contracts::names::{
-    ActionId, AppId, DeviceName, ExtensionId, HostName, OperationId, RecordId,
+    ActionId, AppId, Destination, DeviceName, ExtensionId, HostName, OperationId, RecordId,
 };
 use sneck_contracts::outbound::OutboundRequest;
 use sneck_contracts::problem::Problem;
@@ -1005,7 +1005,8 @@ fn a_relaxed_read_only_reads() {
     let plain = of(&entry(|_| ()));
     let services = Fake::on(System::Macos);
     let call = |operation: &Operation| Context::new(operation, &services).call(Input::default());
-    let cloud = HostName::fixed("api.example.com");
+    let cloud = Destination::fixed("api.example.com");
+    let at_home = Destination::fixed("192.168.1.20:11434");
     // `own` is the operation that the call was checked for.
     let relaxed = |caller: Caller, call, own: &Operation, operation: &Operation, goes_to| {
         let call = own.check(&caller, Trigger::Enter, call).unwrap();
@@ -1073,7 +1074,9 @@ fn a_relaxed_read_only_reads() {
     }));
     for call in [call(&private), call(&private).read(From::Saved, "3 to-dos")] {
         assert!(allowed(call.clone(), &private, None));
-        assert!(!allowed(call, &private, Some(&cloud)));
+        for elsewhere in [&cloud, &at_home] {
+            assert!(!allowed(call.clone(), &private, Some(elsewhere)));
+        }
     }
 }
 

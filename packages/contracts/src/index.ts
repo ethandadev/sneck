@@ -634,9 +634,14 @@ model: string, earlier: Array<EarlierStep>,
  */
 step: number, title: string,
 /**
- * Where the result would go if it is sent on. Nothing for a local model.
+ * Where the result would go if it is sent on. Nothing only if the model runs
+ * on this computer, which `Destination::is_this_computer` says for its
+ * address. A model on another computer at home is named with its port, and
+ * the card says of it too that the result leaves this computer. If a program
+ * here passes the text on, as Ollama does for its cloud models, the host
+ * behind it is named.
  */
-result_goes_to?: HostName | null,
+result_goes_to?: Destination | null,
 /**
  * In this order. The card opens with none of them selected.
  */
@@ -1622,7 +1627,11 @@ export type Modifier = "command" | "control" | "option" | "shift" | "windows";
 /**
  * One line of the network log. It has no content, only what left and where to.
  */
-export type NetworkLogEntry = { at: Timestamp, host: HostName,
+export type NetworkLogEntry = { at: Timestamp,
+/**
+ * Also a model on another computer at home, with its port.
+ */
+host: Destination,
 /**
  * Nothing for the launcher's own requests, such as an update check.
  */
@@ -1964,7 +1973,7 @@ app?: AppInfo | null, } | { "code": "blocked", message: string, } | { "code": "f
  * The change may still have happened, so it must not be repeated
  * without looking.
  */
-may_have_happened: boolean, } | { "code": "cancelled" } | { "code": "timed-out", may_have_happened: boolean, } | { "code": "network", host: HostName, message: string,
+may_have_happened: boolean, } | { "code": "cancelled" } | { "code": "timed-out", may_have_happened: boolean, } | { "code": "network", host: Destination, message: string,
 /**
  * The request had already left the computer.
  */

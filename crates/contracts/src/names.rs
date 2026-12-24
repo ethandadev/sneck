@@ -288,6 +288,19 @@ impl Destination {
             None => Some(place),
         }
     }
+
+    /// Whether what goes there stays on this computer. A name that somebody else
+    /// can point elsewhere does not count, and neither does another computer at
+    /// home.
+    pub fn is_this_computer(&self) -> bool {
+        let has_port = !self.0.ends_with(']');
+        let host = match self.0.rsplit_once(':') {
+            Some((host, _)) if has_port => host,
+            _ => &self.0,
+        };
+        let four = host.parse::<Ipv4Addr>();
+        host == "localhost" || host == "[::1]" || four.is_ok_and(|four| four.is_loopback())
+    }
 }
 
 impl From<HostName> for Destination {
@@ -422,6 +435,44 @@ mod tests {
             "exam ple.com",
         ] {
             assert!(Destination::new(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn only_this_computer_counts_as_this_computer() {
+        for here in [
+            "localhost",
+            "localhost:11434",
+            "127.0.0.1:11434",
+            "127.8.8.8",
+            "[::1]",
+            "[::1]:11434",
+        ] {
+            assert!(Destination::fixed(here).is_this_computer(), "{here}");
+        }
+        for elsewhere in [
+            "192.168.1.20:11434",
+            "10.0.0.1",
+            "0.0.0.0:11434",
+            "nas:11434",
+            "nas",
+            "[fe80::1]:11434",
+            "[::2]",
+            "localhost.example.com",
+            "127.0.0.1.example.com",
+            "example.com",
+        ] {
+            let place = Destination::fixed(elsewhere);
+            assert!(!place.is_this_computer(), "{elsewhere}");
+        }
+    }
+
+    #[test]
+    fn a_hash_is_written_in_one_way_only() {
+        let hash = "0a".repeat(32);
+        assert!(FileHash::new(&*hash).is_ok());
+        for bad in [&hash[1..], &format!("{hash}0"), &hash.to_uppercase()] {
+            assert!(FileHash::new(bad).is_err(), "{bad}");
         }
     }
 

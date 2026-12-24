@@ -547,8 +547,8 @@ export const interfaceNotices: Notices<sneck.InterfaceNotices> = {
               "title": "Convert units"
             }
           ],
-          "model": "Claude",
-          "result_goes_to": "api.example.com",
+          "model": "Qwen",
+          "result_goes_to": "192.168.1.20:11434",
           "step": 2,
           "title": "Convert currency"
         },

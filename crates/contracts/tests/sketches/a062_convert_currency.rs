@@ -191,7 +191,7 @@ impl Outbound for &'static Bank {
         self.asked.lock().unwrap().push(request);
         let answer = if self.offline {
             Err(Problem::Network {
-                host,
+                host: host.into(),
                 message: "No connection".to_owned(),
                 sent: false,
             })

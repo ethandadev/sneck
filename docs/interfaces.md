@@ -23,7 +23,7 @@
 4. The call becomes an `UncheckedCall`, which `execute` asks for. There are three ways to get one:
    - `UncheckedCall::by_person`, for what a person started. `ResolvedCall::needs` says how. One press is enough for Read and Change. A call with a `confirm` question needs a second press after it was shown. Destroy needs a hold of 1.2 seconds after it was shown, and the launcher measures it. A press that began before `operation.shown` arrived is refused.
    - `PendingApproval::answer` and `Approval::redeem`, for what a model asked for. The approval window shows the card and says so with `approval.shown`. The launcher then refuses every answer that began earlier than 0.7 seconds after that. The answer is `Answered::Run` with an `Approval`, `Skipped` or `Stopped`, and an error means that the card is still waiting or was used already. `redeem` opens only the call with the same hash, for the same step, within 5 minutes, once. It also says whether the model may see the result. If the step destroys something, a yes needs the hold too.
-   - `UncheckedCall::by_relaxed_read`, for a model's step that only reads, when the person has allowed that for good. It refuses everything that goes online, asks a question or belongs to an extension, and everything private if the model is not on this computer.
+   - `UncheckedCall::by_relaxed_read`, for a model's step that only reads, when the person has allowed that for good. It refuses everything that goes online, asks a question or belongs to an extension, and everything private if the model is not on this computer. A model on another computer at home is not on this one. Its address has a port, such as `192.168.1.20:11434`, and `Destination::is_this_computer` tells the two apart.
 
    A `Press` is made from the launcher's clock and cannot be copied, so one press or one hold answers one thing. Its first end counts, and a press without an end is never a hold. A `CheckedCall` remembers whom it was checked for, so a call of a person is not one of a model.
 5. `Context::to_execute` takes the `UncheckedCall` and makes the context for `execute`.
@@ -122,7 +122,7 @@ The builder never compiles Swift or Rust. The launcher names such parts in `preb
 - Whole numbers stay below 2^53, because JavaScript cannot hold more. Inputs, results and facts have no fractions. An exact decimal is text.
 - Positions in text count UTF-16 units, as JavaScript does. Make them with `TextRange::from_bytes`.
 - A name that ends in `_at` is a `Timestamp`, in milliseconds since 1970. It is for showing and storing. To measure how much time has passed, use `Moment`, which nobody can set and which goes on while the computer sleeps.
-- A place on the internet is a `Destination`: a host, and the port if it is not the usual one.
+- A place on the internet or at home is a `Destination`: a host, and the port if it is not the usual one. The network log uses it too. A `HostName` has neither a port nor a number for an address, and is for what our own actions call.
 - A path from anywhere else goes through `is_local_path`, and an app through `AppId`, before anybody asks the system about it. Asking is enough to make Windows sign in to a server.
 - What Sneck keeps for an extension is in `ExtensionId::folder`, not in a folder with the bare id, because two ids can differ in capitals only.
 - Whatever has to stay the same between `prepare` and `execute` is a `fact` of its target. `show` is only for reading. `FileInfo::target` and `TrashSummary::target` do this for files and for the trash.
@@ -169,6 +169,6 @@ SNECK_WRITE=1 scripts/with-compile-lock.sh cargo test -p sneck-contracts --test 
 These only add to what is here and come with the milestones that need them:
 
 - Work that becomes due while Sneck runs: timers, reminders, work sessions and whatever else actions 51 to 54 wait for. `at_start` runs once and only finishes what a crash or a quit left half done, and `Power::watch` and `Notifications::watch` belong to the launcher. If your action needs this, stop and ask instead of building a way around it.
-- For extensions: a tool that asks the person before it runs, `AI.ask`, sign-in, menu bar commands and moving windows.
+- For extensions: the words a tool asks with before it runs, `AI.ask`, sign-in, menu bar commands, moving windows, and pasting while the launcher stays open. Until then the wrapper for extensions has to say plainly that these are not supported.
 - The preview of a file, a dialog that picks or saves a file, and Apple's own color picker.
 - Sync itself. The formats already hold what it needs.

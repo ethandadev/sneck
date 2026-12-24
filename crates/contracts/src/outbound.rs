@@ -6,7 +6,7 @@ use ts_rs::TS;
 
 use crate::action::OperationRef;
 use crate::capability::Missing;
-use crate::names::HostName;
+use crate::names::{Destination, HostName};
 use crate::problem::Problem;
 use crate::task::BoxFuture;
 use crate::value::Timestamp;
@@ -60,7 +60,8 @@ pub struct OutboundResponse {
 #[ts(optional_fields = nullable)]
 pub struct NetworkLogEntry {
     pub at: Timestamp,
-    pub host: HostName,
+    /// Also a model on another computer at home, with its port.
+    pub host: Destination,
     /// Nothing for the launcher's own requests, such as an update check.
     pub operation: Option<OperationRef>,
     pub sent_bytes: u32,

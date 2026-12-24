@@ -14,7 +14,7 @@ use super::{
 };
 use crate::approval::{ApprovalError, Press};
 use crate::clock::Moment;
-use crate::names::{Destination, FieldName, HostName};
+use crate::names::{Destination, FieldName};
 use crate::problem::Problem;
 use crate::value::Json;
 
@@ -221,11 +221,12 @@ impl UncheckedCall {
     }
 
     /// A model's step that the person allowed for good by relaxing the rule for
-    /// reading. `goes_to` is where the model is, or nothing if it runs here.
+    /// reading. `goes_to` is where the model is, as in
+    /// `ApprovalQuestion::result_goes_to`.
     pub fn by_relaxed_read(
         call: CheckedCall,
         operation: &Operation,
-        goes_to: Option<&HostName>,
+        goes_to: Option<&Destination>,
     ) -> Result<Self, ApprovalError> {
         let spec = operation.spec();
         let allowed = call.operation == *operation.name()

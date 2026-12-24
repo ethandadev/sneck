@@ -12,7 +12,7 @@ use ts_rs::TS;
 use crate::action::{Caller, CheckedCall, Needs, Reach, ResolvedCall, UncheckedCall};
 use crate::canonical;
 use crate::clock::Moment;
-use crate::names::{ApprovalId, CallHash, HostName};
+use crate::names::{ApprovalId, CallHash, Destination};
 use crate::value::Timestamp;
 
 /// Counted from the moment the card was made, because that is how old its facts
@@ -126,8 +126,13 @@ pub struct ApprovalQuestion {
     /// Counts from 1.
     pub step: u32,
     pub title: String,
-    /// Where the result would go if it is sent on. Nothing for a local model.
-    pub result_goes_to: Option<HostName>,
+    /// Where the result would go if it is sent on. Nothing only if the model runs
+    /// on this computer, which `Destination::is_this_computer` says for its
+    /// address. A model on another computer at home is named with its port, and
+    /// the card says of it too that the result leaves this computer. If a program
+    /// here passes the text on, as Ollama does for its cloud models, the host
+    /// behind it is named.
+    pub result_goes_to: Option<Destination>,
     /// In this order. The card opens with none of them selected.
     pub choices: Vec<ApprovalChoice>,
 }
@@ -280,9 +285,9 @@ pub struct Granted {
 pub enum ResultUse {
     /// The person sees it. The model gets nothing yet.
     ShowOnly,
-    /// To the model at this host and nowhere else, or to the model on this
+    /// To the model at this place and nowhere else, or to the model on this
     /// computer.
-    Send(Option<HostName>),
+    Send(Option<Destination>),
 }
 
 impl Approval {
