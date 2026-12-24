@@ -4,6 +4,8 @@ use std::fmt;
 
 pub use codes::{CODES, REGISTRY_DATE};
 
+use super::a022_convert_number_bases::is_hidden;
+
 mod codes;
 
 /// In characters. Longer text is no search, but something that was copied.
@@ -123,9 +125,10 @@ impl fmt::Display for Unregistered {
 }
 
 /// Finds codes by their first digits, or by words from their name, an older name
-/// or what they are about. Letter case, spaces and punctuation do not matter.
+/// or what they are about. Letter case, spaces and punctuation do not matter. In
+/// text with whole codes, such as `HTTP/1.1 404 Not Found`, only those count.
 pub fn look_up(text: &str) -> Result<Lookup, StatusError> {
-    let text = text.trim();
+    let text = text.trim_matches(is_hidden);
     if text.is_empty() {
         return Err(StatusError::Empty);
     }
@@ -134,6 +137,24 @@ pub fn look_up(text: &str) -> Result<Lookup, StatusError> {
     }
     if text.bytes().all(|byte| byte.is_ascii_digit()) {
         return look_up_digits(text);
+    }
+
+    let codes: Vec<&str> = text
+        .split(|character: char| !character.is_alphanumeric())
+        .filter_map(code_digits)
+        .collect();
+    if let Some(first) = codes.first() {
+        let mut found = Vec::new();
+        for entry in codes.iter().flat_map(|digits| starting_with(digits)) {
+            if !found.contains(&entry) {
+                found.push(entry);
+            }
+        }
+        return if found.is_empty() {
+            look_up_digits(first)
+        } else {
+            Ok(Lookup::Found(found))
+        };
     }
 
     let query = squeeze(text);
@@ -156,14 +177,26 @@ pub fn look_up(text: &str) -> Result<Lookup, StatusError> {
     ))
 }
 
+/// The digits of a word that is a whole code, or one with an x for each digit
+/// that can be any, such as 5xx.
+fn code_digits(word: &str) -> Option<&str> {
+    let digits = word.trim_end_matches(['x', 'X']);
+    let is_code =
+        word.len() == 3 && !digits.is_empty() && digits.bytes().all(|digit| digit.is_ascii_digit());
+    is_code.then_some(digits)
+}
+
+fn starting_with(digits: &str) -> impl Iterator<Item = &'static StatusCode> {
+    CODES
+        .iter()
+        .filter(move |entry| entry.code.to_string().starts_with(digits))
+}
+
 fn look_up_digits(digits: &str) -> Result<Lookup, StatusError> {
     if digits.len() > 3 || !digits.starts_with(['1', '2', '3', '4', '5']) {
         return Err(StatusError::NotHttp);
     }
-    let found: Vec<&StatusCode> = CODES
-        .iter()
-        .filter(|entry| entry.code.to_string().starts_with(digits))
-        .collect();
+    let found: Vec<&StatusCode> = starting_with(digits).collect();
     if !found.is_empty() {
         return Ok(Lookup::Found(found));
     }
@@ -194,7 +227,7 @@ fn rank(entry: &StatusCode, query: &str) -> Option<Rank> {
     let mut names = std::iter::once(&entry.name).chain(entry.older_names);
     if names.clone().any(|name| {
         let name = squeeze(name);
-        // A copied line such as 404 Not Found has both.
+        // Written together, as in 404NotFound.
         name == query || query.strip_prefix(&code) == Some(&name)
     }) {
         return Some(Rank::WholeName);
@@ -298,7 +331,72 @@ mod tests {
         assert_eq!(codes("non authoritative"), [203]);
         assert_eq!(codes("multistatus"), [207]);
         assert_eq!(codes("404 Not Found"), [404]);
+        assert_eq!(codes("404NotFound"), [404]);
         assert_eq!(codes("422 unprocessable entity"), [422]);
+    }
+
+    #[test]
+    fn a_code_is_found_among_other_words() {
+        for text in [
+            "404 error",
+            "error 404",
+            "HTTP 404",
+            "status code 404",
+            "404:",
+            "404 not",
+            "404-not-found",
+            "http 404 not found",
+            "HTTP/1.1 404 Not Found",
+            "HTTP/2 404",
+            "< HTTP/2 404 \r",
+            "\u{feff}404",
+            "404.0",
+            "GET /page 404 612",
+        ] {
+            assert_eq!(codes(text), [404], "{text:?}");
+        }
+        assert_eq!(codes("401 vs 403"), [401, 403]);
+        assert_eq!(codes("403 or 401, not 403"), [403, 401]);
+        assert_eq!(codes("522 timeout"), [522]);
+        let answer = |text: &str| {
+            look_up(text).map(|answer| match answer {
+                Lookup::Unregistered(answer) => answer.to_string(),
+                Lookup::Found(found) => panic!("{text}: {found:?}"),
+            })
+        };
+        assert_eq!(
+            answer("error 471"),
+            Ok("471 is not registered. Clients treat it like 400 Bad Request".to_owned())
+        );
+        assert_eq!(answer("HTTP 600"), Err(StatusError::NotHttp));
+        // These numbers are part of something longer.
+        for text in ["error 4040", "v404", "404th", "é404", "error 40"] {
+            assert_eq!(answer(text), Err(StatusError::NoMatch), "{text}");
+        }
+    }
+
+    #[test]
+    fn an_x_stands_for_any_digit() {
+        for (text, digits) in [
+            ("1xx", "1"),
+            ("4XX", "4"),
+            ("5xx errors", "5"),
+            ("HTTP 50x", "50"),
+        ] {
+            assert_eq!(codes(text), codes(digits), "{text}");
+        }
+        assert_eq!(look_up("6xx"), Err(StatusError::NotHttp));
+        assert_eq!(
+            look_up("47x"),
+            Err(StatusError::NoCodeStartsWith {
+                digits: "47".to_owned()
+            })
+        );
+        // Cloudflare calls the errors behind 530 this.
+        assert_eq!(codes("1xxx"), [530]);
+        for text in ["4x", "4x4", "xxx", "x04"] {
+            assert_eq!(look_up(text), Err(StatusError::NoMatch), "{text}");
+        }
     }
 
     #[test]
