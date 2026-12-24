@@ -23,6 +23,7 @@ pub const ALL: &[&dyn AnySetting] = &[
     &TERMINAL_APP,
     &UNITS_TEMPERATURE,
     &UNITS_US_OR_UK,
+    &WINDOW_GLASS,
 ];
 
 /// Lets a model take a step that only reads without a card, as far as
@@ -132,6 +133,10 @@ pub const UNITS_TEMPERATURE: Setting<TemperatureChoice> =
 /// What a gallon, a pint and a fluid ounce are for action 61.
 pub const UNITS_US_OR_UK: Setting<UsOrUk> =
     Setting::new("units.us-or-uk", Shared, || UsOrUk::System);
+
+/// Glass behind the windows of Sneck. It has an effect only on macOS 26 or later,
+/// and only without "Reduce transparency". `Look::for_windows` decides.
+pub const WINDOW_GLASS: Setting<bool> = Setting::new("window.glass", ThisComputer, || true);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "kebab-case")]

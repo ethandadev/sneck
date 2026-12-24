@@ -95,8 +95,11 @@ pub struct Alert {
     pub yes: String,
     pub yes_is_danger: bool,
     pub no: String,
+    /// The button for no does the harm, as in "Keep" and "Delete all".
+    pub no_is_danger: bool,
     /// Offers not to ask again. The owner keeps the choice.
     pub can_remember: bool,
-    /// Gets `answer`. Esc means no.
+    /// Gets `answer`. Esc means no, but it does nothing with `no_is_danger`,
+    /// because closing something must never do harm.
     pub on_answer: HandlerId,
 }

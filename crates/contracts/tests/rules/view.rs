@@ -48,6 +48,7 @@ fn alert(title: &str) -> Alert {
         yes: "Yes".to_owned(),
         yes_is_danger: false,
         no: "No".to_owned(),
+        no_is_danger: false,
         can_remember: false,
         on_answer: HandlerId::fixed("h1"),
     }
@@ -58,11 +59,10 @@ fn menu() -> PanelMenu {
         title: "More".to_owned(),
         picture: None,
         keys: None,
-        filters: false,
+        search: None,
         loading: false,
         selected: false,
         on_open: None,
-        on_search: None,
     }
 }
 
@@ -611,4 +611,52 @@ proptest! {
         prop_assert_eq!(view.apply(&changes, &own()), Ok(()));
         prop_assert_eq!(view, after);
     }
+}
+
+/// Otherwise a page that nobody sees, or any other part, could open a dialog.
+#[test]
+fn a_file_dialog_belongs_to_a_field_on_the_page_that_is_shown() {
+    let picker = |name: &str| FilePicker {
+        field: Field::new(name, "Files"),
+        value: None,
+        default: None,
+        files: true,
+        folders: false,
+        several: false,
+        hidden_files: false,
+    };
+    let text = Part::FormText(FormText {
+        title: None,
+        text: "Between the fields".to_owned(),
+    });
+    let form = || Part::Form(Form::default());
+    let page = |ids: &[u32]| ViewChange::Roots {
+        ids: ids.iter().copied().map(NodeId).collect(),
+    };
+    let mut view = View::default();
+    let changes = [
+        node(1, form(), &[2, 3]),
+        node(2, text, &[]),
+        node(3, Part::FilePicker(picker("first")), &[]),
+        node(4, form(), &[5]),
+        node(5, Part::FilePicker(picker("second")), &[]),
+        page(&[1]),
+    ];
+    view.apply(&changes[..3], &own()).unwrap();
+    assert_eq!(view.file_picker(NodeId(3)), None);
+    view.apply(&changes, &own()).unwrap();
+    let name = |view: &View, id| {
+        let field = view.file_picker(NodeId(id));
+        field.map(|picker| picker.field.name.clone())
+    };
+    assert_eq!(name(&view, 3).as_deref(), Some("first"));
+    for other in [1, 2, 5, 9] {
+        assert_eq!(name(&view, other), None, "{other}");
+    }
+    view.apply(&changes[3..5], &own()).unwrap();
+    let mut both = changes[..5].to_vec();
+    both.push(page(&[1, 4]));
+    view.apply(&both, &own()).unwrap();
+    assert_eq!(name(&view, 3), None);
+    assert_eq!(name(&view, 5).as_deref(), Some("second"));
 }

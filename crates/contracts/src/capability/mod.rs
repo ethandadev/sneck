@@ -41,7 +41,7 @@ mod system_index;
 mod trash;
 mod windows;
 
-pub use appearance::{Appearance, Look, Theme, Themes};
+pub use appearance::{Appearance, Look, Material, Theme, Themes};
 pub use apps::{AppInfo, Apps, CloseResult, OpenTarget, RunningApp};
 pub use audio::{AudioOutput, Microphone, MicrophoneUse, MuteKind, SoundDevice, Sounds};
 pub use clipboard::{Clipboard, ClipboardContents, ClipboardMarks, Copied, CopyPrivacy};

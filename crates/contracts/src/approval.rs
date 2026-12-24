@@ -122,6 +122,9 @@ pub struct ApprovalQuestion {
     pub asked: String,
     /// The model that wants to run it, such as "Claude".
     pub model: String,
+    /// What went before in this chain, in its order, beginning with the question
+    /// itself. A step that changed nothing and sent nothing is not here, whether
+    /// it failed or the person declined it.
     pub earlier: Vec<EarlierStep>,
     /// Counts from 1.
     pub step: u32,
@@ -141,8 +144,22 @@ pub struct ApprovalQuestion {
 #[ts(optional_fields = nullable)]
 pub struct EarlierStep {
     pub title: String,
-    /// When something of it left the computer.
+    /// Only one that worked is called done.
+    pub ended: StepEnd,
+    /// When something of it left the computer, also if the step failed after
+    /// that. Nothing if nothing left.
     pub left_at: Option<Timestamp>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum StepEnd {
+    Worked,
+    /// It changed nothing on this computer, but something of it had left.
+    Failed,
+    /// It gave no answer, or it stopped in the middle. All of it, a part of it or
+    /// nothing may have happened. An error with `may_have_happened` is this.
+    Unclear,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]

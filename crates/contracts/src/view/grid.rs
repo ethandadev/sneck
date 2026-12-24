@@ -14,7 +14,8 @@ pub struct Grid {
     pub selected: Option<String>,
     /// Gets the key of each item that is selected.
     pub on_select: Option<HandlerId>,
-    /// There are more items. Runs when the person gets near the end.
+    /// There are more items. Runs when the person gets near the end. How many
+    /// come at a time is not known here, so the window shows one row for them.
     pub on_more: Option<HandlerId>,
 }
 

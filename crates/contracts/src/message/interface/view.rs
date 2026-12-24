@@ -7,7 +7,7 @@ use super::operation::Started;
 use crate::action::Reach;
 use crate::message::{Message, Method, Party, Request};
 use crate::names::{FieldName, HandlerId, ViewId};
-use crate::view::{Kept, Toast, ViewEvent, ViewOwner, ViewUpdate};
+use crate::view::{Kept, NodeId, Toast, ViewEvent, ViewOwner, ViewUpdate};
 
 pub const METHODS: &[Method] = &[
     Method::notice::<ViewOpened>(),
@@ -19,6 +19,8 @@ pub const METHODS: &[Method] = &[
     Method::notice::<LeaveView>(),
     Method::notice::<ViewLost>(),
     Method::notice::<OpenViewLink>(),
+    Method::request::<RestartView>(),
+    Method::request::<PickFiles>(),
 ];
 
 /// A new view, still empty, or one that was there before the launcher was
@@ -108,6 +110,41 @@ pub struct OpenViewLink {
     pub url: String,
 }
 
+/// Starts what drew this view once more, in the same way as the first time, such
+/// as from a hotkey. It is for a view that failed, and the launcher refuses it
+/// for any other. The old view closes, and the reply names the new one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct RestartView {
+    pub view: ViewId,
+}
+
+/// Opens the file dialog of the system for a `file-picker`. The launcher looks
+/// the field up with `View::file_picker` and refuses the request if it is not
+/// there. The dialog follows what the field says about files, folders, several
+/// at once and hidden files. The launcher keeps the window open behind it, and
+/// shows one dialog at a time.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct PickFiles {
+    pub view: ViewId,
+    pub field: NodeId,
+    /// For a field that takes both files and folders on Windows, where a dialog
+    /// offers only one of them. The window then has a button for each. A Mac
+    /// offers both at once and ignores this.
+    pub folders: bool,
+}
+
+/// Goes to the window that asked and to nobody else. The window puts the paths
+/// into the field as if the person had typed them, so the owner of the view
+/// hears of them like of every other value. If the view or the field has gone in
+/// the meantime, it drops them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(optional_fields = nullable)]
+pub struct PickedFiles {
+    /// Full paths, in place of what the field held. Nothing if the person
+    /// canceled, and then the field stays as it was.
+    pub paths: Option<Vec<String>>,
+}
+
 impl Message for ViewOpened {
     const METHOD: &'static str = "view.opened";
     const SENDERS: &'static [Party] = &[Party::Launcher];
@@ -155,4 +192,22 @@ impl Message for ViewLost {
 impl Message for OpenViewLink {
     const METHOD: &'static str = "view.open-link";
     const SENDERS: &'static [Party] = &[Party::MainWindow];
+}
+
+impl Message for RestartView {
+    const METHOD: &'static str = "view.restart";
+    const SENDERS: &'static [Party] = &[Party::MainWindow];
+}
+
+impl Request for RestartView {
+    type Reply = Started;
+}
+
+impl Message for PickFiles {
+    const METHOD: &'static str = "view.pick-files";
+    const SENDERS: &'static [Party] = &[Party::MainWindow];
+}
+
+impl Request for PickFiles {
+    type Reply = PickedFiles;
 }

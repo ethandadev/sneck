@@ -6,8 +6,8 @@ use sneck_contracts::action::{
     ActionHandlers, Context, Handler, Input, LauncherWindow, Outcome, UncheckedCall,
 };
 use sneck_contracts::capability::{
-    Answer, Appearance, Front, Later, Look, OverFullScreen, OverlayMotion, OverlayRequest,
-    OverlaySize, Overlays, Theme,
+    Answer, Appearance, Front, Later, Look, Material, OverFullScreen, OverlayMotion,
+    OverlayRequest, OverlaySize, Overlays, Theme,
 };
 use sneck_contracts::problem::Problem;
 use sneck_contracts::system::System;
@@ -86,6 +86,9 @@ impl Appearance for Calm {
             scheduled: false,
             reduced_motion: true,
             more_contrast: false,
+            less_transparency: false,
+            clock_24: true,
+            material: Material::Solid,
         })
     }
 }

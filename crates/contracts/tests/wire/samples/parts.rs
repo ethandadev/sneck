@@ -93,6 +93,7 @@ pub fn alert() -> Alert {
         yes: "Remove".to_owned(),
         yes_is_danger: true,
         no: "Cancel".to_owned(),
+        no_is_danger: false,
         can_remember: false,
         on_answer: handler(),
     }
@@ -101,6 +102,7 @@ pub fn alert() -> Alert {
 pub fn event() -> ViewEvent {
     ViewEvent {
         view: ViewId::fixed("v1"),
+        revision: 1,
         handler: handler(),
         generation: Generation(5),
         value: EventValue::Value {
@@ -361,11 +363,10 @@ fn panels() -> Vec<Part> {
             title: "Copy as".to_owned(),
             picture: None,
             keys: Some(keys()),
-            filters: true,
+            search: Some(search()),
             loading: false,
             selected: true,
             on_open: Some(handler()),
-            on_search: None,
         }),
         Part::PanelAction(PanelAction {
             title: "Remove".to_owned(),

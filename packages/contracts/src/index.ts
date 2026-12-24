@@ -11,6 +11,7 @@ export const DEEPEST_NODE = 15;
 export const DEEPEST_MENU = 3;
 export const LARGEST_PICTURE = 262144;
 export const MOST_BUTTONS = 2;
+export const HIGHEST_STRIP = 192;
 export const HOLD_MS = 1200;
 export const CARD_DEAF_MS = 700;
 export const APPROVAL_LIFETIME_MS = 300000;
@@ -155,6 +156,16 @@ export type InterfaceRequests = {
     params: ViewUsed;
     reply: Started;
   };
+  "view.restart": {
+    from: "main-window";
+    params: RestartView;
+    reply: Started;
+  };
+  "view.pick-files": {
+    from: "main-window";
+    params: PickFiles;
+    reply: PickedFiles;
+  };
   "window.clear": {
     from: "launcher";
     params: ClearWindow;
@@ -230,6 +241,10 @@ export type InterfaceNotices = {
   "strip.gone": {
     from: "strip-window";
     params: StripGone;
+  };
+  "strip.size": {
+    from: "strip-window";
+    params: StripSize;
   };
   "view.opened": {
     from: "launcher";
@@ -494,6 +509,7 @@ export type Settings = {
   "terminal.app": string;
   "units.temperature": TemperatureChoice;
   "units.us-or-uk": UsOrUk;
+  "window.glass": boolean;
 };
 
 /**
@@ -574,11 +590,16 @@ export type Alert = { title: string, text?: string | null, picture?: Picture | n
  */
 yes: string, yes_is_danger: boolean, no: string,
 /**
+ * The button for no does the harm, as in "Keep" and "Delete all".
+ */
+no_is_danger: boolean,
+/**
  * Offers not to ask again. The owner keeps the choice.
  */
 can_remember: boolean,
 /**
- * Gets `answer`. Esc means no.
+ * Gets `answer`. Esc means no, but it does nothing with `no_is_danger`,
+ * because closing something must never do harm.
  */
 on_answer: HandlerId, };
 
@@ -672,7 +693,13 @@ asked: string,
 /**
  * The model that wants to run it, such as "Claude".
  */
-model: string, earlier: Array<EarlierStep>,
+model: string,
+/**
+ * What went before in this chain, in its order, beginning with the question
+ * itself. A step that changed nothing and sent nothing is not here, whether
+ * it failed or the person declined it.
+ */
+earlier: Array<EarlierStep>,
 /**
  * Counts from 1.
  */
@@ -940,7 +967,17 @@ secret: boolean, };
  * Its value is `2026-12-23`, or `2026-12-23T14:00` with a time, in the
  * person's own time zone. An empty text is no date, in both directions.
  */
-export type DateField = { value?: string | null, default?: string | null, with_time: boolean, earliest?: string | null, latest?: string | null,
+export type DateField = { value?: string | null, default?: string | null, with_time: boolean,
+/**
+ * The first moment that can be picked, written like the value. With
+ * `with_time`, a day without a time means its start.
+ */
+earliest?: string | null,
+/**
+ * The last moment that can be picked. With `with_time`, a day without a time
+ * means its end, so whoever means midnight writes `T00:00` behind it.
+ */
+latest?: string | null,
 /**
  * Any text for an extension. A built-in action uses the name of its input.
  */
@@ -1090,7 +1127,12 @@ export type DropdownItem = { value: string, title: string, picture?: Picture | n
 
 export type EarlierStep = { title: string,
 /**
- * When something of it left the computer.
+ * Only one that worked is called done.
+ */
+ended: StepEnd,
+/**
+ * When something of it left the computer, also if the step failed after
+ * that. Nothing if nothing left.
  */
 left_at?: Timestamp | null, };
 
@@ -1200,7 +1242,17 @@ export type ExtensionToastClosed = { number: number, };
  * The launcher checks an update before it passes it on to the window. Alerts
  * travel the same way, so that everything appears in order.
  */
-export type ExtensionViewChanged = { update: ViewUpdate, };
+export type ExtensionViewChanged = { update: ViewUpdate,
+/**
+ * Whether the extension accepted the form that the person submitted last. It
+ * stands in one update for each such event, once the handler is done, and is
+ * left out of all others.
+ *
+ * Only after `true` the launcher forgets the draft of the form and keeps the
+ * values of the fields with `remembers` for next time. After `false`, or if
+ * the process ends without a word, nothing was submitted.
+ */
+submitted?: boolean | null, };
 
 /**
  * Every event gets one `view.changed` as its answer, also without changes.
@@ -1236,7 +1288,8 @@ export type FileList = {
 paths: Array<string>, };
 
 /**
- * Its value is a list of full paths.
+ * Its value is a list of full paths. The window gets them from the dialog of the
+ * system with `view.pick-files`.
  */
 export type FilePicker = { value?: Array<string> | null, default?: Array<string> | null, files: boolean, folders: boolean, several: boolean, hidden_files: boolean,
 /**
@@ -1347,7 +1400,8 @@ selected?: string | null,
  */
 on_select?: HandlerId | null,
 /**
- * There are more items. Runs when the person gets near the end.
+ * There are more items. Runs when the person gets near the end. How many
+ * come at a time is not known here, so the window shows one row for them.
  */
 on_more?: HandlerId | null, };
 
@@ -1580,7 +1634,8 @@ selected?: string | null,
  */
 on_select?: HandlerId | null,
 /**
- * There are more items. Runs when the person gets near the end.
+ * There are more items. Runs when the person gets near the end. How many
+ * come at a time is not known here, so the window shows one row for them.
  */
 on_more?: HandlerId | null, };
 
@@ -1606,7 +1661,8 @@ hint?: string | null, title_hint?: string | null, subtitle_hint?: string | null,
 keywords: Array<string>,
 /**
  * The full path of a file on this computer to preview. See
- * `capability::is_local_path`.
+ * `capability::is_local_path`. The preview carries the name of the file and
+ * has no other.
  */
 preview?: string | null, };
 
@@ -1626,13 +1682,27 @@ why: string,
 still_working: boolean, } | { "state": "failed", problem: Problem, };
 
 /**
- * How the system looks right now.
+ * How the system looks right now, and what the windows of Sneck do about it. A
+ * window draws what stands here and never finds out by itself.
  */
 export type Look = { theme: Theme,
 /**
  * The theme follows a schedule, so it can switch back by itself.
  */
-scheduled: boolean, reduced_motion: boolean, more_contrast: boolean, };
+scheduled: boolean, reduced_motion: boolean, more_contrast: boolean,
+/**
+ * "Reduce transparency" on a Mac. On Windows, "Transparency effects" is off.
+ */
+less_transparency: boolean,
+/**
+ * Times are written as `15:30` and not as `3:30 PM`.
+ */
+clock_24: boolean,
+/**
+ * What the windows of Sneck are made of. A platform always answers `solid`,
+ * and `for_windows` decides.
+ */
+material: Material, };
 
 export type LookChanged = { look: Look, };
 
@@ -1668,6 +1738,8 @@ fallback?: PictureSource | null,
  * Colors a picture of one color.
  */
 tint?: Tint | null, shape: PictureShape, };
+
+export type Material = "solid" | "glass";
 
 /**
  * The short message is gone, because the person pressed a button on it, its
@@ -1926,7 +1998,12 @@ selected: boolean, on_run: HandlerId, };
 /**
  * More actions behind one entry. A menu can hold menus, up to `DEEPEST_MENU`.
  */
-export type PanelMenu = { title: string, picture?: Picture | null, keys?: KeyCombo | null, filters: boolean, loading: boolean,
+export type PanelMenu = { title: string, picture?: Picture | null, keys?: KeyCombo | null,
+/**
+ * What typing does in this menu. Without one its entries are filtered by
+ * their titles, best match first, like those of the panel around it.
+ */
+search?: SearchField | null, loading: boolean,
 /**
  * Selected when the panel or menu around it opens, but not opened itself.
  * If none is, the first entry is selected.
@@ -1935,11 +2012,7 @@ selected: boolean,
 /**
  * Runs when it opens, so that its actions can be loaded then.
  */
-on_open?: HandlerId | null,
-/**
- * Gets the text typed to filter it.
- */
-on_search?: HandlerId | null, };
+on_open?: HandlerId | null, };
 
 export type PanelSection = { title?: string | null, };
 
@@ -1974,7 +2047,39 @@ optional: boolean, };
  * `on_run` gets the date as a `date-field` writes it, and an empty text if the
  * person picks none. After Esc the action does not run.
  */
-export type PickDate = { with_time: boolean, earliest?: string | null, latest?: string | null, };
+export type PickDate = { with_time: boolean,
+/**
+ * Both limits mean what they mean in a `DateField`.
+ */
+earliest?: string | null, latest?: string | null, };
+
+/**
+ * Opens the file dialog of the system for a `file-picker`. The launcher looks
+ * the field up with `View::file_picker` and refuses the request if it is not
+ * there. The dialog follows what the field says about files, folders, several
+ * at once and hidden files. The launcher keeps the window open behind it, and
+ * shows one dialog at a time.
+ */
+export type PickFiles = { view: ViewId, field: NodeId,
+/**
+ * For a field that takes both files and folders on Windows, where a dialog
+ * offers only one of them. The window then has a button for each. A Mac
+ * offers both at once and ignores this.
+ */
+folders: boolean, };
+
+/**
+ * Goes to the window that asked and to nobody else. The window puts the paths
+ * into the field as if the person had typed them, so the owner of the view
+ * hears of them like of every other value. If the view or the field has gone in
+ * the meantime, it drops them.
+ */
+export type PickedFiles = {
+/**
+ * Full paths, in place of what the field held. Nothing if the person
+ * canceled, and then the field stays as it was.
+ */
+paths?: Array<string> | null, };
 
 export type Picture = { source: PictureSource,
 /**
@@ -2003,6 +2108,12 @@ export type PictureType = "image/png" | "image/jpeg" | "image/webp" | "image/gif
 
 /**
  * A part in Swift or Rust that was built beforehand for this system.
+ *
+ * The file is a program. Its first argument is the name of a function. A part in
+ * Swift gets each value behind it as one argument with JSON. A part in Rust
+ * reads all values as one JSON list from its standard input. Both write the
+ * result as JSON to standard output, or an error to standard error and end
+ * with 1.
  */
 export type PrebuiltPart = {
 /**
@@ -2020,7 +2131,12 @@ file: string, hash: FileHash, };
 /**
  * A resolved call that waits. The interface shows it and can only name it.
  */
-export type Prepared = { id: PreparedId, reach: Reach, call: ResolvedCall,
+export type Prepared = { id: PreparedId,
+/**
+ * The title of the operation, or else of the action, on this system. For a
+ * tool it is the title of the tool.
+ */
+title: string, reach: Reach, call: ResolvedCall,
 /**
  * How long to hold. Without it a second press is enough, and `call.confirm`
  * has the question. Show the bar as full a little later than this, because
@@ -2130,6 +2246,13 @@ tool_input?: Json | null, reads: Array<ReadNote>, targets: Array<Target>, sends:
  * What else the person should know, such as "Size not available".
  */
 notes: Array<string>, };
+
+/**
+ * Starts what drew this view once more, in the same way as the first time, such
+ * as from a hotkey. It is for a view that failed, and the launcher refuses it
+ * for any other. The old view closes, and the reply names the new one.
+ */
+export type RestartView = { view: ViewId, };
 
 /**
  * The result and the way to send it are on the screen now, for the first time
@@ -2373,6 +2496,8 @@ export type StartedBy = { "kind": "item", key: ItemKey, generation: Generation, 
 
 export type State = "planned" | "ready";
 
+export type StepEnd = "worked" | "failed" | "unclear";
+
 /**
  * Asks the process to end. It is killed if it does not do so soon.
  */
@@ -2411,6 +2536,13 @@ number: number,
  * At most `MOST_BUTTONS`.
  */
 buttons: Array<StripButton>, };
+
+/**
+ * The height that everything in the strip needs, in the pixels of its page. Sent
+ * after each `strip.show`, once it is drawn. The launcher gives the window the
+ * height from `allowed` and keeps its lower edge where it is.
+ */
+export type StripSize = { height: number, };
 
 export type System = "macos" | "windows";
 
@@ -2550,7 +2682,8 @@ export type Timestamp = number;
 /**
  * A color that an extension or an action asks for. The interface makes sure
  * that it stays readable, so it may draw a text darker, lighter or less
- * transparent than this.
+ * transparent than this. Nobody can turn that off, also not an extension that
+ * asks for a color exactly as it is.
  */
 export type Tint = { "kind": "named", hue: Hue, } | { "kind": "exact", light: ColorCode,
 /**
@@ -2650,7 +2783,14 @@ export type ViewClosed = { view: ViewId, };
  * Something the person did in a view. The owner looks the handler up and drops
  * the event if it no longer has it.
  */
-export type ViewEvent = { view: ViewId, handler: HandlerId,
+export type ViewEvent = { view: ViewId,
+/**
+ * The last update that the window had drawn when the person did this, or 0
+ * if there was none, as for the toast of a command without a view. Where an
+ * owner cannot promise that a handler still acts on the same thing, it drops
+ * the event if that thing has changed since.
+ */
+revision: number, handler: HandlerId,
 /**
  * Goes up with every change of a text, a value or the selection. Every
  * event is answered by an update that carries it back.

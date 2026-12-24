@@ -4,9 +4,11 @@ use sneck_contracts::action::{
     Input, InputSource, Invocation, OperationRef, Outgoing, Output, Reach, ReadNote, ReadSource,
     ResolvedCall, Risk, Target, TargetKind,
 };
-use sneck_contracts::approval::{ApprovalCard, ApprovalChoice, ApprovalQuestion, EarlierStep};
+use sneck_contracts::approval::{
+    ApprovalCard, ApprovalChoice, ApprovalQuestion, EarlierStep, StepEnd,
+};
 use sneck_contracts::capability::{
-    AppInfo, Look, OverFullScreen, OverlayMotion, OverlayRequest, OverlaySize, Theme,
+    AppInfo, Look, Material, OverFullScreen, OverlayMotion, OverlayRequest, OverlaySize, Theme,
 };
 use sneck_contracts::message::Channel::Interface;
 use sneck_contracts::message::interface::approval::{
@@ -22,10 +24,10 @@ use sneck_contracts::message::interface::search::{
     ClearSearch, FailedSource, Row, SearchQuery, SearchResults,
 };
 use sneck_contracts::message::interface::settings::{AllSettings, ChangeSetting, ReadSettings};
-use sneck_contracts::message::interface::strip::{ShowStrip, StripGone, StripOffer};
+use sneck_contracts::message::interface::strip::{ShowStrip, StripGone, StripOffer, StripSize};
 use sneck_contracts::message::interface::view::{
-    Effect, LeaveView, OpenViewLink, ToastChanged, ToastClosed, ViewChanged, ViewClosed, ViewLost,
-    ViewOpened, ViewUsed,
+    Effect, LeaveView, OpenViewLink, PickFiles, PickedFiles, RestartView, ToastChanged,
+    ToastClosed, ViewChanged, ViewClosed, ViewLost, ViewOpened, ViewUsed,
 };
 use sneck_contracts::message::interface::window::{
     AskPermission, ClearWindow, Cleared, HideWindow, LookChanged, WindowShown,
@@ -38,7 +40,7 @@ use sneck_contracts::problem::Problem;
 use sneck_contracts::settings::{Document, HOTKEY_OPEN, LOOK_THEME};
 use sneck_contracts::system::{Permission, System};
 use sneck_contracts::value::{Generation, Json, TextRange, Timestamp};
-use sneck_contracts::view::{Picture, PictureSource, ViewOwner};
+use sneck_contracts::view::{NodeId, Picture, PictureSource, ViewOwner};
 
 use super::{Samples, parts};
 
@@ -172,6 +174,7 @@ fn operations(samples: &mut Samples) {
     let needs_confirm = |hold_ms| Started::NeedsConfirm {
         prepared: Box::new(Prepared {
             id: prepared(),
+            title: "Convert currency".to_owned(),
             reach: call().reach(),
             call: call(),
             hold_ms,
@@ -244,6 +247,7 @@ fn operations(samples: &mut Samples) {
         };
         samples.notice(Interface, gone);
     }
+    samples.notice(Interface, StripSize { height: 96 });
 }
 
 fn views(samples: &mut Samples) {
@@ -297,6 +301,20 @@ fn views(samples: &mut Samples) {
     samples.notice(Interface, ViewLost { view: view() });
     let url = "https://example.com/a".to_owned();
     samples.notice(Interface, OpenViewLink { view: view(), url });
+    let opened = Started::Opened {
+        view: ViewId::fixed("v2"),
+        message: None,
+        undo: None,
+    };
+    samples.request(Interface, RestartView { view: view() }, opened);
+    for paths in [Some(vec!["/tmp/a.txt".to_owned()]), None] {
+        let pick = PickFiles {
+            view: view(),
+            field: NodeId(1),
+            folders: false,
+        };
+        samples.request(Interface, pick, PickedFiles { paths });
+    }
 }
 
 fn windows(samples: &mut Samples) {
@@ -305,6 +323,9 @@ fn windows(samples: &mut Samples) {
         scheduled: true,
         reduced_motion: false,
         more_contrast: false,
+        less_transparency: false,
+        clock_24: true,
+        material: Material::Solid,
     };
     samples.notice(
         Interface,
@@ -352,10 +373,23 @@ fn approvals(samples: &mut Samples) {
         question: ApprovalQuestion {
             asked: "What is 100 dollars in rupees?".to_owned(),
             model: "Qwen".to_owned(),
-            earlier: vec![EarlierStep {
-                title: "Convert units".to_owned(),
-                left_at: None,
-            }],
+            earlier: vec![
+                EarlierStep {
+                    title: "Your question went to Qwen".to_owned(),
+                    ended: StepEnd::Worked,
+                    left_at: Some(Timestamp(1_798_000_000_000)),
+                },
+                EarlierStep {
+                    title: "Convert currency".to_owned(),
+                    ended: StepEnd::Failed,
+                    left_at: Some(Timestamp(1_798_000_001_000)),
+                },
+                EarlierStep {
+                    title: "Move the notes".to_owned(),
+                    ended: StepEnd::Unclear,
+                    left_at: None,
+                },
+            ],
             step: 2,
             title: "Convert currency".to_owned(),
             result_goes_to: Some(Destination::fixed("192.168.1.20:11434")),

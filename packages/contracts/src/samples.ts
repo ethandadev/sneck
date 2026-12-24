@@ -205,7 +205,8 @@ export const interfaceRequests: Requests<sneck.InterfaceRequests> = {
           },
           "hold_ms": null,
           "id": "p1",
-          "reach": "outside"
+          "reach": "outside",
+          "title": "Convert currency"
         }
       },
       {
@@ -268,7 +269,8 @@ export const interfaceRequests: Requests<sneck.InterfaceRequests> = {
           },
           "hold_ms": 1200,
           "id": "p1",
-          "reach": "outside"
+          "reach": "outside",
+          "title": "Convert currency"
         }
       }
     ]
@@ -426,12 +428,52 @@ export const interfaceRequests: Requests<sneck.InterfaceRequests> = {
       }
     ]
   },
+  "view.pick-files": {
+    "params": [
+      {
+        "field": 1,
+        "folders": false,
+        "view": "v1"
+      },
+      {
+        "field": 1,
+        "folders": false,
+        "view": "v1"
+      }
+    ],
+    "replies": [
+      {
+        "paths": [
+          "/tmp/a.txt"
+        ]
+      },
+      {
+        "paths": null
+      }
+    ]
+  },
+  "view.restart": {
+    "params": [
+      {
+        "view": "v1"
+      }
+    ],
+    "replies": [
+      {
+        "kind": "opened",
+        "message": null,
+        "undo": null,
+        "view": "v2"
+      }
+    ]
+  },
   "view.used": {
     "params": [
       {
         "event": {
           "generation": 5,
           "handler": "h1",
+          "revision": 1,
           "value": {
             "kind": "value",
             "value": "abc"
@@ -573,8 +615,19 @@ export const interfaceNotices: Notices<sneck.InterfaceNotices> = {
           ],
           "earlier": [
             {
+              "ended": "worked",
+              "left_at": 1798000000000,
+              "title": "Your question went to Qwen"
+            },
+            {
+              "ended": "failed",
+              "left_at": 1798000001000,
+              "title": "Convert currency"
+            },
+            {
+              "ended": "unclear",
               "left_at": null,
-              "title": "Convert units"
+              "title": "Move the notes"
             }
           ],
           "model": "Qwen",
@@ -816,6 +869,11 @@ export const interfaceNotices: Notices<sneck.InterfaceNotices> = {
       "undo": null
     }
   ],
+  "strip.size": [
+    {
+      "height": 96
+    }
+  ],
   "view.changed": [
     {
       "effects": {
@@ -998,6 +1056,9 @@ export const interfaceNotices: Notices<sneck.InterfaceNotices> = {
   "window.look-changed": [
     {
       "look": {
+        "clock_24": true,
+        "less_transparency": false,
+        "material": "solid",
         "more_contrast": false,
         "reduced_motion": false,
         "scheduled": true,
@@ -1008,6 +1069,9 @@ export const interfaceNotices: Notices<sneck.InterfaceNotices> = {
   "window.shown": [
     {
       "look": {
+        "clock_24": true,
+        "less_transparency": false,
+        "material": "solid",
         "more_contrast": false,
         "reduced_motion": false,
         "scheduled": true,
@@ -1444,6 +1508,109 @@ export const extensionNotices: Notices<sneck.ExtensionNotices> = {
   ],
   "view.changed": [
     {
+      "submitted": null,
+      "update": {
+        "changes": [
+          {
+            "change": "put",
+            "node": {
+              "children": [
+                1
+              ],
+              "id": 0,
+              "kind": "list",
+              "on_more": null,
+              "on_select": null,
+              "search": null,
+              "selected": null,
+              "shows_detail": false,
+              "title": null
+            }
+          },
+          {
+            "change": "put",
+            "node": {
+              "accessories": [],
+              "children": [],
+              "hint": null,
+              "id": 1,
+              "key": "red",
+              "keywords": [],
+              "kind": "list-item",
+              "picture": null,
+              "picture_hint": null,
+              "preview": null,
+              "subtitle": null,
+              "subtitle_hint": null,
+              "title": "Red",
+              "title_hint": null
+            }
+          },
+          {
+            "change": "roots",
+            "ids": [
+              0
+            ]
+          }
+        ],
+        "generation": 5,
+        "revision": 1,
+        "view": "v1"
+      }
+    },
+    {
+      "submitted": true,
+      "update": {
+        "changes": [
+          {
+            "change": "put",
+            "node": {
+              "children": [
+                1
+              ],
+              "id": 0,
+              "kind": "list",
+              "on_more": null,
+              "on_select": null,
+              "search": null,
+              "selected": null,
+              "shows_detail": false,
+              "title": null
+            }
+          },
+          {
+            "change": "put",
+            "node": {
+              "accessories": [],
+              "children": [],
+              "hint": null,
+              "id": 1,
+              "key": "red",
+              "keywords": [],
+              "kind": "list-item",
+              "picture": null,
+              "picture_hint": null,
+              "preview": null,
+              "subtitle": null,
+              "subtitle_hint": null,
+              "title": "Red",
+              "title_hint": null
+            }
+          },
+          {
+            "change": "roots",
+            "ids": [
+              0
+            ]
+          }
+        ],
+        "generation": 5,
+        "revision": 1,
+        "view": "v1"
+      }
+    },
+    {
+      "submitted": false,
       "update": {
         "changes": [
           {
@@ -1531,6 +1698,7 @@ export const extensionNotices: Notices<sneck.ExtensionNotices> = {
       "event": {
         "generation": 5,
         "handler": "h1",
+        "revision": 1,
         "value": {
           "kind": "value",
           "value": "abc"
@@ -2446,7 +2614,6 @@ export const nodeSamples: sneck.Node[] = [
     "children": [
       128
     ],
-    "filters": true,
     "id": 28,
     "keys": {
       "held": [
@@ -2458,8 +2625,14 @@ export const nodeSamples: sneck.Node[] = [
     "kind": "panel-menu",
     "loading": false,
     "on_open": "h1",
-    "on_search": null,
     "picture": null,
+    "search": {
+      "filter": "owner",
+      "hint": "Find a color",
+      "on_change": "h1",
+      "text": null,
+      "wait_for_pause": true
+    },
     "selected": true,
     "title": "Copy as"
   },
@@ -2820,6 +2993,7 @@ export const viewChangeSamples: sneck.ViewChange[] = [
     "alert": {
       "can_remember": false,
       "no": "Cancel",
+      "no_is_danger": false,
       "on_answer": "h1",
       "picture": {
         "dark_source": null,

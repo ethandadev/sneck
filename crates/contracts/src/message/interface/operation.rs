@@ -61,6 +61,9 @@ pub enum Started {
 #[ts(optional_fields = nullable)]
 pub struct Prepared {
     pub id: PreparedId,
+    /// The title of the operation, or else of the action, on this system. For a
+    /// tool it is the title of the tool.
+    pub title: String,
     pub reach: Reach,
     pub call: ResolvedCall,
     /// How long to hold. Without it a second press is enough, and `call.confirm`

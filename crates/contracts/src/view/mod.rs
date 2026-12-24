@@ -457,6 +457,20 @@ impl View {
                 if source.check().is_ok() && details.any(|markdown| markdown.contains(url)))
     }
 
+    /// The field for which the main window may open the file dialog. Only one on
+    /// the page that is shown counts.
+    pub fn file_picker(&self, field: NodeId) -> Option<&FilePicker> {
+        let mut open = vec![*self.roots.last()?];
+        while let Some(id) = open.pop() {
+            let node = self.nodes.get(&id)?;
+            match &node.part {
+                Part::FilePicker(picker) if id == field => return Some(picker),
+                _ => open.extend(&node.children),
+            }
+        }
+        None
+    }
+
     /// The changes that turn this view into the next one.
     pub fn changes_to(&self, next: &View) -> Vec<ViewChange> {
         let mut changes = Vec::new();
