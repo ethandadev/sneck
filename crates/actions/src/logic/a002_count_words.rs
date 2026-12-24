@@ -173,7 +173,7 @@ impl<'a> WordCounter<'a> {
     fn count(&self, token: &str) -> Result<usize, CountError> {
         let mut words = 0;
         let mut position = 0;
-        for link in self.links_in(token) {
+        for link in self.links_in(token)? {
             self.go_on()?;
             words += 1 + self.count_without_links(&token[position..link.start])?;
             position = link.end;
@@ -187,10 +187,10 @@ impl<'a> WordCounter<'a> {
     }
 
     /// The links and addresses in a text without spaces, in order.
-    fn links_in(&self, token: &str) -> Vec<Range<usize>> {
+    fn links_in(&self, token: &str) -> Result<Vec<Range<usize>>, CountError> {
         let mut links: Vec<Range<usize>> = Vec::new();
         if !token.contains(['.', ':', '@']) {
-            return links;
+            return Ok(links);
         }
         let mut add = |kind: Option<&LinkKind>, start: usize, end: usize| {
             let last_end = links.last().map_or(0, |link| link.end);
@@ -203,6 +203,7 @@ impl<'a> WordCounter<'a> {
             }
         };
         for part in parts_with_links(token) {
+            self.go_on()?;
             // Behind http, https, ftp and ssh the finder refuses a host such as
             // пример.рф. In capitals it does not know them and takes any host.
             // It still refuses ann@пример.рф, which counts as two words.
@@ -218,7 +219,7 @@ impl<'a> WordCounter<'a> {
                 }
             }
         }
-        links
+        Ok(links)
     }
 
     fn count_without_links(&self, text: &str) -> Result<usize, CountError> {
@@ -243,7 +244,7 @@ impl<'a> WordCounter<'a> {
                 start = end;
                 // The segmenter cuts between a letter and a vowel sign of
                 // another script, but a word cannot start inside a character.
-                if word_end.is_some() {
+                if word_end.is_some() && !segment.starts_with(|c: char| c.is_ascii()) {
                     while character_start < segment_start {
                         character_start = characters.next().unwrap_or(text.len());
                     }
@@ -816,6 +817,8 @@ mod tests {
         for text in [&one_word, &chinese] {
             assert!(asked(text) > 10);
         }
+        // Looking for links asks at every place where one has to end.
+        assert!(asked(&("。".repeat(20_000) + "a.b")) > 20_000);
 
         // The segmenter reads such a run to its end before it finds a word.
         for (text, longest) in [(chinese, 30_000), ("ฉันชอบกินข้าว".repeat(1000), 1000)]
