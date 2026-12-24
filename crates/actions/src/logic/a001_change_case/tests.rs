@@ -183,6 +183,7 @@ fn an_emoji_is_not_a_word() {
         change("1️⃣ first step\nℹ️ note", CaseStyle::Sentence),
         "1️⃣ First step\nℹ️ Note"
     );
+    assert_eq!(change("ℹ️ NASA LAB", CaseStyle::Title), "ℹ️ Nasa Lab");
 }
 
 #[test]

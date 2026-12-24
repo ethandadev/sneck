@@ -233,14 +233,15 @@ impl<'a> WordCounter<'a> {
                     continue;
                 }
                 let word = is_word(segment);
-                let same_word = after_hyphen || after_raised && self.joins(word_end, segment);
+                let same_word = after_hyphen
+                    || after_raised && word_end.is_some_and(|c| self.joins(c, segment));
                 if word && !same_word {
                     words += 1;
                 }
                 after_hyphen =
                     word_end.is_some() && matches!(segment, "-" | "\u{2010}" | "\u{2011}");
                 after_raised = word && segment.starts_with(is_fraction);
-                word_end = segment.chars().rfind(|_| word);
+                word_end = segment.chars().rfind(|c| word && c.is_alphanumeric());
             }
         }
         Ok(words)
@@ -248,12 +249,9 @@ impl<'a> WordCounter<'a> {
 
     /// Whether a letter or digit and a segment would be one word if no raised
     /// digit stood between them, as in H₂O. In 书¹然 they would not.
-    fn joins(&self, before: Option<char>, segment: &str) -> bool {
-        let pair: String = before
-            .map(|c| if is_fraction(c) { '1' } else { c })
-            .into_iter()
-            .chain(segment.chars().next())
-            .collect();
+    fn joins(&self, before: char, segment: &str) -> bool {
+        let before = if is_fraction(before) { '1' } else { before };
+        let pair = String::from_iter([before].into_iter().chain(segment.chars().next()));
         self.segmenter.segment_str(&pair).count() == 2
     }
 }
@@ -544,6 +542,7 @@ mod tests {
             ("² ¹", 2),
             ("读书¹然后", 2),
             ("①打开②关闭", 4),
+            ("cafe\u{301}²x", 1),
         ] {
             assert_eq!(count(text).words, words, "{text}");
         }

@@ -54,7 +54,7 @@ static GREEK_QUESTION_END: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r";\S*\s").expect("the pattern is fixed"));
 
 static LOWERCASE_LETTER: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\p{Ll}").expect("the pattern is fixed"));
+    LazyLock::new(|| Regex::new(r"[\p{Ll}--ℹ]").expect("the pattern is fixed"));
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CaseStyle {

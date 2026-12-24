@@ -51,9 +51,14 @@ fn takes_the_name_of_a_windows_locale() {
     // One stroke, two strokes. By sound, 丁 (ding) is before 一 (yi).
     assert_eq!(alphabet("zh-CN", "一\n丁"), "丁\n一");
     assert_eq!(alphabet("zh-CN_stroke", "丁\n一"), "一\n丁");
+    // By sound in Bopomofo, ㄅ in 波 is before ㄢ in 安.
+    assert_eq!(alphabet("zh-TW_pronun", "安\n波"), "波\n安");
+    // The radical of 安 has fewer strokes than the one of 波.
+    assert_eq!(alphabet("ja-JP_radstr", "波\n安"), "安\n波");
     // There is no special order for these, so the usual one is used.
     assert_eq!(alphabet("hu-HU_technl", "cz\ncs"), "cz\ncs");
     assert_eq!(alphabet("ka-GE_modern", "ბ\nა"), "ა\nბ");
+    assert_eq!(alphabet("zh-CN_phoneb", "一\n丁"), "丁\n一");
 }
 
 #[test]

@@ -158,7 +158,8 @@ pub fn sort_lines(
 /// special order stands behind an underscore, as in `de-DE_phoneb`.
 ///
 /// The names are from Microsoft's pages "Sort Order Identifiers" and "MS-LCID".
-/// The last two have no counterpart here, so the usual order is used.
+/// The last two have no counterpart here, nor has `phoneb` for Chinese, so the
+/// usual order is used.
 pub(super) fn parse_language(name: &str) -> Option<Locale> {
     let Some((tag, order)) = name.split_once('_') else {
         return Locale::try_from_str(name).ok();
