@@ -239,14 +239,16 @@ function Missing({
   const [only] = sources.length === 1 ? sources : [];
   const reason = only ? explain(only.problem, surroundings).title : "This could not be searched";
   return (
-    <div className="note" role="status" data-part>
+    <div className="note message-line" role="status" data-part>
       <ToneSign tone="danger" />
-      <p className="note-words">
+      <p className="note-words message-words">
         {names}: {reason}
       </p>
-      <Button size="small" icon={RotateCw} onPress={onRetry}>
-        Try again
-      </Button>
+      <div className="message-buttons">
+        <Button size="small" icon={RotateCw} onPress={onRetry}>
+          Try again
+        </Button>
+      </div>
     </div>
   );
 }

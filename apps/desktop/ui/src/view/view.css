@@ -693,15 +693,8 @@
 /* Messages and questions */
 
 .toast {
-  display: flex;
-  gap: var(--sneck-space-2);
   align-items: start;
   color: var(--sneck-text);
-}
-
-.toast-words {
-  flex: 1;
-  min-width: 0;
 }
 
 .state-line {

@@ -452,6 +452,19 @@ export const views: { [name: string]: SampleView } = {
       ],
     },
   },
+  "toast-long": {
+    ...ready,
+    pages: [pages.list],
+    toast: {
+      kind: "failure",
+      title: "The ticket of the northern warehouse was not saved",
+      text: "tickets.example did not answer, and it did not answer a second time.",
+      buttons: [
+        { title: "Try to save the ticket once more in a while", on_press: "again" },
+        { title: "Copy the whole message for the people who can help", on_press: "copy" },
+      ],
+    },
+  },
   "toast-working": {
     ...ready,
     pages: [pages.list],

@@ -76,22 +76,24 @@ export function FailedLine({
 }: Parameters<typeof FailedState>[0]) {
   const { title, detail, mayRetry } = explain(problem, useSurroundings());
   return (
-    <div className="note" role="alert" data-part>
+    <div className="note message-line" role="alert" data-part>
       <ToneSign tone="danger" />
-      <p className="note-words">
+      <p className="note-words message-words">
         {title}
         {detail && <span className="note-detail">. {detail}</span>}
       </p>
-      {problem.code === "permission-missing" && onAskPermission && (
-        <Button size="small" icon={Settings2} onPress={() => onAskPermission(problem)}>
-          Open system settings
-        </Button>
-      )}
-      {mayRetry && onRetry && (
-        <Button size="small" icon={RotateCw} onPress={onRetry}>
-          Try again
-        </Button>
-      )}
+      <div className="message-buttons">
+        {problem.code === "permission-missing" && onAskPermission && (
+          <Button size="small" icon={Settings2} onPress={() => onAskPermission(problem)}>
+            Open system settings
+          </Button>
+        )}
+        {mayRetry && onRetry && (
+          <Button size="small" icon={RotateCw} onPress={onRetry}>
+            Try again
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

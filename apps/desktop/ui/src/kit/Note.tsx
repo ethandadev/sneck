@@ -43,30 +43,32 @@ export function Note({
   );
   const tone: Tone = isFailure ? "danger" : "plain";
   return (
-    <div className="note" data-part {...hold}>
+    <div className="note message-line" data-part {...hold}>
       <ToneSign tone={tone} />
-      <p className="note-words" role={isFailure ? "alert" : "status"}>
+      <p className="note-words message-words" role={isFailure ? "alert" : "status"}>
         {explained ? explained.title : (note.text ?? undo?.what)}
         {explained?.detail && <span className="note-detail">. {explained.detail}</span>}
       </p>
-      {undo && (
-        <Button size="small" icon={Undo2} loading={undoing} onPress={() => onUndo(undo)}>
-          Undo
+      <div className="message-buttons">
+        {undo && (
+          <Button size="small" icon={Undo2} loading={undoing} onPress={() => onUndo(undo)}>
+            Undo
+          </Button>
+        )}
+        {problem?.code === "permission-missing" && (
+          <Button size="small" icon={Settings2} onPress={() => onAskPermission(problem)}>
+            Open system settings
+          </Button>
+        )}
+        {explained?.mayRetry && retry && (
+          <Button size="small" icon={RotateCw} onPress={retry}>
+            Try again
+          </Button>
+        )}
+        <Button kind="quiet" size="small" icon={X} iconOnly onPress={onClose}>
+          Close this message
         </Button>
-      )}
-      {problem?.code === "permission-missing" && (
-        <Button size="small" icon={Settings2} onPress={() => onAskPermission(problem)}>
-          Open system settings
-        </Button>
-      )}
-      {explained?.mayRetry && retry && (
-        <Button size="small" icon={RotateCw} onPress={retry}>
-          Try again
-        </Button>
-      )}
-      <Button kind="quiet" size="small" icon={X} iconOnly onPress={onClose}>
-        Close this message
-      </Button>
+      </div>
     </div>
   );
 }

@@ -16,6 +16,34 @@
   color: var(--sneck-danger);
 }
 
+/* A sign, words and buttons in one line. The buttons go below the words before
+   they squeeze them. */
+.message-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sneck-space-2);
+}
+
+.message-words {
+  flex: 1 1 min(var(--sneck-width-side), 100% - var(--sneck-space-7));
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.message-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sneck-space-2);
+  align-items: center;
+  justify-content: end;
+  min-width: 0;
+  margin-inline-start: auto;
+}
+
+.message-buttons:empty {
+  display: none;
+}
+
 .notice {
   display: flex;
   gap: var(--sneck-space-2);

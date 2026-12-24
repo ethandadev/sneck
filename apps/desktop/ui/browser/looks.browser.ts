@@ -1,7 +1,8 @@
 import { type CDPSession, expect, type Page, test } from "@playwright/test";
 import { scenes, type WindowName } from "../src/fake/scenes";
 import { problemsOn } from "./checks";
-import { open, shoot, sizes, themes } from "./open";
+import { moments } from "./moments";
+import { open, settle, shoot, sizes, themes } from "./open";
 
 const windows = Object.keys(scenes) as WindowName[];
 
@@ -66,11 +67,22 @@ test.describe("with labels 30% longer", () => {
 });
 
 for (const width of [280, 320, 375, 768, 1024, 1440, 1920]) {
-  for (const scene of ["usual", "not-saved", "file-problem", "failed"]) {
+  const size = { width, height: 640 };
+  for (const scene of ["usual", "failed"]) {
     test(`settings ${scene}, ${width} px wide`, async ({ browser }) => {
-      const size = { width, height: 640 };
       const { page } = await open(browser, "settings", scene, { size });
       await shoot(page, `settings-${width}-${scene}`);
+      expect(await problemsOn(page)).toEqual([]);
+    });
+  }
+  for (const name of ["settings-problem", "settings-number", "settings-not-saved", "settings-theme"]) {
+    test(`${name}, ${width} px wide`, async ({ browser }) => {
+      const moment = moments[name];
+      if (!moment) throw new Error(`There is no moment called ${name}`);
+      const { page } = await open(browser, "settings", moment.scene, { size });
+      await moment.reach(page);
+      await settle(page);
+      await shoot(page, `settings-${width}-${name.replace("settings-", "")}`);
       expect(await problemsOn(page)).toEqual([]);
     });
   }

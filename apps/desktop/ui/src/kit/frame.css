@@ -202,14 +202,18 @@
   overflow-wrap: anywhere;
 }
 
+.action-keys {
+  flex: none;
+  font-size: var(--sneck-size-small);
+  line-height: var(--sneck-size-small-line);
+}
+
 /* Exactly one row high, so that it covers the last row and cuts none in half.
    Its edge is a shadow, because a border would add to that. */
 .note {
   position: relative;
-  display: flex;
   flex: none;
   align-items: center;
-  gap: var(--sneck-space-2);
   width: var(--inside);
   min-height: var(--sneck-window-row);
   padding: var(--sneck-space-1) var(--sneck-space-4) var(--sneck-space-1) var(--sneck-space-5);
@@ -217,11 +221,8 @@
 }
 
 .note-words {
-  flex: 1;
-  min-width: 0;
   font-size: var(--sneck-size-small);
   line-height: var(--sneck-size-small-line);
-  overflow-wrap: anywhere;
 }
 
 .note-detail {
