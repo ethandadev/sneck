@@ -1,9 +1,11 @@
 //! Action 2: Count words.
 
 use std::fmt;
+use std::ops::Range;
 
 use icu_segmenter::{GraphemeClusterSegmenter, WordSegmenter, WordSegmenterBorrowed};
 use linkify::{LinkFinder, LinkKind};
+use unicode_normalization::char::is_combining_mark;
 
 use super::a003_clean_up_spacing::lines;
 
@@ -14,11 +16,20 @@ pub const WORDS_PER_MINUTE: usize = 238;
 /// The longest text that is counted, in UTF-8 bytes.
 pub const MAX_BYTES: usize = 16 * 1024 * 1024;
 
-/// Words that are common in English and rare in other languages. In most English
-/// texts they are more than a tenth of all words.
-const COMMON_ENGLISH_WORDS: [&str; 20] = [
-    "the", "and", "that", "with", "this", "you", "your", "are", "from", "have", "has", "they",
-    "which", "would", "there", "what", "it", "it's", "not", "be",
+/// Words that are common in English and rare in other languages. Some are missing
+/// because they are not: "are" is also Romanian, "have" is Danish, "but" is
+/// French, "of" is Dutch and "any" is Catalan.
+#[rustfmt::skip]
+const ENGLISH_WORDS: [&str; 93] = [
+    "the", "and", "that", "with", "this", "you", "your", "from", "they", "which", "would", "there",
+    "what", "it's", "it’s", "she", "his", "him", "our", "their", "them", "these", "those", "were",
+    "being", "does", "did", "don't", "don’t", "didn't", "didn’t", "can't", "can’t", "could",
+    "should", "because", "if", "when", "where", "who", "how", "why", "than", "then", "while",
+    "about", "after", "again", "before", "between", "through", "without", "around", "until", "into",
+    "out", "every", "each", "another", "both", "only", "other", "some", "many", "much", "very",
+    "now", "today", "tomorrow", "yesterday", "always", "never", "nothing", "something", "nobody",
+    "everyone", "people", "things", "think", "know", "want", "need", "make", "going", "went",
+    "said", "work", "please", "thanks", "new", "good", "outside", "early",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,7 +42,8 @@ pub struct TextCount {
     pub reading_time: ReadingTime,
     /// Whether at least one word in 20 is a common English one. If not, the
     /// reading time is only a rough estimate, because the speed is for English.
-    /// A few words of English can miss this.
+    /// A short sentence of English can miss this, and an English title in
+    /// another language can pass it.
     pub looks_english: bool,
 }
 
@@ -72,8 +84,9 @@ pub enum CountError {
 /// Counts words, characters and lines.
 ///
 /// A large text can take seconds, so do not call this on the interface thread.
-/// `stop` is asked before every word and, in a text without spaces, before every
-/// few hundred characters.
+/// `stop` is asked before every word and, in a text without spaces, every few
+/// thousand words or, for scripts that a slow model reads, every few hundred
+/// characters.
 pub fn count_text(text: &str, stop: &dyn Fn() -> bool) -> Result<TextCount, CountError> {
     if text.len() > MAX_BYTES {
         return Err(CountError::TooLong);
@@ -84,7 +97,17 @@ pub fn count_text(text: &str, stop: &dyn Fn() -> bool) -> Result<TextCount, Coun
     for line in lines(text) {
         line_count += 1;
         // The first boundary is the start of the text.
-        characters += graphemes.segment_str(line.content).count() - 1;
+        let mut boundaries = graphemes.segment_str(line.content).skip(1);
+        loop {
+            let found = boundaries.by_ref().take(10_000).count();
+            characters += found;
+            if found < 10_000 {
+                break;
+            }
+            if stop() {
+                return Err(CountError::Stopped);
+            }
+        }
         for token in line.content.split_whitespace() {
             if stop() {
                 return Err(CountError::Stopped);
@@ -104,7 +127,7 @@ pub fn count_text(text: &str, stop: &dyn Fn() -> bool) -> Result<TextCount, Coun
 
 fn is_common_in_english(token: &str) -> bool {
     let word = token.trim_matches(|c: char| !c.is_alphanumeric());
-    COMMON_ENGLISH_WORDS
+    ENGLISH_WORDS
         .iter()
         .any(|common| common.eq_ignore_ascii_case(word))
 }
@@ -132,46 +155,207 @@ impl<'a> WordCounter<'a> {
         }
     }
 
+    fn go_on(&self) -> Result<(), CountError> {
+        if (self.stop)() {
+            Err(CountError::Stopped)
+        } else {
+            Ok(())
+        }
+    }
+
     /// Counts the words between two spaces.
     fn count(&self, token: &str) -> Result<usize, CountError> {
         let mut words = 0;
-        for span in self.links.spans(token) {
-            if span.kind().is_some() {
-                words += 1;
-                continue;
+        let mut position = 0;
+        for link in self.links_in(token) {
+            self.go_on()?;
+            words += 1 + self.count_without_links(&token[position..link.start])?;
+            position = link.end;
+        }
+        words += self.count_without_links(&token[position..])?;
+        // Such a digit is a word only if there is nothing that it belongs to.
+        if words == 0 && token.contains(|c: char| is_raised(c) && c.is_numeric()) {
+            words = 1;
+        }
+        Ok(words)
+    }
+
+    /// The links and addresses in a text without spaces, in order.
+    fn links_in(&self, token: &str) -> Vec<Range<usize>> {
+        let mut links: Vec<Range<usize>> = Vec::new();
+        if !token.contains(['.', ':', '@']) {
+            return links;
+        }
+        let mut add = |kind: Option<&LinkKind>, start: usize, end: usize| {
+            let last_end = links.last().map_or(0, |link| link.end);
+            if let Some(kind) = kind
+                && start >= last_end
+            {
+                let mail = *kind == LinkKind::Email;
+                let link = whole_link(token, last_end, start..end, mail);
+                links.push(link);
             }
-            for span in self.links_without_scheme.spans(span.as_str()) {
-                words += match span.kind() {
-                    Some(_) => 1,
-                    None => self.count_without_links(span.as_str())?,
-                };
+        };
+        for part in parts_with_links(token) {
+            for span in self.links.spans(&token[part.clone()]) {
+                let start = part.start + span.start();
+                if span.kind().is_some() {
+                    add(span.kind(), start, part.start + span.end());
+                    continue;
+                }
+                for span in self.links_without_scheme.spans(span.as_str()) {
+                    add(span.kind(), start + span.start(), start + span.end());
+                }
+            }
+        }
+        links
+    }
+
+    fn count_without_links(&self, text: &str) -> Result<usize, CountError> {
+        let mut words = 0;
+        // The last letter or digit of a word, if only raised digits follow it.
+        let mut word_end = None;
+        let mut after_raised = false;
+        let mut after_hyphen = false;
+        for piece in split_long_runs(text) {
+            self.go_on()?;
+            let mut start = 0;
+            for (index, end) in self.segmenter.segment_str(piece).enumerate().skip(1) {
+                if index % 4096 == 0 {
+                    self.go_on()?;
+                }
+                let segment = &piece[start..end];
+                start = end;
+                if segment.starts_with(is_raised)
+                    || word_end.is_some() && segment.starts_with(is_fraction)
+                {
+                    after_raised = word_end.is_some();
+                    continue;
+                }
+                let word = is_word(segment);
+                let same_word = after_hyphen || after_raised && self.joins(word_end, segment);
+                if word && !same_word {
+                    words += 1;
+                }
+                after_hyphen =
+                    word_end.is_some() && matches!(segment, "-" | "\u{2010}" | "\u{2011}");
+                after_raised = word && segment.starts_with(is_fraction);
+                word_end = segment.chars().rfind(|_| word);
             }
         }
         Ok(words)
     }
 
-    fn count_without_links(&self, text: &str) -> Result<usize, CountError> {
-        let mut words = 0;
-        let mut after_word = false;
-        let mut after_hyphen = false;
-        for piece in split_long_runs(text) {
-            if (self.stop)() {
-                return Err(CountError::Stopped);
-            }
-            let mut start = 0;
-            for end in self.segmenter.segment_str(piece).skip(1) {
-                let segment = &piece[start..end];
-                start = end;
-                let word = is_word(segment);
-                if word && !after_hyphen {
-                    words += 1;
-                }
-                after_hyphen = after_word && matches!(segment, "-" | "\u{2010}" | "\u{2011}");
-                after_word = word;
-            }
-        }
-        Ok(words)
+    /// Whether a letter or digit and a segment would be one word if no raised
+    /// digit stood between them, as in H₂O. In 书¹然 they would not.
+    fn joins(&self, before: Option<char>, segment: &str) -> bool {
+        let pair: String = before
+            .map(|c| if is_fraction(c) { '1' } else { c })
+            .into_iter()
+            .chain(segment.chars().next())
+            .collect();
+        self.segmenter.segment_str(&pair).count() == 2
     }
+}
+
+/// A digit or a sign above or below the line, as in m², 10⁻³, CO₂ and footnote¹.
+/// The segmenter cuts before and after each of them.
+fn is_raised(c: char) -> bool {
+    matches!(c, '¹' | '²' | '³' | '\u{2070}' | '\u{2074}'..='\u{207e}' | '\u{2080}'..='\u{208e}')
+}
+
+/// A fraction such as ½, which belongs to a number directly before it.
+fn is_fraction(c: char) -> bool {
+    matches!(c, '¼' | '½' | '¾' | '\u{2150}'..='\u{215f}' | '\u{2189}')
+}
+
+/// Adds the `mailto:` before an address with what follows it, and the 's in
+/// "example.com's", which the finder leaves out. `from` is where the text before
+/// the link starts.
+fn whole_link(text: &str, from: usize, link: Range<usize>, mail: bool) -> Range<usize> {
+    const MAILTO: &str = "mailto:";
+    let Range { mut start, mut end } = link;
+    let before = &text.as_bytes()[from..start];
+    if mail
+        && before.len() >= MAILTO.len()
+        && before[before.len() - MAILTO.len()..].eq_ignore_ascii_case(MAILTO.as_bytes())
+    {
+        start -= MAILTO.len();
+        if text[end..].starts_with('?') {
+            end += text[end..]
+                .find(|c: char| !c.is_ascii_graphic() || matches!(c, '"' | '<' | '>'))
+                .unwrap_or(text.len() - end);
+        }
+    }
+    if let Some(after) = text[end..].strip_prefix("'s")
+        && !after.starts_with(char::is_alphanumeric)
+    {
+        end += 2;
+    }
+    start..end
+}
+
+/// Cuts a text without spaces where a link has to end, because the finder takes
+/// every character outside ASCII for a part of it.
+///
+/// Sentence punctuation ends any link. A Chinese or other letter that needs no
+/// space before it ends a link only directly behind a name such as example.com,
+/// because it can be part of a path. The same letter can stand right before a
+/// link that has no scheme.
+fn parts_with_links(text: &str) -> Vec<Range<usize>> {
+    let mut parts = Vec::new();
+    let mut start = 0;
+    // The start of the part of a host name behind its last dot, such as com.
+    let mut label = None;
+    let mut after_scheme = false;
+    let mut after_host = false;
+    let mut in_path = false;
+    let mut previous = ' ';
+    for (index, c) in text.char_indices() {
+        let host_ends = label.is_some_and(|label| index >= label + 2);
+        let ends = ends_link(c) || !in_path && host_ends && !can_follow_host(c);
+        let begins = !in_path
+            && !after_scheme
+            && c.is_ascii_alphanumeric()
+            && is_written_without_spaces(previous);
+        if ends || begins {
+            parts.push(start..index);
+            start = index;
+            (label, after_scheme, after_host, in_path) = (None, false, false, false);
+        } else {
+            after_host |= host_ends;
+            in_path |= matches!(c, '/' | '?' | '#') && (after_scheme || after_host);
+            after_scheme |= c == '/' && text[..index].ends_with(":/");
+        }
+        label = match c {
+            '.' => Some(index + 1),
+            _ if c.is_ascii_alphabetic() => label,
+            _ => None,
+        };
+        previous = c;
+    }
+    parts.push(start..text.len());
+    parts
+}
+
+/// Punctuation that ends a link. The marks in L’Équipe, 达·芬奇 and
+/// Michelson–Morley are missing, because they are part of real addresses.
+fn ends_link(c: char) -> bool {
+    matches!(c,
+        '\u{2014}' | '\u{2015}' // em-dash-ok, this is about the character
+        | '…' | '“' | '”' | '„' | '‟' | '«' | '»' | '‹' | '›'
+        | '،' | '؛' | '؟' | '۔' | '।' | '॥'
+        | '、' | '。' | '〈'..='】' | '〔'..='〛'
+        | '！' | '（' | '）' | '，' | '．' | '：' | '；' | '？' | '［' | '］' | '｛' | '｝'
+        | '｡'..='､')
+}
+
+/// The finder takes none of "https://example.com,then" for a link, so a comma and
+/// the like cannot follow either.
+fn can_follow_host(c: char) -> bool {
+    c.is_ascii() && !matches!(c, '\'' | ',' | ';' | '(' | ')' | '!' | '*')
+        || matches!(c, '‘' | '’')
+        || !is_written_without_spaces(c) && (c.is_alphanumeric() || is_combining_mark(c))
 }
 
 /// Whether a segment has a letter or a number that is not part of an emoji,
@@ -185,17 +369,34 @@ fn is_word(segment: &str) -> bool {
         .any(|(c, next)| c.is_alphanumeric() && !matches!(next, '\u{fe0f}' | '\u{20e3}'))
 }
 
-/// Cuts Thai, Lao, Khmer and Myanmar text that goes on for 1,000 bytes without
-/// a space, because the segmenter reads all of it before it finds a word and
-/// could not be stopped. Such text is rare, and a cut can add one word.
+/// Thai, Lao, Khmer and Myanmar letters.
+fn is_read_by_model(c: char) -> bool {
+    matches!(c,
+        '\u{e00}'..='\u{eff}' | '\u{1000}'..='\u{109f}' | '\u{1780}'..='\u{17ff}'
+        | '\u{a9e0}'..='\u{a9ff}' | '\u{aa60}'..='\u{aa7f}')
+}
+
+/// The same, and Chinese and Japanese ones.
+fn is_written_without_spaces(c: char) -> bool {
+    is_read_by_model(c)
+        || matches!(c,
+            '\u{3040}'..='\u{30ff}' | '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}'
+            | '\u{f900}'..='\u{faff}' | '\u{20000}'..='\u{3ffff}')
+}
+
+/// Cuts text that goes on without spaces and punctuation, because the segmenter
+/// reads all of it before it finds a word and could not be stopped. The model
+/// for Thai and others is slow, so there 1,000 bytes are enough. Such text is
+/// rare, and a cut can add one word.
 fn split_long_runs(text: &str) -> impl Iterator<Item = &str> {
     let mut length = 0;
     text.split_inclusive(move |c| {
-        let modeled = matches!(c,
-            '\u{e00}'..='\u{eff}' | '\u{1000}'..='\u{109f}' | '\u{1780}'..='\u{17ff}'
-            | '\u{a9e0}'..='\u{a9ff}' | '\u{aa60}'..='\u{aa7f}');
-        length = if modeled { length + c.len_utf8() } else { 0 };
-        let long = length > 1000;
+        if !is_written_without_spaces(c) {
+            length = 0;
+            return false;
+        }
+        length += c.len_utf8();
+        let long = length > if is_read_by_model(c) { 1000 } else { 30_000 };
         if long {
             length = 0;
         }
@@ -261,8 +462,91 @@ mod tests {
         ] {
             assert_eq!(count(text).words, 1, "{text}");
         }
-        assert_eq!(count("ann@example.com,bo@example.com").words, 2);
+        for text in [
+            "ann@example.com,bo@example.com",
+            "https://a.example,https://b.example",
+            "https://example.com,then",
+            "https://example.com(then",
+            "**https://example.com**;then",
+        ] {
+            assert_eq!(count(text).words, 2, "{text}");
+        }
         assert_eq!(count("看https://example.com/a").words, 2);
+        assert_eq!(count("https://user@example.com:80/a?b#c").words, 1);
+        for text in [
+            "mailto:ann@example.com",
+            "Mailto:ann@example.com?subject=Hello%20there&cc=bo@example.com",
+            "https://例え.jp/パス",
+            "https://bücher.example/ä",
+            "https://ja.wikipedia.org/wiki/HTTP入門",
+            "https://zh.wikipedia.org/wiki/列奥纳多·达·芬奇",
+            "https://en.wikipedia.org/wiki/Michelson–Morley_experiment",
+            "https://web.archive.org/web/2020/https://example.com",
+        ] {
+            assert_eq!(count(text).words, 1, "{text}");
+        }
+        assert_eq!(count("mailto:ann@example.com,bo@example.com").words, 2);
+        assert_eq!(
+            count("example.com's page, https://example.com's page").words,
+            4
+        );
+    }
+
+    #[test]
+    fn a_link_does_not_swallow_the_text_after_it() {
+        let after = "然后点击下载按钮";
+        let with_spaces = count(&format!("请访问 https://example.com {after}")).words;
+        for text in [
+            format!("请访问https://example.com，{after}"),
+            format!("请访问https://example.com/a，{after}"),
+            format!("请访问https://example.com{after}"),
+            format!("请访问https://example.com:80/（{after}）"),
+            format!("请访问example.com{after}"),
+            format!("请访问ann@example.com{after}"),
+        ] {
+            assert_eq!(count(&text).words, with_spaces, "{text}");
+        }
+        assert_eq!(count("使用Node.js开发").words, 3);
+        assert_eq!(
+            count("https://a.example、https://b.example和https://c.example").words,
+            4
+        );
+        // The Japanese letters could be the path, but not those after the point.
+        assert_eq!(
+            count("詳細はhttps://example.com/を見て。ありがとう").words,
+            count("詳細は https://example.com/ ありがとう").words
+        );
+
+        let em_dash = "\u{2014}"; // em-dash-ok, it is what is tested
+        for mark in [em_dash, "…", "–", "→", "”"] {
+            let text = format!("Open https://example.com{mark}then sign in");
+            assert_eq!(count(&text).words, 5, "{text}");
+        }
+        let text = format!("Open https://example.com/a{em_dash}then sign in");
+        assert_eq!(count(&text).words, 5);
+    }
+
+    #[test]
+    fn a_raised_digit_or_a_fraction_belongs_to_the_word_before_it() {
+        for (text, words) in [
+            ("CO₂ levels in H₂O rise by 5 m²", 8),
+            ("the area is 25 km² (10 mi²)", 7),
+            ("A footnote¹ and another².¹²", 4),
+            ("¹See page 4", 3),
+            ("10⁻³ x² SO₄²⁻", 3),
+            ("3½ cups", 2),
+            ("3½kg", 1),
+            ("½kg", 1),
+            ("2 ½ cups", 3),
+            ("½–¾", 2),
+            ("CO₂-neutral", 1),
+            ("m²/h", 2),
+            ("² ¹", 2),
+            ("读书¹然后", 2),
+            ("①打开②关闭", 4),
+        ] {
+            assert_eq!(count(text).words, words, "{text}");
+        }
     }
 
     #[test]
@@ -335,6 +619,24 @@ mod tests {
         assert!(!looks_english(
             "Das Boot verließ den Hafen früh, und niemand an Bord wusste, wo er schlafen sollte."
         ));
+        for text in [
+            "He was tired but went to work anyway, because nobody else could open his shop on a Sunday morning.",
+            "Please call me back when you can.",
+            "Dinner is at seven, so bring some wine.",
+        ] {
+            assert!(looks_english(text), "{text}");
+        }
+        for text in [
+            "Ana are mere și pere.",
+            "Jeg vil gerne have en kop kaffe.",
+            "¿Has visto mi libro?",
+            "Il but un verre d’eau et sortit.",
+            "Is het hier warm of koud?",
+            "To jest mój dom, a my tam mieszkamy.",
+            "Die IT hat heute frei.",
+        ] {
+            assert!(!looks_english(text), "{text}");
+        }
         assert!(!looks_english("我喜欢读书"));
         assert!(!looks_english(""));
     }
@@ -353,6 +655,16 @@ mod tests {
             asked.set(0);
             assert_eq!(count_text(text, &stop), Err(CountError::Stopped));
             assert_eq!(asked.get(), 5);
+        }
+
+        // "I like reading" in Chinese, one word with many parts, and one that is long.
+        for text in [
+            "我喜欢读书".repeat(20_000),
+            "a-".repeat(20_000),
+            "a".repeat(50_000),
+        ] {
+            asked.set(0);
+            assert_eq!(count_text(&text, &stop), Err(CountError::Stopped));
         }
 
         let long = "a".repeat(MAX_BYTES + 1);
@@ -375,7 +687,9 @@ mod tests {
         }
 
         #[test]
-        fn any_text_can_be_counted(text: String) {
+        fn any_text_can_be_counted(
+            text in prop_oneof![any::<String>(), "[a-c.:/@?#'s书と。，²½ₙ\u{301}–-]{0,40}", "(mailto:|https://|a@b\\.co|c\\.co|书|，|\\?|'s|²){0,12}"],
+        ) {
             let count = count(&text);
             prop_assert!(count.words <= count.characters);
             prop_assert!(count.characters <= text.chars().count());
