@@ -13,10 +13,11 @@ use crate::capability::{
     Look, MayAsk, Microphone, MicrophoneUse, Missing, NetworkDetails, NetworkState, Notification,
     NotificationAnswer, Notifications, OnPress, OpenTarget, OverlayRequest, Overlays, Paste,
     PasteResult, PermissionState, Permissions, Picked, PickedColor, Platform, PortUse, Ports,
-    Power, PowerEvent, ProcessInfo, ProcessLoad, Processes, RecognizedText, Rect, RunningApp,
-    Screen, ScreenCapture, Secret, SecretName, SecretStore, Selected, Selection, SessionEnd,
-    SleepStart, SoundDevice, Sounds, Speech, SpeechRequest, StopHow, SystemIndex, TextRecognition,
-    Themes, Trash, TrashSummary, Voice, WindowInfo, Windows, is_local_path, is_moment_name,
+    Power, PowerEvent, ProcessInfo, ProcessLoad, Processes, RecognizedText, Rect, Region,
+    RegionDetails, RunningApp, Screen, ScreenCapture, Secret, SecretName, SecretStore, Selected,
+    Selection, SessionEnd, SleepStart, SoundDevice, Sounds, Speech, SpeechRequest, StopHow,
+    SystemIndex, TextRecognition, Themes, Trash, TrashSummary, Voice, WindowInfo, Windows,
+    is_local_path, is_moment_name,
 };
 use crate::clock::Clock;
 use crate::names::{AppId, DeviceName, RecordId};
@@ -545,6 +546,9 @@ guard! {
         info(id: u32) -> Later<'a, Option<ProcessInfo>> = Need::Reads(ReadSource::Processes);
         load() -> Later<'a, Vec<ProcessLoad>> = Need::Reads(ReadSource::Processes);
         stop(process: &'a ProcessInfo, how: StopHow) -> Later<'a, CloseResult> = Need::destroys([Same(process.target())]);
+    }
+    Region region {
+        details() -> Answer<RegionDetails> = Need::Nothing;
     }
     ScreenCapture screen_capture {
         all_screens() -> Later<'a, Vec<(Screen, Bitmap)>> = Need::Reads(ReadSource::Screen);

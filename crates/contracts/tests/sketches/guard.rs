@@ -12,11 +12,11 @@ use sneck_contracts::action::{
 };
 use sneck_contracts::approval::{ApprovalChoice, ApprovalError};
 use sneck_contracts::capability::{
-    Answer, AppInfo, AwakeRequest, Bitmap, CapabilityError, ClipboardContents, CopyPrivacy, Drive,
-    FileInfo, FileKind, Files, Front, FullScreen, HotkeyId, IndexQuery, KeyCombo, Later, MayAsk,
-    Notification, OpenTarget, OverFullScreen, OverlayMotion, OverlayRequest, Platform, ProcessInfo,
-    Rect, RunningApp, Secret, SecretName, SessionEnd, SpeechRequest, StopHow, Themes, Trash,
-    WindowInfo,
+    Answer, AppInfo, AwakeRequest, Bitmap, CapabilityError, ClipboardContents, CopyPrivacy,
+    DateOrder, Drive, FileInfo, FileKind, Files, Front, FullScreen, HotkeyId, IndexQuery, KeyCombo,
+    Later, MayAsk, Measures, Notification, OpenTarget, OverFullScreen, OverlayMotion,
+    OverlayRequest, Platform, ProcessInfo, Rect, RegionDetails, RunningApp, Secret, SecretName,
+    SessionEnd, SpeechRequest, StopHow, Themes, Trash, Weekday, WindowInfo,
 };
 use sneck_contracts::names::{
     ActionId, AppId, CallHash, Destination, DeviceName, ExtensionId, HostName, OperationId,
@@ -29,7 +29,7 @@ use sneck_contracts::storage::{Collection, Record, RecordChange, Stored};
 use sneck_contracts::system::{Permission, System};
 use sneck_contracts::value::{Json, Timestamp};
 
-use crate::harness::{Fake, after, card, model, wait_for, whole_hold, yes};
+use crate::harness::{Fake, FakeRegion, after, card, model, wait_for, whole_hold, yes};
 
 #[derive(Debug, Clone)]
 enum Need {
@@ -367,6 +367,7 @@ fn methods() -> impl IntoIterator<Item = (&'static str, fn(&Things) -> Need, Att
         processes.info(7) = Reads(From::Processes);
         processes.load() = Reads(From::Processes);
         processes.stop(&t.process, StopHow::Ask) = destroys([Exact(t.process.target())]);
+        region.details() = Nothing;
         screen_capture.all_screens() = Reads(From::Screen);
         screen_capture.pick_area() = Interrupts(From::Screen);
         screen_capture.pick_color() = Interrupts(From::Screen);
@@ -706,6 +707,46 @@ fn no_method_of_the_guard_is_left_out_here() {
         .map(|(name, ..)| name.to_owned())
         .collect();
     assert_eq!(in_the_guard, here);
+}
+
+/// The region is nobody's secret, so an action has it while the person types.
+#[test]
+fn an_action_gets_each_part_of_the_region_as_it_was_set() {
+    let us = RegionDetails {
+        locale: "en-US".to_owned(),
+        currency: Some("USD".to_owned()),
+        first_weekday: Weekday::Sunday,
+        decimal_mark: '.',
+        grouping_mark: Some(','),
+        date_order: DateOrder::MonthDayYear,
+        clock_24: false,
+        fahrenheit: Some(true),
+        measures: Measures::Us,
+    };
+    let elsewhere = RegionDetails {
+        locale: "de-DE-u-co-phonebk".to_owned(),
+        currency: None,
+        first_weekday: Weekday::Monday,
+        decimal_mark: ',',
+        grouping_mark: None,
+        date_order: DateOrder::DayMonthYear,
+        clock_24: true,
+        fahrenheit: None,
+        measures: Measures::Metric,
+    };
+    for region in [us, elsewhere] {
+        let mut services = Fake::on(System::Macos);
+        services.region = Box::new(FakeRegion(region.clone()));
+        let setup = Setup {
+            declared: Vec::new(),
+            noted: Vec::new(),
+            stage: Stage::Preparing,
+            trigger: Trigger::Typing,
+            ..Setup::open(Vec::new())
+        };
+        let found = setup.look(&services, |context| context.platform().region().details());
+        assert_eq!(found, Ok(region));
+    }
 }
 
 fn saved<T>(answer: Stored<'_, T>) -> bool {

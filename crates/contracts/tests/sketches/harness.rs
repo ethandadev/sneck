@@ -17,7 +17,7 @@ use sneck_contracts::approval::{
 };
 use sneck_contracts::capability::{
     Answer, Appearance, Apps, Clipboard, FileManager, Files, Lock, Missing, Overlays, Paste,
-    Platform, Trash,
+    Platform, Region, RegionDetails, Trash,
 };
 use sneck_contracts::clock::{Clock, Moment};
 use sneck_contracts::names::{ApprovalId, ConversationId, OperationId, RecordId, ToolCallId};
@@ -192,6 +192,7 @@ pub struct Fake {
     pub lock: Box<dyn Lock>,
     pub overlays: Box<dyn Overlays>,
     pub paste: Box<dyn Paste>,
+    pub region: Box<dyn Region>,
     pub trash: Box<dyn Trash>,
     pub outbound: Box<dyn Outbound>,
     pub clock: FakeClock,
@@ -213,6 +214,7 @@ impl Fake {
             lock: Box::new(Missing),
             overlays: Box::new(Missing),
             paste: Box::new(Missing),
+            region: Box::new(Missing),
             trash: Box::new(Missing),
             outbound: Box::new(Missing),
             clock: FakeClock::default(),
@@ -299,8 +301,20 @@ impl Platform for Fake {
         &*self.paste
     }
 
+    fn region(&self) -> &dyn Region {
+        &*self.region
+    }
+
     fn trash(&self) -> &dyn Trash {
         &*self.trash
+    }
+}
+
+pub struct FakeRegion(pub RegionDetails);
+
+impl Region for FakeRegion {
+    fn details(&self) -> Answer<RegionDetails> {
+        Ok(self.0.clone())
     }
 }
 
