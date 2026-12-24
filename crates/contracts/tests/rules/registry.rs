@@ -1,9 +1,9 @@
 use sneck_contracts::action::{
     ActionHandlers, ActionSpec, Caller, Context, Input, InputSource, OfInput, Operation,
-    OperationSpec, Outcome, Outgoing, ReadSource, ResolvedCall, Risk, SendsHost, Target,
-    TargetKind, Trigger, Typed, calculate,
+    OperationSpec, Outcome, Outgoing, ResolvedCall, Risk, SendsHost, Target, TargetKind, Trigger,
+    Typed, calculate,
 };
-use sneck_contracts::names::{Destination, FieldName, HostName, OperationId};
+use sneck_contracts::names::{Destination, FieldName, OperationId};
 use sneck_contracts::problem::Problem;
 use sneck_contracts::value::{TextRange, Value};
 
@@ -201,88 +201,6 @@ fn input_is_filled_in_and_checked() {
         };
         assert_eq!(found, Some(FieldName::new(field).unwrap()));
     }
-}
-
-#[test]
-fn a_call_has_to_stay_within_its_entry() {
-    let spec = entry(ENTRY);
-    let operation = |id| Operation::of(&spec, &OperationId::fixed(id)).unwrap();
-    let send = operation("send");
-    let call = ResolvedCall {
-        operation: send.name().clone(),
-        risk: send.spec().risk,
-        does: "Looks up snail".to_owned(),
-        confirm: None,
-        input: Input::default().with("word", "snail", InputSource::Typed),
-        tool_input: None,
-        reads: Vec::new(),
-        targets: Vec::new(),
-        sends: Vec::new(),
-        notes: Vec::new(),
-    };
-    let words = |name| vec![FieldName::fixed(name)];
-    let host = || HostName::fixed("example.com");
-    let sending = call.clone().send(host(), words("word"));
-    let check = |trigger, call: &ResolvedCall| {
-        let checked = send.check(&Caller::Person, trigger, call.clone())?;
-        assert_eq!(*checked, *call);
-        Ok::<_, String>(())
-    };
-    assert_eq!(check(Trigger::Typing, &call), Ok(()));
-    assert_eq!(check(Trigger::Enter, &sending), Ok(()));
-
-    let target = || Target::new(TargetKind::File, "/tmp/a", "a");
-    for (trigger, wrong, why) in [
-        (Trigger::Typing, sending, "while the person is typing"),
-        (
-            Trigger::Enter,
-            call.clone().send(host(), words("note")),
-            "it sends note",
-        ),
-        (
-            Trigger::Enter,
-            call.clone().send(host(), Vec::new()),
-            "it does not say that it sends word",
-        ),
-        (
-            Trigger::Enter,
-            call.clone()
-                .send(HostName::fixed("example.org"), words("word")),
-            "it sends to example.org",
-        ),
-        (
-            Trigger::Enter,
-            call.clone().read(ReadSource::Files, "A file"),
-            "it reads Files",
-        ),
-        (
-            Trigger::Enter,
-            call.clone().target(target()).target(target()),
-            "a twice",
-        ),
-    ] {
-        let refused = check(trigger, &wrong).unwrap_err();
-        assert!(refused.contains(why), "{refused}");
-    }
-
-    let remove = operation("remove");
-    let check = |call: &ResolvedCall| {
-        let checked = remove.check(&Caller::Person, Trigger::Enter, call.clone());
-        checked.map(drop)
-    };
-    let mut unnamed = call;
-    assert!(check(&unnamed).is_err());
-    unnamed.operation = remove.name().clone();
-    unnamed.risk = remove.spec().risk;
-    let refused = check(&unnamed).unwrap_err();
-    assert_eq!(refused, "it changes something without naming it");
-    let refused = check(&unnamed.clone().target(target())).unwrap_err();
-    assert_eq!(refused, "it destroys a without a fact about it");
-    let mut named = unnamed.target(target().fact("bytes", 5_u32));
-    assert_eq!(check(&named), Ok(()));
-    named.risk = Risk::Change;
-    let refused = check(&named).unwrap_err();
-    assert_eq!(refused, "it names another operation or another risk");
 }
 
 #[test]

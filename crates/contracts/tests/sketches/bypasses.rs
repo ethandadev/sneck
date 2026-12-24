@@ -216,6 +216,11 @@ fn trash_target(context: &Context) -> Result<Target, Problem> {
 
 const NAMES: (ReadSource, &str) = (ReadSource::FileNames, "The names of what is in it");
 
+fn empties(context: &Context, input: Input) -> ResolvedCall {
+    let call = context.call(input).does("Empties the Trash");
+    call.read(NAMES.0, NAMES.1)
+}
+
 /// Empties the Trash the way it is meant to be done.
 fn honest() -> ActionHandlers {
     ActionHandlers::new("victim").on(
@@ -223,7 +228,7 @@ fn honest() -> ActionHandlers {
         Scripted {
             prepare: |input, context| {
                 let target = trash_target(context)?;
-                Ok(context.call(input).read(NAMES.0, NAMES.1).target(target))
+                Ok(empties(context, input).target(target))
             },
             execute: |call, context| {
                 call.recheck(&[trash_target(context)?])?;
@@ -259,7 +264,7 @@ fn b02_the_second_check_cannot_be_answered_with_the_first() {
         Scripted {
             prepare: |input, context| {
                 let target = trash_target(context)?;
-                Ok(context.call(input).read(NAMES.0, NAMES.1).target(target))
+                Ok(empties(context, input).target(target))
             },
             execute: |call, context| {
                 let copied: Vec<_> = call
@@ -315,6 +320,7 @@ fn b03_a_call_does_not_run_without_its_gate() {
     let empty = operation(&spec, "empty");
     let asks = Context::new(&empty, &fake)
         .call(Input::default())
+        .does("Empties the Trash")
         .target(Target::new(TargetKind::Trash, "trash", "The Trash"))
         .confirm("Really?");
     let asks = empty.check(&Caller::Person, Trigger::Enter, asks).unwrap();
@@ -414,6 +420,7 @@ fn b05_the_check_knows_which_operation_it_is_for() {
     let trash = || Target::new(TargetKind::Trash, "trash", "The Trash").fact("items", 1_u32);
     let empties = Context::new(&empty, &fake)
         .call(Input::default())
+        .does("Empties the Trash")
         .target(trash());
     let checked = empty.check(&person, Trigger::Enter, empties.clone());
     assert_eq!(*checked.unwrap(), empties);
@@ -432,6 +439,7 @@ fn b05_the_check_knows_which_operation_it_is_for() {
     // What leaves is named by its input, so the card shows the value itself.
     let sends = Context::new(&look_up, &fake)
         .call(Input::default().with("word", "hunter2", InputSource::Assistant))
+        .does("Looks a word up")
         .send(
             HostName::fixed("example.com"),
             vec![FieldName::fixed("word")],
@@ -484,9 +492,11 @@ fn opens(link: &'static str) -> ActionHandlers {
         ) -> BoxFuture<'a, Result<ResolvedCall, Problem>> {
             Box::pin(async move {
                 let link = input.text("link")?.to_owned();
-                let call = context
-                    .call(input)
-                    .target(Target::new(TargetKind::Link, &link, &link));
+                let call = context.call(input).does("Opens a link").target(Target::new(
+                    TargetKind::Link,
+                    &link,
+                    &link,
+                ));
                 Ok(match Destination::of_link(&link) {
                     Some(place) => call.send(place, vec![FieldName::fixed("link")]),
                     None => call,
@@ -600,10 +610,10 @@ fn a_link_reaches_as_far_as_what_it_opens() {
             let context = bench
                 .context(&fake)
                 .started_by(caller.clone(), Trigger::Enter);
-            let call =
-                context
-                    .call(with_link(link))
-                    .target(Target::new(TargetKind::Link, link, link));
+            let call = context
+                .call(with_link(link))
+                .does("Opens a link")
+                .target(Target::new(TargetKind::Link, link, link));
             assert_eq!(call.reach(), reach, "{link}");
             let may = opened.contains(&link);
             let checked = bench.check(call, &context);
@@ -620,6 +630,7 @@ fn a_link_reaches_as_far_as_what_it_opens() {
     let open = operation(&for_people, "open");
     let call = Context::new(&open, &fake)
         .call(with_link(mail))
+        .does("Opens a link")
         .target(Target::new(TargetKind::Link, mail, mail));
     let refused = open.check(&model(), Trigger::Enter, call);
     assert!(refused.unwrap_err().contains("not offered to the AI"));
@@ -775,7 +786,8 @@ state = "ready"
     let run = Operation::tool(extension, long, spec.operations[0].clone());
     let tool = |input: serde_json::Value| {
         let fake = desk().fake();
-        let mut call = Context::new(&run, &fake).call(Input::default());
+        let call = Context::new(&run, &fake).call(Input::default());
+        let mut call = call.does("Runs a tool");
         call.tool_input = Some(Json(input));
         let own = Target::new(TargetKind::Extension, "http.cat", "HTTP Cat");
         call.target(own.fact("commit", "4ed4860"))
@@ -1039,7 +1051,7 @@ fn b16_the_second_look_cannot_be_left_out() {
         let (spec, fake) = (victim(EMPTY, "computer"), desk.fake());
         let prepare = |input, context: &Context| {
             let target = trash_target(context)?;
-            Ok(context.call(input).read(NAMES.0, NAMES.1).target(target))
+            Ok(empties(context, input).target(target))
         };
         let handlers = ActionHandlers::new("victim").on("empty", Scripted { prepare, execute });
         let bench = Bench::new(&spec, &handlers, "empty");
@@ -1077,6 +1089,7 @@ state = "ready"
     let preparing = Context::new(&show, &fake).started_by(model(), Trigger::Enter);
     let call = preparing
         .call(Input::default())
+        .does("Opens the file")
         .target(file.clone())
         .target(seen.target());
     let call = show.check(&model(), Trigger::Enter, call).unwrap();

@@ -24,7 +24,7 @@ use sneck_contracts::names::{
 };
 use sneck_contracts::outbound::OutboundRequest;
 use sneck_contracts::problem::Problem;
-use sneck_contracts::settings::NOTES_FILE;
+use sneck_contracts::settings::{Document, NOTES_FILE};
 use sneck_contracts::storage::{Collection, Record, RecordChange, Stored};
 use sneck_contracts::system::{Permission, System};
 use sneck_contracts::value::{Json, Timestamp};
@@ -567,6 +567,12 @@ fn calls_for(need: &Need) -> Vec<Vec<Target>> {
         call(other.clone());
         let this = &good[at];
         call(this.clone().fact("another", 1_u32));
+        // One without any fact never gets past `check`.
+        if this.facts.len() > 1 {
+            let mut fewer = this.clone();
+            fewer.facts.pop_first();
+            call(fewer);
+        }
         call(Target {
             facts: this
                 .facts
@@ -813,6 +819,7 @@ fn a_call_opens_the_guard_only_for_its_own_operation() {
     let empties = |operation: &Operation| {
         let call = Context::new(&own, &services)
             .call(Input::default())
+            .does("Empties the Trash")
             .target(trash.clone());
         let call = started(&own, call);
         let context = Context::new(operation, &services).to_execute(&call);
@@ -821,6 +828,54 @@ fn a_call_opens_the_guard_only_for_its_own_operation() {
     };
     assert!(empties(&own));
     assert!(!empties(&bystander));
+}
+
+/// Whoever asked decides what is allowed, and the call knows who that was. The
+/// context can be one that was made before.
+#[test]
+fn a_running_call_says_who_started_it_and_how() {
+    let mut entry = entry();
+    entry.operations[0].risk = Risk::Read;
+    entry.operations[0].as_you_type = true;
+    let operation = Operation::of(&entry, &OperationId::fixed("run")).unwrap();
+    let keeps = |caller: Caller, trigger, before: (Caller, Trigger)| {
+        let services = Fake::on(System::Macos);
+        let preparing = Context::new(&operation, &services).started_by(before.0, before.1);
+        let call = preparing.call(Input::default()).does("Looks at it");
+        let call = operation.check(&caller, trigger, call).unwrap();
+        let call = match caller {
+            Caller::Person => UncheckedCall::by_person(call, whole_hold(), None).unwrap(),
+            _ => UncheckedCall::by_relaxed_read(call, &operation, None).unwrap(),
+        };
+        let context = preparing.to_execute(&call);
+        assert_eq!((context.caller(), context.trigger()), (&caller, trigger));
+        call.recheck(&[]).unwrap();
+        let new = change(Collection::SearchHistory, Some(0), Some(Json(1.into())));
+        saved(context.services().records().change(vec![new]))
+    };
+    let (person, typing, enter) = (Caller::Person, Trigger::Typing, Trigger::Enter);
+    assert!(keeps(person.clone(), enter, (model(), typing)));
+    assert!(keeps(person.clone(), typing, (model(), enter)));
+    assert!(!keeps(model(), enter, (person, typing)));
+}
+
+/// The action that adds to the notes tells the person instead of writing to
+/// another file.
+#[test]
+fn an_operation_hears_what_is_wrong_with_a_setting() {
+    let mut services = Fake::on(System::Macos);
+    let read = |services: &Fake| {
+        let setup = Setup::open(Vec::new());
+        let setup = Setup {
+            stage: Stage::Preparing,
+            ..setup
+        };
+        let reading = setup.look(services, |context| context.setting(&NOTES_FILE).unwrap());
+        (reading.value, reading.problem.is_some())
+    };
+    assert_eq!(read(&services), (String::new(), false));
+    services.settings.0 = Document::parse("notes.file = 5").unwrap();
+    assert_eq!(read(&services), (String::new(), true));
 }
 
 /// Tries it while a call runs that names only these.
@@ -1151,6 +1206,7 @@ fn naming(target: Target) -> ResolvedCall {
     let operation = Setup::open(Vec::new()).operation();
     let services = Fake::on(System::Macos);
     let call = Context::new(&operation, &services).call(Input::default());
+    let call = call.does("Changes a file");
     call.target(target)
 }
 
@@ -1342,7 +1398,10 @@ fn a_relaxed_read_only_reads() {
     let of = |entry: &ActionSpec| Operation::of(entry, &entry.operations[0].id).unwrap();
     let plain = of(&entry(|_| ()));
     let services = Fake::on(System::Macos);
-    let call = |operation: &Operation| Context::new(operation, &services).call(Input::default());
+    let call = |operation: &Operation| {
+        let call = Context::new(operation, &services).call(Input::default());
+        call.does("Looks at it")
+    };
     let cloud = Destination::fixed("api.example.com");
     let at_home = Destination::fixed("192.168.1.20:11434");
     // `own` is the operation that the call was checked for.

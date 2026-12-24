@@ -45,7 +45,9 @@ pub enum FullScreen {
 impl WindowInfo {
     /// Titles change all the time, so the title is shown but no fact.
     pub fn target(&self) -> Target {
-        let name = self.title.as_deref().unwrap_or(&self.app.app.name);
+        let title = self.title.as_deref();
+        let title = title.filter(|title| !title.trim().is_empty());
+        let name = title.unwrap_or(&self.app.app.name);
         Target::new(TargetKind::Window, self.id.to_string(), name)
             .fact("process", self.app.process)
             .fact("started_at", self.app.started_at)

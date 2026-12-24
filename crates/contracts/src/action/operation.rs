@@ -98,7 +98,8 @@ pub struct OperationSpec {
     pub permissions: Vec<PermissionNeed>,
     #[serde(default)]
     pub ai: AiUse,
-    /// Tells the model what the operation does and when to use it.
+    /// Tells the model what the operation does. The card of an operation without
+    /// a `prepare` of its own shows it too, so it is for both.
     #[serde(default)]
     pub ai_description: Option<String>,
     pub timeout_ms: u32,
@@ -394,6 +395,7 @@ impl Operation {
         if call.operation != self.name || call.risk != spec.risk {
             return Err("it names another operation or another risk".into());
         }
+        has_words(caller, call)?;
         if *caller != Caller::Person && spec.ai == AiUse::No {
             return Err("it is not offered to the AI".into());
         }
@@ -502,6 +504,26 @@ impl Operation {
             None => Ok(()),
         }
     }
+}
+
+/// Whether the card has words for everything it shows. A person who only looks
+/// something up sees the result and no card.
+fn has_words(caller: &Caller, call: &ResolvedCall) -> Result<(), String> {
+    let is_blank = |text: &str| text.trim().is_empty();
+    let has_a_card = *caller != Caller::Person || call.risk != Risk::Read;
+    if has_a_card && is_blank(&call.does) {
+        return Err("it does not say what it does".into());
+    }
+    if call.confirm.as_deref().is_some_and(is_blank) {
+        return Err("it asks an empty question".into());
+    }
+    if let Some(note) = call.reads.iter().find(|note| is_blank(&note.what)) {
+        return Err(format!("it reads {:?} without saying what", note.from));
+    }
+    if let Some(target) = call.targets.iter().find(|target| is_blank(&target.name)) {
+        return Err(format!("it names {} without a name to show", target.id));
+    }
+    Ok(())
 }
 
 pub(super) fn reach(risk: Risk, sends: bool) -> Reach {
