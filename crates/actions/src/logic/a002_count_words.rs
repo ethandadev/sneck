@@ -1,5 +1,6 @@
 //! Action 2: Count words.
 
+use std::borrow::Cow;
 use std::fmt;
 use std::net::Ipv4Addr;
 use std::ops::Range;
@@ -91,7 +92,8 @@ pub enum CountError {
 /// A large text can take seconds, so do not call this on the interface thread.
 /// `stop` is asked before every word and, in a text without spaces, every few
 /// thousand words or, for scripts that a slow model reads, every few hundred
-/// characters.
+/// characters. Only the search for links reads one long word without asking,
+/// which takes about a second for 16 MB.
 pub fn count_text(text: &str, stop: &dyn Fn() -> bool) -> Result<TextCount, CountError> {
     if text.len() > MAX_BYTES {
         return Err(CountError::TooLong);
@@ -206,15 +208,17 @@ impl<'a> WordCounter<'a> {
             self.go_on()?;
             // Behind http, https, ftp and ssh the finder refuses a host such as
             // пример.рф. In capitals it does not know them and takes any host.
-            // It still refuses ann@пример.рф, which counts as two words.
-            let text = token[part.clone()].to_ascii_uppercase();
+            // It still refuses ann@пример.рф, which counts as two words. It also
+            // knows no # directly behind a host, but it knows a ? there.
+            let text = token[part.clone()].to_ascii_uppercase().replace('#', "?");
             for span in self.links.spans(&text) {
                 let start = part.start + span.start();
                 if span.kind().is_some() {
                     add(span.kind(), start, part.start + span.end());
                     continue;
                 }
-                for span in self.links_without_scheme.spans(span.as_str()) {
+                let text = without_endless_hosts(span.as_str());
+                for span in self.links_without_scheme.spans(&text) {
                     add(span.kind(), start + span.start(), start + span.end());
                 }
             }
@@ -390,6 +394,29 @@ fn parts_with_links(text: &str) -> Vec<Range<usize>> {
     parts
 }
 
+/// Ends a host at every colon and bracket if there are more than eight. Behind a
+/// host without a scheme only a port can follow, so that is something else.
+///
+/// The finder reads on behind each of them and starts again at the next name.
+/// For one long line of readings such as 0.5:1.5:2.5 that would take minutes.
+/// None of the new characters can be in a host, and in a path they mean the same
+/// to the finder as the old ones.
+fn without_endless_hosts(text: &str) -> String {
+    text.split_inclusive(|c| !can_be_in_host(c))
+        .map(|run| {
+            if run.matches([':', '[', ']']).nth(8).is_none() {
+                return Cow::Borrowed(run);
+            }
+            Cow::Owned(run.replace(':', ";").replace('[', "{").replace(']', "}"))
+        })
+        .collect()
+}
+
+/// What the finder accepts in a host with a port, also in an IPv6 address.
+fn can_be_in_host(c: char) -> bool {
+    !c.is_ascii() || c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | ':' | '[' | ']' | '%')
+}
+
 /// Whether this is a complete host without a domain such as com.
 fn has_no_domain(host: &str) -> bool {
     host.eq_ignore_ascii_case("localhost") || host.parse::<Ipv4Addr>().is_ok()
@@ -464,6 +491,9 @@ fn split_long_runs(text: &str) -> impl Iterator<Item = &str> {
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::Duration;
 
     use proptest::prelude::*;
 
@@ -540,6 +570,11 @@ mod tests {
             "https://en.wikipedia.org/wiki/Michelson–Morley_experiment",
             "https://web.archive.org/web/2020/https://example.com",
             "https://ja.wikipedia.org/wiki/Node.js入門",
+            "ja.wikipedia.org/wiki/Node.js入門",
+            "https://example.com#pricing",
+            "https://example.com:80#a-b",
+            "example.com#a-b",
+            "http://localhost#a-b",
             "https://東京2020.example",
             "https://a.x例.example",
             "https://www.7東京.example",
@@ -597,6 +632,37 @@ mod tests {
             let text = format!("打开{link}{after}");
             assert_eq!(count(&text).words, with_spaces, "{text}");
             assert_eq!(count(&format!("{link},then")).words, 2, "{link}");
+        }
+    }
+
+    #[test]
+    fn a_link_without_a_scheme_can_have_colons_and_brackets() {
+        let long = "example.com:80/".to_owned() + &"a:b[c-d]".repeat(100);
+        for text in ["main.rs:42:10", "example.com:80/a:b[c-d]", &long] {
+            assert_eq!(count(text).words, 1, "{text}");
+        }
+    }
+
+    /// The finder of links would read the rest of such a text again behind every
+    /// colon or bracket, which takes minutes for each of these.
+    #[test]
+    fn a_long_text_of_names_and_colons_does_not_hang() {
+        for (start, unit, words) in [
+            ("", "0.5:1.5:", 2),
+            ("", "1.2.3.4:80:", 2),
+            ("", "a.b:80", 1),
+            ("", "a.1[1]", 3),
+            ("", "a.1[%]", 2),
+            ("1a://", "0.5:1.5:", 2),
+            ("a.com_/", "0.5:1.5:", 2),
+        ] {
+            let units = 500_000 / unit.len();
+            let text = start.to_owned() + &unit.repeat(units);
+            let (send, receive) = mpsc::channel();
+            thread::spawn(move || send.send(count(&text).words));
+            let found = receive.recv_timeout(Duration::from_secs(60));
+            let found = found.unwrap_or_else(|_| panic!("{start}{unit} takes too long"));
+            assert!(found.abs_diff(units * words) < 3, "{start}{unit} {found}");
         }
     }
 
