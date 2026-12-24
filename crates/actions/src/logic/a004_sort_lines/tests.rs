@@ -44,6 +44,94 @@ fn sorts_a_to_z_in_the_order_of_the_language() {
 }
 
 #[test]
+fn takes_the_name_of_a_windows_locale() {
+    assert_eq!(alphabet("de-DE_phoneb", "Of\nÖl"), "Öl\nOf");
+    assert_eq!(alphabet("es-ES", "ch\ncz"), "ch\ncz");
+    assert_eq!(alphabet("es-ES_tradnl", "ch\ncz"), "cz\nch");
+    // One stroke, two strokes. By sound, 丁 (ding) is before 一 (yi).
+    assert_eq!(alphabet("zh-CN", "一\n丁"), "丁\n一");
+    assert_eq!(alphabet("zh-CN_stroke", "丁\n一"), "一\n丁");
+    // There is no special order for these, so the usual one is used.
+    assert_eq!(alphabet("hu-HU_technl", "cz\ncs"), "cz\ncs");
+    assert_eq!(alphabet("ka-GE_modern", "ბ\nა"), "ა\nბ");
+}
+
+#[test]
+fn says_when_the_order_of_a_language_is_not_known() {
+    let general = |language| {
+        let by = SortBy::Alphabet { language };
+        sort("b\na", by, Direction::Ascending).general_order
+    };
+    for language in ["xx", "tlh", "qq-Latn-XX", "haw", "se", "bo", "und"] {
+        assert!(general(language), "{language}");
+    }
+    for language in [
+        "en",
+        "en-US",
+        "sv",
+        "de-DE_phoneb",
+        "zh-Hant-TW",
+        "yue-Hant-HK",
+    ] {
+        assert!(!general(language), "{language}");
+    }
+    assert!(!sort("b\na", SortBy::Length, Direction::Ascending).general_order);
+}
+
+#[test]
+fn cantonese_is_sorted_like_chinese() {
+    let text = "丁\n七\n一";
+    for (cantonese, chinese) in [
+        ("yue", "zh-Hant"),
+        ("yue-Hant-HK", "zh-Hant-HK"),
+        ("yue-CN", "zh-CN"),
+        ("yue-Hans", "zh-Hans"),
+    ] {
+        assert_eq!(alphabet(cantonese, text), alphabet(chinese, text));
+    }
+    assert_ne!(alphabet("yue", text), alphabet("yue-CN", text));
+}
+
+/// Fails if a newer version of the data has other languages than the lists.
+#[test]
+fn the_lists_of_languages_fit_the_data() {
+    let key = |keys: &Keys, text: &str| match keys.of(text) {
+        Some(Key::Alphabet(key)) => key,
+        _ => unreachable!(),
+    };
+    // Letters of every script with an order of its own, and pairs of Latin ones.
+    let mut samples: Vec<String> = ('\u{c0}'..'\u{1800}')
+        .step_by(3)
+        .chain('一'..'\u{4e80}')
+        .chain(['ŉ'])
+        .map(String::from)
+        .collect();
+    for first in 'a'..='z' {
+        for second in
+            "abglmnpdjstwyzhkŋ'ʻ\u{301}\u{302}\u{303}\u{306}\u{308}\u{30c}\u{323}\u{327}\u{328}"
+                .chars()
+        {
+            samples.push(format!("{first}{second}"));
+        }
+        samples.push(format!("{first}\u{308}z"));
+    }
+    let order = |language: &str| {
+        let keys = Keys::new(SortBy::Alphabet { language }).unwrap();
+        let mut sorted: Vec<_> = samples
+            .iter()
+            .map(|text| (key(&keys, text), text))
+            .collect();
+        sorted.sort();
+        sorted.into_iter().map(|(_, text)| text).collect::<Vec<_>>()
+    };
+    let general = order("und");
+    let fits = |language: &&str| order(language) == general;
+    let general_only: Vec<_> = OWN_ORDER.into_iter().filter(|l| fits(l)).collect();
+    let own_only: Vec<_> = GENERAL_ORDER.into_iter().filter(|l| !fits(l)).collect();
+    assert_eq!((general_only, own_only), (vec![], vec![]));
+}
+
+#[test]
 fn sorts_by_number() {
     let text = "10 apples\n9 pears\nnone\n-2 plums\n9.5 figs";
     let up = sort(text, SortBy::Number(POINT), Direction::Ascending);
@@ -85,6 +173,10 @@ fn blank_lines_and_lines_without_a_number_go_last_in_both_directions() {
         sort("b\n\na", language, Direction::Descending).text,
         "b\na\n"
     );
+    // The empty line that is last now has an entry of its own.
+    let sorted = sort("b\n\n1", number, Direction::Ascending);
+    assert_eq!(sorted.text, "1\nb\n");
+    assert_eq!(sorted.numbers, [Some("1".to_owned()), None, None]);
     assert_eq!(
         sort("bb\n\na", SortBy::Length, Direction::Ascending).text,
         "a\nbb\n"
@@ -176,7 +268,21 @@ fn a_separator_that_does_not_fit_ends_the_number() {
 fn a_number_can_start_with_the_decimal_separator() {
     assert_eq!(read(".5", POINT), "0.5");
     assert_eq!(read("about -.50", POINT), "-0.5");
-    assert_eq!(read("v.5", POINT), "5");
+    for text in ["$.50", "€.50", "+.50", "(.50)", "~.5", "=.5"] {
+        assert_eq!(read(text, POINT), "0.5", "{text}");
+    }
+    assert_eq!(read("€,50", COMMA), "0,5");
+    let prices = "$1.50\n$.99\n$12";
+    let sorted = sort(prices, SortBy::Number(POINT), Direction::Ascending);
+    assert_eq!(sorted.text, "$.99\n$1.50\n$12");
+}
+
+#[test]
+fn a_point_behind_a_letter_or_another_point_starts_no_number() {
+    for text in ["v.5", "p.5", "...5", "…5", ",.5", "..5"] {
+        assert_eq!(read(text, POINT), "5", "{text}");
+    }
+    assert_eq!(read("v,5", COMMA), "5");
 }
 
 #[test]

@@ -7,6 +7,7 @@ use deunicode::deunicode_char;
 use icu_collator::options::CollatorOptions;
 use icu_collator::{Collator, CollatorBorrowed};
 use icu_locale_core::Locale;
+use icu_locale_core::subtags::{language, region, script};
 use icu_segmenter::{GraphemeClusterSegmenter, GraphemeClusterSegmenterBorrowed};
 use regex::Regex;
 use unicode_normalization::UnicodeNormalization;
@@ -17,14 +18,34 @@ use super::a003_clean_up_spacing::{Line, is_blank, lines};
 pub const MAX_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_LINES: usize = 1_000_000;
 
+/// Languages with an order of their own in `icu_collator_data` 2.4.0.
+#[rustfmt::skip]
+const OWN_ORDER: [&str; 89] = [
+    "af", "am", "ar", "as", "az", "be", "bg", "blo", "bn", "br", "bs", "ceb", "chr", "cs", "cy",
+    "da", "dsb", "ee", "el", "eo", "es", "et", "fa", "fi", "fil", "fo", "fy", "gl", "gu", "ha",
+    "he", "hi", "hr", "hsb", "hu", "hy", "ig", "is", "ja", "ka", "kk", "km", "kn", "ko", "kok",
+    "ku", "ky", "lo", "lt", "lv", "mk", "ml", "mn", "mr", "mt", "my", "nb", "ne", "nn", "no",
+    "nso", "om", "or", "pa", "pl", "ps", "ro", "ru", "si", "sk", "sl", "sq", "sr", "sv", "ta",
+    "te", "th", "tk", "tn", "to", "tr", "ug", "uk", "ur", "uz", "vi", "wo", "yo", "zh",
+];
+
+/// Languages for which the general order is the right one. In ICU 78.3, which
+/// has the data of CLDR 48, they are supported and sort like that.
+#[rustfmt::skip]
+const GENERAL_ORDER: [&str; 20] = [
+    "ca", "de", "dz", "en", "ff", "fr", "ga", "id", "it", "lb", "lij", "ms", "nl", "pt", "sa",
+    "st", "sw", "wae", "xh", "zu",
+];
+
 static DECIMAL_DIGIT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^\p{Nd}$").expect("the pattern is fixed"));
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SortBy<'a> {
     /// A to Z in the order of a language. This is a BCP 47 tag and can name a
-    /// special order, such as `de-u-co-phonebk`. Show the person which one is
-    /// used, and let them change it.
+    /// special order, such as `de-u-co-phonebk`. The name of a Windows locale,
+    /// such as `de-DE_phoneb`, works too. Show the person which one is used, and
+    /// let them change it.
     Alphabet { language: &'a str },
     /// The first number in each line.
     Number(Separators),
@@ -50,12 +71,20 @@ pub struct Separators {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SortedLines {
-    /// Every line break stays at its place, so the text ends as the input did.
+    /// Every line break stays at its place, so the text ends as the input did,
+    /// with one exception. If the input has a blank line and no final line
+    /// break, an empty line can end up last, and only the line break before it
+    /// shows that it is there.
     pub text: String,
-    /// For a sort by number, what was read in each line of `text`, to show
-    /// beside it. It has the decimal separator of the region and no others.
-    /// Empty for the other sorts.
+    /// For a sort by number, what was read in each line, in the order of `text`,
+    /// to show beside it. An empty last line has an entry too. The numbers have
+    /// the decimal separator of the region and no others. Empty for the other
+    /// sorts.
     pub numbers: Vec<Option<String>>,
+    /// The order of the language is not known, so the one that suits most
+    /// languages was used. Name that one to the person, not the language. Always
+    /// false for the other sorts.
+    pub general_order: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -111,10 +140,51 @@ pub fn sort_lines(
             .collect(),
         SortBy::Alphabet { .. } | SortBy::Length => Vec::new(),
     };
+    let general_order = match by {
+        SortBy::Alphabet { language } => parse_order(language).is_some_and(|locale| {
+            let language = locale.id.language.as_str();
+            !OWN_ORDER.contains(&language) && !GENERAL_ORDER.contains(&language)
+        }),
+        SortBy::Number(_) | SortBy::Length => false,
+    };
     Ok(SortedLines {
         text: sorted,
         numbers,
+        general_order,
     })
+}
+
+/// Reads a BCP 47 tag or the name of a Windows locale. Those are the same, but a
+/// special order stands behind an underscore, as in `de-DE_phoneb`.
+///
+/// The names are from Microsoft's pages "Sort Order Identifiers" and "MS-LCID".
+/// The last two have no counterpart here, so the usual order is used.
+pub(super) fn parse_language(name: &str) -> Option<Locale> {
+    let Some((tag, order)) = name.split_once('_') else {
+        return Locale::try_from_str(name).ok();
+    };
+    let order = match order {
+        "phoneb" => "-u-co-phonebk",
+        "pronun" => "-u-co-zhuyin",
+        "radstr" => "-u-co-unihan",
+        "stroke" => "-u-co-stroke",
+        "tradnl" => "-u-co-trad",
+        "modern" | "technl" => "",
+        _ => return None,
+    };
+    Locale::try_from_str(&format!("{tag}{order}")).ok()
+}
+
+/// Written Cantonese is sorted like Chinese, but the data does not say so.
+fn parse_order(language: &str) -> Option<Locale> {
+    let mut locale = parse_language(language)?;
+    if locale.id.language == language!("yue") {
+        locale.id.language = language!("zh");
+        if locale.id.script.is_none() && locale.id.region != Some(region!("CN")) {
+            locale.id.script = Some(script!("Hant"));
+        }
+    }
+    Some(locale)
 }
 
 struct Row<'a> {
@@ -165,7 +235,7 @@ impl Keys {
         Ok(match by {
             SortBy::Alphabet { language } => {
                 let unknown = || SortError::UnknownLanguage(language.to_owned());
-                let locale = Locale::try_from_str(language).map_err(|_| unknown())?;
+                let locale = parse_order(language).ok_or_else(unknown)?;
                 let collator = Collator::try_new((&locale).into(), CollatorOptions::default());
                 Self::Alphabet(collator.map_err(|_| unknown())?)
             }
@@ -207,14 +277,17 @@ impl Number {
         let start = line.find(|c| digit(c).is_some())?;
         let (before, mut rest) = line.split_at(start);
 
-        // The number can also start with its decimal separator, as in -.5.
-        let is_start = |text: &str| text.is_empty() || text.ends_with(char::is_whitespace);
-        let without_minus =
-            |text| str::strip_suffix(text, ['-', '\u{2212}']).filter(|t| is_start(t));
-        let point = before
-            .strip_suffix(separators.decimal)
-            .filter(|text| is_start(text) || without_minus(text).is_some());
-        let negative = without_minus(point.unwrap_or(before)).is_some();
+        // The number can also start with its decimal separator, as in $.99. In
+        // v.5 and ...5 the point is something else.
+        let point = before.strip_suffix(separators.decimal).filter(|text| {
+            !text.ends_with(|c: char| {
+                c.is_alphanumeric() || matches!(c, '.' | ',' | '…') || c == separators.decimal
+            })
+        });
+        let negative = point
+            .unwrap_or(before)
+            .strip_suffix(['-', '\u{2212}'])
+            .is_some_and(|text| text.is_empty() || text.ends_with(char::is_whitespace));
 
         let mut whole = String::new();
         let mut fraction = String::new();

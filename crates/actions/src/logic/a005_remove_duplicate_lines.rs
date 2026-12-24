@@ -12,7 +12,9 @@ pub const MAX_BYTES: usize = 16 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UniqueLines {
-    /// The same as the input if nothing was removed.
+    /// The same as the input if nothing was removed. If the input ends without a
+    /// line break, so does this, with one exception. If a blank line ends up
+    /// last, the line break before it stays, because only that shows the line.
     pub text: String,
     /// How many lines were taken out, not how many values were repeated.
     pub removed: usize,
