@@ -90,6 +90,7 @@ impl Handler for Flip {
                     keys: None,
                     style: PanelStyle::Plain,
                     submits: false,
+                    picks_date: None,
                     selected: true,
                     on_run: again,
                 }));

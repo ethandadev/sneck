@@ -2,10 +2,10 @@ use proptest::prelude::*;
 use sneck_contracts::names::{ActionId, CommandName, ExtensionId, HandlerId};
 use sneck_contracts::problem::Problem;
 use sneck_contracts::view::{
-    ActionPanel, Alert, DEEPEST_NODE, Detail, Element, Empty, Form, LARGEST_PICTURE, List,
-    ListItem, LoadState, MOST_NODES, MarkdownPicture, Metadata, Node, NodeId, PanelMenu,
-    PanelSection, Part, Picture, PictureSource, PictureType, Section, View, ViewChange, ViewError,
-    ViewOwner,
+    ActionPanel, Alert, Checkbox, DEEPEST_MENU, DateField, Detail, Dropdown, Element, Empty, Field,
+    FilePicker, Form, FormText, LARGEST_PICTURE, List, ListItem, LoadState, MOST_NODES,
+    MarkdownPicture, Metadata, Node, NodeId, PanelMenu, PanelSection, Part, Picture, PictureSource,
+    PictureType, Section, TagPicker, TextField, View, ViewChange, ViewError, ViewOwner,
 };
 
 fn own() -> ViewOwner {
@@ -46,6 +46,7 @@ fn menu() -> PanelMenu {
         keys: None,
         filters: false,
         loading: false,
+        selected: false,
         on_open: None,
         on_search: None,
     }
@@ -133,6 +134,14 @@ fn a_bad_update_changes_nothing() {
             vec![ViewChange::Focus { id: missing }],
             ViewError::UnknownNode(missing),
         ),
+        (
+            vec![ViewChange::Reset { id: missing }],
+            ViewError::UnknownNode(missing),
+        ),
+        (
+            vec![ViewChange::Reset { id: NodeId(1) }],
+            ViewError::NoField(NodeId(1)),
+        ),
         (vec![node(0, list(), &[9])], ViewError::UnknownNode(missing)),
         (
             vec![node(5, item(), &[]), roots(&[5])],
@@ -156,7 +165,7 @@ fn a_bad_update_changes_nothing() {
                 child: NodeId(1),
             },
         ),
-        // Only menus can form a circle, because a section of one can hold more.
+        // Only menus can form a circle, because a menu can hold more of them.
         (
             vec![
                 node(0, list(), &[1]),
@@ -195,22 +204,99 @@ fn a_view_has_a_size_limit() {
     assert_eq!(rows(MOST_NODES), Err(ViewError::TooLarge));
 }
 
+/// The way down is shown in one line, and more than three do not fit there.
 #[test]
-fn a_menu_inside_a_menu_ends_at_the_deepest_node() {
-    let nested = |menus: usize| {
+fn menus_go_three_deep() {
+    let nested = |menus: usize, in_sections: bool| {
         let mut inner = Element::from(PanelSection::default());
         for _ in 0..menus {
-            let menu = Element::from(menu()).child(inner);
-            inner = Element::from(PanelSection::default()).child(menu);
+            inner = Element::from(menu()).child(inner);
+            if in_sections {
+                inner = Element::from(PanelSection::default()).child(inner);
+            }
         }
         let panel = Element::from(ActionPanel::default()).child(inner);
-        let view = View::from(Element::from(Detail::default()).child(panel));
-        View::default().apply(&View::default().changes_to(&view), &own())
+        let page = Element::from(Detail::default()).child(panel);
+        check(&page.into(), &own())
     };
-    // The page, its panel and a section, then two for each menu.
-    let fits = (DEEPEST_NODE - 3) / 2;
-    assert_eq!(nested(fits), Ok(()));
-    assert_eq!(nested(fits + 1), Err(ViewError::TooLarge));
+    for in_sections in [false, true] {
+        assert_eq!(nested(DEEPEST_MENU, in_sections), Ok(()));
+        let refused = nested(DEEPEST_MENU + 1, in_sections);
+        assert_eq!(refused, Err(ViewError::DeepMenu));
+    }
+    // Next to each other there can be more.
+    let menus = (0..=DEEPEST_MENU).map(|_| menu().into());
+    let panel = Element::from(ActionPanel::default()).children(menus);
+    let page = Element::from(Detail::default()).child(panel);
+    assert_eq!(check(&page.into(), &own()), Ok(()));
+}
+
+#[test]
+fn a_reset_is_for_a_field_that_is_there() {
+    let field = || Field::new("name", "Name");
+    let fields = [
+        Element::from(Checkbox {
+            field: field(),
+            text: "Yes".to_owned(),
+            value: None,
+            default: None,
+        }),
+        Element::from(DateField {
+            field: field(),
+            value: None,
+            default: None,
+            with_time: false,
+            earliest: None,
+            latest: None,
+        }),
+        Element::from(Dropdown {
+            field: field(),
+            value: None,
+            default: None,
+            search: None,
+            loading: false,
+        }),
+        Element::from(FilePicker {
+            field: field(),
+            value: None,
+            default: None,
+            files: true,
+            folders: false,
+            several: false,
+            hidden_files: false,
+        }),
+        Element::from(TagPicker {
+            field: field(),
+            value: None,
+            default: None,
+            hint: None,
+        }),
+        Element::from(TextField {
+            field: field(),
+            value: None,
+            default: None,
+            hint: None,
+            lines: false,
+            secret: false,
+            markdown: false,
+        }),
+    ];
+    let count = u32::try_from(fields.len()).unwrap();
+    let text = FormText {
+        title: None,
+        text: "Between the fields".to_owned(),
+    };
+    let form = Element::from(Form::default()).children(fields).child(text);
+    let mut view = View::from(form);
+    let before = view.clone();
+    let mut reset = |id: u32| view.apply(&[ViewChange::Reset { id: NodeId(id) }], &own());
+    for id in 1..=count {
+        assert_eq!(reset(id), Ok(()));
+    }
+    let words = count + 1;
+    assert_eq!(reset(words), Err(ViewError::NoField(NodeId(words))));
+    // The fields themselves are as they were, so nothing has to be sent back.
+    assert_eq!(view, before);
 }
 
 fn web(url: &str) -> PictureSource {

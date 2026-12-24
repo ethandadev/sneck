@@ -61,8 +61,12 @@ pub struct ListItem {
     pub key: String,
     pub title: String,
     pub subtitle: Option<String>,
-    /// More about it, shown when the pointer rests on it.
+    /// More about it, shown when the pointer rests on the row, except where one of
+    /// the next three has something else to say.
     pub hint: Option<String>,
+    pub title_hint: Option<String>,
+    pub subtitle_hint: Option<String>,
+    pub picture_hint: Option<String>,
     pub picture: Option<Picture>,
     pub accessories: Vec<Accessory>,
     /// More words that find it.

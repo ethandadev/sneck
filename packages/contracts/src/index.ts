@@ -7,7 +7,8 @@ export const INTERFACE_LIMIT = 16777216;
 export const EXTENSION_LIMIT = 16777216;
 export const BUILDER_LIMIT = 4194304;
 export const MOST_NODES = 20000;
-export const DEEPEST_NODE = 16;
+export const DEEPEST_NODE = 15;
+export const DEEPEST_MENU = 3;
 export const LARGEST_PICTURE = 262144;
 export const HOLD_MS = 1200;
 export const CARD_DEAF_MS = 700;
@@ -728,6 +729,10 @@ remembers: boolean,
  */
 on_change?: HandlerId | null,
 /**
+ * Gets the value when the field gets the keyboard.
+ */
+on_focus?: HandlerId | null,
+/**
  * Gets the value when the field loses the keyboard.
  */
 on_leave?: HandlerId | null, };
@@ -854,6 +859,10 @@ remembers: boolean,
  */
 on_change?: HandlerId | null,
 /**
+ * Gets the value when the field gets the keyboard.
+ */
+on_focus?: HandlerId | null,
+/**
  * Gets the value when the field loses the keyboard.
  */
 on_leave?: HandlerId | null, };
@@ -961,6 +970,10 @@ remembers: boolean,
  * one.
  */
 on_change?: HandlerId | null,
+/**
+ * Gets the value when the field gets the keyboard.
+ */
+on_focus?: HandlerId | null,
 /**
  * Gets the value when the field loses the keyboard.
  */
@@ -1122,6 +1135,10 @@ remembers: boolean,
  */
 on_change?: HandlerId | null,
 /**
+ * Gets the value when the field gets the keyboard.
+ */
+on_focus?: HandlerId | null,
+/**
  * Gets the value when the field loses the keyboard.
  */
 on_leave?: HandlerId | null, };
@@ -1138,6 +1155,10 @@ export type Fit = "contain" | "fill";
  */
 export type Form = { title?: string | null,
 /**
+ * Beside the title, for example to the page that explains the fields.
+ */
+link?: FormLink | null,
+/**
  * Keeps what was typed when the form is closed without submitting, and
  * hands it back when the command starts again.
  */
@@ -1146,6 +1167,11 @@ keeps_draft: boolean,
  * Gets every field after each change of one of them.
  */
 on_change?: HandlerId | null, };
+
+/**
+ * Opened through the launcher, like every link in a view.
+ */
+export type FormLink = { text: string, url: string, };
 
 /**
  * Words between the fields.
@@ -1428,9 +1454,10 @@ export type ListItem = {
  */
 key: string, title: string, subtitle?: string | null,
 /**
- * More about it, shown when the pointer rests on it.
+ * More about it, shown when the pointer rests on the row, except where one of
+ * the next three has something else to say.
  */
-hint?: string | null, picture?: Picture | null, accessories: Array<Accessory>,
+hint?: string | null, title_hint?: string | null, subtitle_hint?: string | null, picture_hint?: string | null, picture?: Picture | null, accessories: Array<Accessory>,
 /**
  * More words that find it.
  */
@@ -1696,11 +1723,23 @@ export type PanelAction = { title: string, picture?: Picture | null, keys?: KeyC
  */
 submits: boolean,
 /**
+ * Asks for a date before it runs. Then it submits nothing.
+ */
+picks_date?: PickDate | null,
+/**
  * Selected when its panel or menu opens. Otherwise the first one is.
  */
 selected: boolean, on_run: HandlerId, };
 
+/**
+ * More actions behind one entry. A menu can hold menus, up to `DEEPEST_MENU`.
+ */
 export type PanelMenu = { title: string, picture?: Picture | null, keys?: KeyCombo | null, filters: boolean, loading: boolean,
+/**
+ * Selected when the panel or menu around it opens, but not opened itself.
+ * If none is, the first entry is selected.
+ */
+selected: boolean,
 /**
  * Runs when it opens, so that its actions can be loaded then.
  */
@@ -1738,6 +1777,12 @@ export type PermissionNeed = { permission: Permission,
  * The operation still works without it, only with less to go on.
  */
 optional: boolean, };
+
+/**
+ * `on_run` gets the date as a `date-field` writes it, and an empty text if the
+ * person picks none. After Esc the action does not run.
+ */
+export type PickDate = { with_time: boolean, earliest?: string | null, latest?: string | null, };
 
 export type Picture = { source: PictureSource,
 /**
@@ -2104,6 +2149,10 @@ remembers: boolean,
  */
 on_change?: HandlerId | null,
 /**
+ * Gets the value when the field gets the keyboard.
+ */
+on_focus?: HandlerId | null,
+/**
  * Gets the value when the field loses the keyboard.
  */
 on_leave?: HandlerId | null, };
@@ -2173,6 +2222,10 @@ remembers: boolean,
  * one.
  */
 on_change?: HandlerId | null,
+/**
+ * Gets the value when the field gets the keyboard.
+ */
+on_focus?: HandlerId | null,
 /**
  * Gets the value when the field loses the keyboard.
  */
@@ -2255,7 +2308,7 @@ what: string, until: Timestamp, };
  */
 export type Value = boolean | number | string | Array<Value>;
 
-export type ViewChange = { "change": "put", node: Node, } | { "change": "children", id: NodeId, children: Array<NodeId>, } | { "change": "roots", ids: Array<NodeId>, } | { "change": "focus", id: NodeId, } | { "change": "state", state: LoadState, } | { "change": "alert", alert?: Alert | null, };
+export type ViewChange = { "change": "put", node: Node, } | { "change": "children", id: NodeId, children: Array<NodeId>, } | { "change": "roots", ids: Array<NodeId>, } | { "change": "focus", id: NodeId, } | { "change": "reset", id: NodeId, } | { "change": "state", state: LoadState, } | { "change": "alert", alert?: Alert | null, };
 
 export type ViewChanged = { update: ViewUpdate,
 /**
@@ -2319,7 +2372,8 @@ export type ViewOwner = { "kind": "action", action: ActionId, } | { "kind": "ext
  * Every event gets one, also when nothing changes. Only `value` of a field,
  * `text` of a search field and `selected` depend on `generation`: where the
  * person has changed that same thing after the event with this number, it stays
- * as the person left it. Everywhere else they are put in place again.
+ * as the person left it. Everywhere else they are put in place again. A field
+ * that the update resets starts over in any case.
  */
 export type ViewUpdate = { view: ViewId,
 /**

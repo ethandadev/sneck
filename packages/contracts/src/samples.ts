@@ -749,9 +749,12 @@ export const interfaceNotices: Notices<sneck.InterfaceNotices> = {
               "keywords": [],
               "kind": "list-item",
               "picture": null,
+              "picture_hint": null,
               "preview": null,
               "subtitle": null,
-              "title": "Red"
+              "subtitle_hint": null,
+              "title": "Red",
+              "title_hint": null
             }
           },
           {
@@ -1302,9 +1305,12 @@ export const extensionNotices: Notices<sneck.ExtensionNotices> = {
               "keywords": [],
               "kind": "list-item",
               "picture": null,
+              "picture_hint": null,
               "preview": null,
               "subtitle": null,
-              "title": "Red"
+              "subtitle_hint": null,
+              "title": "Red",
+              "title_hint": null
             }
           },
           {
@@ -1849,9 +1855,12 @@ export const nodeSamples: sneck.Node[] = [
       },
       "tint": null
     },
+    "picture_hint": null,
     "preview": "/tmp/red.png",
     "subtitle": "#FF0000",
-    "title": "Red"
+    "subtitle_hint": null,
+    "title": "Red",
+    "title_hint": "One of the three basic colors of a screen"
   },
   {
     "children": [
@@ -1940,6 +1949,10 @@ export const nodeSamples: sneck.Node[] = [
     "id": 7,
     "keeps_draft": true,
     "kind": "form",
+    "link": {
+      "text": "How to name one",
+      "url": "https://example.com/names"
+    },
     "on_change": "h1",
     "title": "New color"
   },
@@ -1958,6 +1971,7 @@ export const nodeSamples: sneck.Node[] = [
     "markdown": false,
     "name": "name",
     "on_change": "h1",
+    "on_focus": "h1",
     "on_leave": null,
     "remembers": false,
     "secret": true,
@@ -1975,6 +1989,7 @@ export const nodeSamples: sneck.Node[] = [
     "label": "Name",
     "name": "name",
     "on_change": "h1",
+    "on_focus": "h1",
     "on_leave": null,
     "remembers": false,
     "text": "Warm",
@@ -1994,6 +2009,7 @@ export const nodeSamples: sneck.Node[] = [
     "latest": null,
     "name": "name",
     "on_change": "h1",
+    "on_focus": "h1",
     "on_leave": null,
     "remembers": false,
     "value": "2026-12-23T14:00",
@@ -2012,6 +2028,7 @@ export const nodeSamples: sneck.Node[] = [
     "loading": false,
     "name": "name",
     "on_change": "h1",
+    "on_focus": "h1",
     "on_leave": null,
     "remembers": false,
     "search": {
@@ -2047,6 +2064,7 @@ export const nodeSamples: sneck.Node[] = [
     "label": "Name",
     "name": "name",
     "on_change": "h1",
+    "on_focus": "h1",
     "on_leave": null,
     "remembers": false,
     "value": [
@@ -2070,6 +2088,7 @@ export const nodeSamples: sneck.Node[] = [
     "label": "Name",
     "name": "name",
     "on_change": "h1",
+    "on_focus": "h1",
     "on_leave": null,
     "remembers": false,
     "several": true,
@@ -2244,6 +2263,7 @@ export const nodeSamples: sneck.Node[] = [
     "on_open": "h1",
     "on_search": null,
     "picture": null,
+    "selected": true,
     "title": "Copy as"
   },
   {
@@ -2254,6 +2274,11 @@ export const nodeSamples: sneck.Node[] = [
     "keys": null,
     "kind": "panel-action",
     "on_run": "h1",
+    "picks_date": {
+      "earliest": "2026-12-24T00:00",
+      "latest": null,
+      "with_time": true
+    },
     "picture": {
       "dark_source": null,
       "fallback": null,
@@ -2582,6 +2607,10 @@ export const viewChangeSamples: sneck.ViewChange[] = [
   },
   {
     "change": "focus",
+    "id": 1
+  },
+  {
+    "change": "reset",
     "id": 1
   },
   {

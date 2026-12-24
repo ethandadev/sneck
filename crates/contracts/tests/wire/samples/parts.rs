@@ -3,15 +3,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use sneck_contracts::capability::{KeyCombo, Modifier};
-use sneck_contracts::names::{ColorCode, HandlerId, ViewId};
+use sneck_contracts::names::{ColorCode, CommandName, ExtensionId, HandlerId, ViewId};
 use sneck_contracts::value::{Generation, Timestamp};
 use sneck_contracts::view::{
-    Accessory, ActionPanel, Alert, Checkbox, DateField, Detail, Drawing, Dropdown, DropdownItem,
-    Empty, EventValue, ExactText, Field, FilePicker, Filter, Fit, Form, FormText, Grid, GridItem,
-    GridLayout, Hue, Inset, Kept, KeptField, List, ListItem, Mark, MarkdownPicture, Metadata,
-    MetadataLink, MetadataTags, MetadataText, Node, NodeId, Notice, PanelAction, PanelMenu,
-    PanelSection, PanelStyle, Part, Picture, PictureSource, SearchField, Section, Tag, TagPicker,
-    TextField, Tint, Toast, ToastButton, ToastKind, Tone, View, ViewEvent, ViewUpdate,
+    Accessory, ActionPanel, Alert, Checkbox, DEEPEST_NODE, DateField, Detail, Drawing, Dropdown,
+    DropdownItem, Element, Empty, EventValue, ExactText, Field, FilePicker, Filter, Fit, Form,
+    FormLink, FormText, Grid, GridItem, GridLayout, Hue, Inset, Kept, KeptField, List, ListItem,
+    Mark, MarkdownPicture, Metadata, MetadataLink, MetadataTags, MetadataText, Node, NodeId,
+    Notice, PanelAction, PanelMenu, PanelSection, PanelStyle, Part, PickDate, Picture,
+    PictureSource, SearchField, Section, Tag, TagPicker, TextField, Tint, Toast, ToastButton,
+    ToastKind, Tone, View, ViewEvent, ViewOwner, ViewUpdate,
 };
 
 fn handler() -> HandlerId {
@@ -38,6 +39,7 @@ fn keys() -> KeyCombo {
 fn field() -> Field {
     Field {
         on_change: Some(handler()),
+        on_focus: Some(handler()),
         ..Field::new("name", "Name")
     }
 }
@@ -122,7 +124,7 @@ pub fn update() -> ViewUpdate {
         title: "Red".to_owned(),
         ..ListItem::default()
     };
-    let list = sneck_contracts::view::Element::from(Part::List(List::default()));
+    let list = Element::from(Part::List(List::default()));
     ViewUpdate {
         view: ViewId::fixed("v1"),
         revision: 1,
@@ -168,6 +170,9 @@ fn pages() -> Vec<Part> {
             title: "Red".to_owned(),
             subtitle: text("#FF0000"),
             hint: None,
+            title_hint: text("One of the three basic colors of a screen"),
+            subtitle_hint: None,
+            picture_hint: None,
             picture: Some(picture()),
             accessories: vec![Accessory {
                 text: text("new"),
@@ -214,6 +219,10 @@ fn fields() -> Vec<Part> {
     vec![
         Part::Form(Form {
             title: text("New color"),
+            link: Some(FormLink {
+                text: "How to name one".to_owned(),
+                url: "https://example.com/names".to_owned(),
+            }),
             keeps_draft: true,
             on_change: Some(handler()),
         }),
@@ -345,6 +354,7 @@ fn panels() -> Vec<Part> {
             keys: Some(keys()),
             filters: true,
             loading: false,
+            selected: true,
             on_open: Some(handler()),
             on_search: None,
         }),
@@ -354,8 +364,53 @@ fn panels() -> Vec<Part> {
             keys: None,
             style: PanelStyle::Danger,
             submits: false,
+            picks_date: Some(PickDate {
+                with_time: true,
+                earliest: text("2026-12-24T00:00"),
+                latest: None,
+            }),
             selected: false,
             on_run: handler(),
         }),
     ]
+}
+
+/// Whether a node may be under another one depends on their kinds and on how
+/// many menus are above it, so one way to each of these is enough to try.
+#[test]
+fn what_each_kind_may_hold_limits_the_depth() {
+    let extension = ViewOwner::Extension {
+        extension: ExtensionId::fixed("color-names"),
+        command: CommandName::fixed("index"),
+    };
+    let is_allowed = |way: &[Part]| {
+        let mut parts = way.iter().rev().cloned();
+        let last = Element::from(parts.next().unwrap());
+        let page = parts.fold(last, |child, part| Element::from(part).child(child));
+        let changes = View::default().changes_to(&page.into());
+        View::default().apply(&changes, &extension).is_ok()
+    };
+    let is_menu = |part: &&Part| matches!(part, Part::PanelMenu(_));
+    let mut ways = vec![Vec::new()];
+    let mut depth = 0;
+    loop {
+        let mut next = BTreeMap::new();
+        for way in &ways {
+            for node in nodes() {
+                let longer = [&way[..], &[node.part.clone()]].concat();
+                if is_allowed(&longer) {
+                    let menus = longer.iter().filter(is_menu).count();
+                    let kind = serde_json::to_value(&node.part).unwrap()["kind"].to_string();
+                    next.insert((kind, menus), longer);
+                }
+            }
+        }
+        if next.is_empty() {
+            break;
+        }
+        ways = next.into_values().collect();
+        depth += 1;
+        assert!(depth <= DEEPEST_NODE, "there is a way down that has no end");
+    }
+    assert_eq!(depth, DEEPEST_NODE);
 }

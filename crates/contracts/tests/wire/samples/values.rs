@@ -134,6 +134,7 @@ fn changes() -> Vec<ViewChange> {
         },
         ViewChange::Roots { ids: vec![id] },
         ViewChange::Focus { id },
+        ViewChange::Reset { id },
         ViewChange::State {
             state: LoadState::Loading,
         },

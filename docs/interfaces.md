@@ -86,7 +86,8 @@ A `View` is a flat map of nodes that name their children, and a list of pages, e
 - `LoadState` says whether the view is ready, loading, partly there or failed. What is already there stays usable.
 - An alert belongs to a view and never stands in for an approval. A toast has its own message, because it can outlive the view.
 - `value` of a field is what its owner wants in it. Without one the field keeps what the person typed, starting from `default`. An empty text means no date and no selected item.
-- What the person typed stays when an older answer arrives. `ViewUpdate` has the exact rule.
+- What the person typed stays when an older answer arrives. `ViewUpdate` has the exact rule. `reset` starts one field over in any case.
+- An action with `picks_date` asks for a date and gets it as its value. A menu can hold menus, up to `DEEPEST_MENU` inside one another. The runner for extensions puts the entries of a deeper one into the third.
 - `Kept` is what the person leaves in a view: the search text, the selected row and the fields. The window hands it over with `view.leave` and `window.clear`, forgets it, and gets it back with `view.opened`.
 - A view of a built-in action cannot load a picture from the internet. A view that names a picture outside of this computer, one of another extension, or one of its own outside of its folder, is refused as a whole, so the runner for extensions leaves such a picture out before. For every other picture that is not in the window already, it asks the launcher at an address with `PICTURE_SCHEME`. The launcher answers if `View::shows` knows the picture.
 - A small picture can travel inside the message as `data`, up to `LARGEST_PICTURE`. The window draws it with an image element, also an SVG, and never puts it into its page.
