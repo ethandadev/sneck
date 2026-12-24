@@ -711,7 +711,7 @@ test("a theme is chosen with the keyboard and only a change is saved", async ({ 
 
 test("a damaged setting is only replaced when the person does it", async ({ browser }) => {
   const { page } = await open(browser, "settings", "file-problem");
-  await expect(page.getByText(/^The saved value cannot be read: unknown variant/)).toBeVisible();
+  await expect(page.getByText(/^The saved value cannot be read. Pick a theme/)).toBeVisible();
   await page.getByLabel("Theme").click();
   await page.getByRole("option", { name: "Same as the system" }).click();
   await expect.poll(() => sent(page, "settings.change")).toHaveLength(1);

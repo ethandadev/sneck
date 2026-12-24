@@ -281,8 +281,8 @@ function Setting({
 }
 
 /** Our own sentences start with a capital letter. The others come from the
- * reader of the file, which ends them with a line break. */
+ * reader of the file, in words for a programmer. */
 function sentenceOf(problem: string): string {
   const words = problem.trim().replace(/\.$/, "");
-  return /^\p{Lu}/u.test(words) ? `${words}.` : `The saved value cannot be read: ${words}.`;
+  return /^\p{Lu}/u.test(words) ? `${words}.` : "The saved value cannot be read.";
 }
