@@ -33,6 +33,16 @@ Every commit needs a GitHub no-reply address as author and committer, and its me
 
 All TypeScript in `apps/desktop/ui` and in each folder of `packages` is type-checked, and every `*.test.ts(x)` and `*.spec.ts(x)` file there is run. TypeScript anywhere else is not covered until it has its own `tsconfig.json` and `typecheck` script in a folder listed in `pnpm-workspace.yaml`.
 
+## Look at the interface without the app
+
+```
+pnpm --filter @sneck/ui dev                       # then open /samples.html, sample data only
+pnpm --filter @sneck/ui exec playwright install chromium
+pnpm --filter @sneck/ui test:browser              # Chromium, about 10 minutes
+```
+
+A fake launcher that speaks the real messages stands behind the pages. The tests take a picture of every state into `apps/desktop/ui/node_modules/.shots`, or into the folder in `SNECK_SHOTS`. `scripts/check.sh` does not run them. CI does, in `interface.yml`, with Chromium on Linux and WebKit on macOS, and keeps the pictures for 14 days.
+
 ## Run the app
 
 ```

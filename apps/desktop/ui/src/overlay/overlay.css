@@ -1,0 +1,16 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+.overlay-crossing {
+  inset: auto auto 0 0;
+  width: var(--width);
+  height: var(--height);
+}
+
+.overlay svg {
+  width: 100%;
+  height: 100%;
+}

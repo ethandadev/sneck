@@ -1,0 +1,87 @@
+.date {
+  display: grid;
+  gap: var(--sneck-space-1);
+}
+
+.date-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sneck-space-2);
+}
+
+/* Wide enough for a whole date. In a narrow place the time goes below. */
+.date-fields > .input {
+  flex: 1 1 var(--sneck-space-10);
+}
+
+.month {
+  display: grid;
+  gap: var(--sneck-space-1);
+  padding: var(--sneck-space-1);
+  overflow-y: auto;
+}
+
+.month-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sneck-space-2);
+}
+
+.month-title {
+  font-size: var(--sneck-size-small);
+  line-height: var(--sneck-size-small-line);
+  font-weight: var(--sneck-weight-strong);
+}
+
+.month-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.month-weekday {
+  color: var(--sneck-text-secondary);
+  font-size: var(--sneck-size-note);
+  line-height: var(--sneck-size-note-line);
+  text-align: center;
+}
+
+.month-day {
+  min-height: var(--sneck-control-small);
+  padding: 0;
+  border: var(--sneck-stroke-thin) solid transparent;
+  border-radius: var(--sneck-radius-control);
+  background: transparent;
+  text-align: center;
+}
+
+.month-day:hover {
+  border-color: var(--sneck-border-control);
+}
+
+.month-day[data-today] {
+  font-weight: var(--sneck-weight-strong);
+  text-decoration: underline;
+}
+
+.month-day[aria-pressed="true"] {
+  border-color: var(--sneck-line);
+}
+
+.month-day[data-active] {
+  background: var(--sneck-ink);
+  color: var(--sneck-text-on-ink);
+}
+
+.month-day[data-active]:focus-visible {
+  outline-offset: 0;
+}
+
+.month-day[aria-disabled] {
+  color: var(--sneck-text-secondary);
+  text-decoration: line-through;
+}
+
+.month-day[aria-disabled][data-active] {
+  background: var(--sneck-ground-hover);
+}

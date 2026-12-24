@@ -1,0 +1,139 @@
+/* Every value that the interface uses. The names in the first block come from
+   crates/contracts, and src/style/style.test.ts fails if one is missing, if a
+   value is written anywhere else, or if a leave color is used for anything that
+   does not leave the computer. */
+
+:root {
+  color-scheme: light dark;
+
+  --sneck-ground-inside: light-dark(#f7fafb, #1a282b);
+  --sneck-ground-outside: light-dark(#c8d3d6, #081113);
+  --sneck-ground-hover: light-dark(#ecf2f4, #27373b);
+  --sneck-ground-menu: light-dark(#f7fafb, #27373b);
+  --sneck-text: light-dark(#081113, #ecf2f4);
+  --sneck-text-secondary: light-dark(#54676c, #9faeb2);
+  --sneck-text-outside: light-dark(#394b50, #9faeb2);
+  --sneck-text-on-ink: light-dark(#f7fafb, #081113);
+  --sneck-border-control: light-dark(#76888d, #76888d);
+  --sneck-line: light-dark(#1a282b, #dce5e7);
+  --sneck-focus: light-dark(#1a282b, #dce5e7);
+  --sneck-ink: light-dark(#1a282b, #9faeb2);
+  --sneck-ink-hover: light-dark(#27373b, #c8d3d6);
+  --sneck-ink-pressed: light-dark(#081113, #76888d);
+  --sneck-leave: light-dark(#065d6d, #84dbe5);
+  --sneck-leave-hover: light-dark(#054c59, #a0e6ee);
+  --sneck-leave-pressed: light-dark(#043f4a, #62c3cf);
+  --sneck-leave-mark: light-dark(#8ee5ef, #1b474f);
+  --sneck-danger: light-dark(#a3231e, #fcada2);
+  --sneck-danger-soft: light-dark(#fde7e4, #532b26);
+  --sneck-danger-hold: light-dark(#f2aaa0, #7e3029);
+  --sneck-warning: light-dark(#744e07, #f2c36a);
+  --sneck-warning-soft: light-dark(#fbedd1, #47381e);
+  --sneck-success: light-dark(#206133, #92dca1);
+  --sneck-success-soft: light-dark(#dff6e2, #263f2b);
+
+  --sneck-space-1: 4px;
+  --sneck-space-2: 8px;
+  --sneck-space-3: 12px;
+  --sneck-space-4: 16px;
+  --sneck-space-5: 24px;
+  --sneck-space-6: 32px;
+  --sneck-space-7: 48px;
+  --sneck-space-8: 64px;
+  --sneck-space-9: 96px;
+  --sneck-space-10: 128px;
+
+  --sneck-control-small: 32px;
+  --sneck-control-medium: 40px;
+  --sneck-control-large: 48px;
+
+  --sneck-radius-control: 4px;
+  --sneck-radius-menu: 8px;
+  --sneck-radius-window: 12px;
+
+  --sneck-shadow-none: none;
+  --sneck-shadow-low: 0 1px 2px light-dark(rgb(8 17 19 / 12%), rgb(8 17 19 / 40%));
+  --sneck-shadow-middle: 0 4px 16px light-dark(rgb(8 17 19 / 16%), rgb(8 17 19 / 50%));
+  --sneck-shadow-high: 0 16px 48px light-dark(rgb(8 17 19 / 28%), rgb(8 17 19 / 60%));
+
+  --sneck-font-reading: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --sneck-font-exact: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
+
+  --sneck-size-note: 12px;
+  --sneck-size-note-line: 16px;
+  --sneck-size-small: 14px;
+  --sneck-size-small-line: 20px;
+  --sneck-size-body: 16px;
+  --sneck-size-body-line: 24px;
+  --sneck-size-title: 20px;
+  --sneck-size-title-line: 28px;
+  --sneck-size-search: 24px;
+  --sneck-size-search-line: 32px;
+  --sneck-size-display: 40px;
+  --sneck-size-display-line: 48px;
+
+  --sneck-weight-regular: 400;
+  --sneck-weight-strong: 600;
+
+  --sneck-icon-size: 20px;
+  --sneck-icon-stroke: 1.5px;
+
+  --sneck-window-width: 832px;
+  --sneck-window-height: 512px;
+  --sneck-window-inside: 784px;
+  --sneck-window-outside: 48px;
+  --sneck-window-row: 40px;
+
+  --sneck-motion-step: 120ms;
+  --sneck-motion-open: 240ms;
+  --sneck-motion-cross: 240ms;
+  --sneck-motion-release: 120ms;
+  --sneck-motion-reduced: 100ms;
+}
+
+/* Only the interface needs these, so the contracts do not name them. */
+:root {
+  /* What lies above what. Nothing else sets a z-index. */
+  --sneck-layer-row: 1;
+  --sneck-layer-line: 2;
+  --sneck-layer-gap: 3;
+  --sneck-layer-crossing: 4;
+  --sneck-layer-menu: 5;
+
+  --sneck-stroke-thin: 1px;
+  --sneck-stroke-ring: 2px;
+  --sneck-stroke-line: 4px;
+
+  /* How much of the inside the bar of something that only shows covers. The
+     others end at the line. */
+  --sneck-reach-here: 0.72;
+
+  /* The least size of anything to press, from WCAG 2.5.8. */
+  --sneck-target: 24px;
+
+  --sneck-width-strip: 360px;
+  --sneck-width-menu: 320px;
+  --sneck-width-side: 240px;
+  --sneck-width-field: 560px;
+  --sneck-width-text: 65ch;
+
+  --sneck-ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* The colors that extensions ask for by name, for text and icons. */
+  --sneck-hue-red: light-dark(#b0232a, #ff9f9c);
+  --sneck-hue-orange: light-dark(#99430a, #ffaf70);
+  --sneck-hue-yellow: light-dark(#6f5600, #e8cc4d);
+  --sneck-hue-green: light-dark(#2f6b1b, #a3d977);
+  --sneck-hue-blue: light-dark(#2a50c8, #a9bfff);
+  --sneck-hue-purple: light-dark(#6d3fc0, #cbb2ff);
+  --sneck-hue-magenta: light-dark(#a01e7d, #ff9fe0);
+}
+
+/* The launcher says which theme it is. Until then the system decides. */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}

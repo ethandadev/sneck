@@ -1,0 +1,5 @@
+# A runner of GitHub with macOS 27 that actionlint does not know yet. Only
+# glass.yml uses it.
+self-hosted-runner:
+  labels:
+    - xcode-27

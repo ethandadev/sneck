@@ -1,0 +1,132 @@
+.popup {
+  --inside: 100cqi;
+
+  position: fixed;
+  z-index: var(--sneck-layer-menu);
+  inset: var(--top) auto var(--bottom) var(--left);
+  display: flex;
+  flex-direction: column;
+  width: var(--width);
+  max-height: min(
+    var(--room),
+    calc(var(--sneck-window-row) * 9 + var(--sneck-space-2))
+  );
+  padding: var(--sneck-space-1);
+  border: var(--sneck-stroke-thin) solid var(--sneck-border-control);
+  border-radius: var(--sneck-radius-menu);
+  background: var(--sneck-ground-menu);
+  box-shadow: var(--sneck-shadow-middle);
+  container: popup / inline-size;
+}
+
+.popup .rows {
+  border-radius: var(--sneck-radius-control);
+}
+
+.popup .bar-ink {
+  border-radius: var(--sneck-radius-control);
+}
+
+.popup .row-heading {
+  padding: 0 var(--sneck-space-3) var(--sneck-space-1);
+}
+
+.menu-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sneck-space-2);
+  height: 100%;
+  /* The bar for scrolling stands at the end. */
+  padding-inline: var(--sneck-space-3) var(--sneck-space-4);
+}
+
+.menu-row[data-selected] {
+  color: var(--sneck-text-on-ink);
+}
+
+.menu-check {
+  display: grid;
+  flex: none;
+  width: var(--sneck-icon-size);
+}
+
+.menu-search {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sneck-space-2);
+  min-height: var(--sneck-control-medium);
+  margin-block-end: var(--sneck-space-1);
+  padding-inline: var(--sneck-space-3);
+  border-block-end: var(--sneck-stroke-thin) solid var(--sneck-border-control);
+}
+
+.menu-field {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--sneck-control-small);
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.menu-field::placeholder {
+  color: var(--sneck-text-secondary);
+  opacity: 1;
+}
+
+/* The caret and the line under the field show where the keyboard is. */
+.menu-field:focus-visible {
+  outline: none;
+}
+
+.menu-search:focus-within {
+  border-block-end-color: var(--sneck-focus);
+  box-shadow: 0 var(--sneck-stroke-thin) 0 0 var(--sneck-focus);
+}
+
+.menu-empty {
+  padding: var(--sneck-space-2) var(--sneck-space-3);
+  color: var(--sneck-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.select {
+  position: relative;
+  min-width: 0;
+}
+
+.select-button {
+  display: flex;
+  align-items: center;
+  gap: var(--sneck-space-2);
+  text-align: start;
+  cursor: default;
+}
+
+.select-value {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--sneck-space-2);
+  min-width: 0;
+}
+
+.select-value[data-empty] {
+  color: var(--sneck-text-secondary);
+}
+
+.select-words {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (forced-colors: active) {
+  .menu-row[data-selected] .icon {
+    forced-color-adjust: none;
+    color: HighlightText;
+  }
+}

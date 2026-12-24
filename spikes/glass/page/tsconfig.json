@@ -1,0 +1,8 @@
+{
+  "extends": "../../../apps/desktop/ui/tsconfig.json",
+  "compilerOptions": {
+    "typeRoots": ["../../../apps/desktop/ui/node_modules/@types"],
+    "types": ["node"]
+  },
+  "include": ["*.ts", "../../../apps/desktop/ui/node_modules/vite/client.d.ts"]
+}

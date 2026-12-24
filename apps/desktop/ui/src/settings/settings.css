@@ -1,0 +1,111 @@
+.settings {
+  display: grid;
+  grid-template-columns: var(--sneck-width-side) minmax(0, 1fr);
+  min-height: 100%;
+}
+
+.settings-nav {
+  padding: var(--sneck-space-5) var(--sneck-space-3);
+  border-inline-end: var(--sneck-stroke-line) solid var(--sneck-line);
+}
+
+.settings-nav ul {
+  display: grid;
+  gap: var(--sneck-space-1);
+}
+
+.settings-link {
+  display: flex;
+  gap: var(--sneck-space-3);
+  align-items: center;
+  width: 100%;
+  min-height: var(--sneck-control-medium);
+  padding: var(--sneck-space-1) var(--sneck-space-3);
+  border: var(--sneck-stroke-thin) solid transparent;
+  border-radius: var(--sneck-radius-control);
+  background: transparent;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.settings-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-wrong {
+  color: var(--sneck-danger);
+}
+
+.settings-link:hover {
+  background: var(--sneck-ground-hover);
+}
+
+.settings-link:active {
+  border-color: var(--sneck-line);
+}
+
+.settings-link[aria-current] {
+  border-color: var(--sneck-line);
+  background: var(--sneck-ground-hover);
+  font-weight: var(--sneck-weight-strong);
+}
+
+.settings-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sneck-space-5);
+  min-width: 0;
+  max-width: calc(var(--sneck-width-field) + var(--sneck-space-6) * 2);
+  padding: var(--sneck-space-5) var(--sneck-space-6) var(--sneck-space-8);
+}
+
+.settings-page > .head-title {
+  flex: none;
+}
+
+.settings-page .state {
+  padding-inline: 0;
+}
+
+.settings-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sneck-space-5);
+}
+
+.setting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sneck-space-2);
+  justify-items: start;
+}
+
+/* Too narrow for two columns: the sections go above the page. */
+@media (width < 40rem) {
+  .settings {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .settings-nav {
+    padding: var(--sneck-space-3);
+    border-inline-end: 0;
+    border-block-end: var(--sneck-stroke-line) solid var(--sneck-line);
+  }
+
+  .settings-nav ul {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .settings-page {
+    padding: var(--sneck-space-4);
+  }
+}
+
+@media (forced-colors: active) {
+  .settings-link[aria-current] {
+    border-color: Highlight;
+  }
+}

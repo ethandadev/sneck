@@ -1,0 +1,140 @@
+/* A window with a line. Everything inside measures itself against it. */
+.window {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  container: window / inline-size;
+  background: var(--sneck-ground-inside);
+
+  /* From the left edge to the line. A menu sets it to its own width. */
+  --inside: calc(100cqi - var(--sneck-window-outside) - var(--sneck-stroke-line));
+}
+
+/* The other side of the line. */
+.outside {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: var(--sneck-window-outside);
+  background: var(--sneck-ground-outside);
+}
+
+/* It takes the last 4 px of the inside, so a bar can end exactly at it. */
+.line {
+  position: absolute;
+  z-index: var(--sneck-layer-line);
+  inset-block: 0;
+  inset-inline-end: var(--sneck-window-outside);
+  border-inline-end: var(--sneck-stroke-line) solid var(--sneck-line);
+  pointer-events: none;
+}
+
+.line[data-dashed] {
+  border-inline-end-style: dashed;
+}
+
+.bar {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* The bar slides in from the left edge, so its tip keeps its shape. */
+.bar-track {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: var(--inside);
+  overflow: hidden;
+}
+
+.bar-ink {
+  position: absolute;
+  inset: 0;
+  border-radius: 0 var(--sneck-radius-control) var(--sneck-radius-control) 0;
+  background: var(--sneck-ink);
+  transform: translateX(0);
+}
+
+.bar[data-reach="none"] .bar-ink {
+  transform: translateX(calc(-100% + var(--sneck-stroke-line)));
+}
+
+.bar[data-reach="here"] .bar-ink {
+  transform: translateX(calc(100% * (var(--sneck-reach-here) - 1)));
+}
+
+.bar-ink[data-eases] {
+  transition: transform var(--sneck-motion-step) var(--sneck-ease);
+}
+
+:root[data-motion="reduced"] .bar-ink[data-eases] {
+  transition: none;
+}
+
+.bar[data-state="hovered"] .bar-ink {
+  background: var(--sneck-ink-hover);
+}
+
+.bar[data-state="pressed"] .bar-ink {
+  background: var(--sneck-ink-pressed);
+}
+
+.bar[data-tone="danger"] .bar-ink {
+  background: var(--sneck-danger-soft);
+  box-shadow: inset 0 0 0 var(--sneck-stroke-ring) var(--sneck-danger);
+}
+
+/* The line opens where something crosses it. */
+.bar-gap {
+  position: absolute;
+  z-index: var(--sneck-layer-gap);
+  inset-block: 0;
+  inset-inline-start: var(--inside);
+  width: var(--sneck-stroke-line);
+  background: var(--sneck-ground-inside);
+}
+
+/* Measured from the left, because a scrollbar takes room on the right. */
+.bar-outside {
+  position: absolute;
+  z-index: var(--sneck-layer-row);
+  inset-block: 0;
+  inset-inline-start: calc(var(--inside) + var(--sneck-stroke-line));
+  width: var(--sneck-window-outside);
+}
+
+.bar-unseen {
+  display: grid;
+  place-items: center;
+  border: var(--sneck-stroke-ring) dashed var(--sneck-text-outside);
+  border-inline-start: 0;
+  color: var(--sneck-text-outside);
+}
+
+.unseen-sign {
+  color: var(--sneck-text-outside);
+}
+
+/* Windows replaces all backgrounds in its contrast themes, and then the bar
+   would be gone. */
+@media (forced-colors: active) {
+  .bar .bar-ink,
+  .bar .leave-piece {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  /* An outline sets apart what destroys, where no color can. */
+  .bar[data-tone="danger"] .bar-ink {
+    background: Canvas;
+    box-shadow: inset 0 0 0 var(--sneck-stroke-ring) Highlight;
+  }
+
+  .line {
+    border-color: CanvasText;
+  }
+}

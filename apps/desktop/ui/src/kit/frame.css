@@ -1,0 +1,258 @@
+.window-body,
+.window-cover {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.window-body {
+  position: relative;
+}
+
+.window-body[inert] {
+  visibility: hidden;
+}
+
+/* It stands in the place of the rest, which is hidden for as long. */
+.window-cover {
+  position: absolute;
+  inset: 0;
+}
+
+.head {
+  flex: none;
+  width: var(--inside);
+  padding: var(--sneck-space-4) var(--sneck-space-4) var(--sneck-space-2) var(--sneck-space-5);
+}
+
+.head-line {
+  display: flex;
+  align-items: center;
+  gap: var(--sneck-space-2);
+  min-height: var(--sneck-control-large);
+}
+
+.head-line > .button {
+  margin-inline-start: calc(var(--sneck-space-2) * -1);
+}
+
+.head-title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--sneck-size-title);
+  line-height: var(--sneck-size-title-line);
+  font-weight: var(--sneck-weight-strong);
+  overflow-wrap: anywhere;
+}
+
+.head-end {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: var(--sneck-width-side);
+}
+
+.head-linked {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--sneck-space-4);
+  min-width: 0;
+}
+
+.head-linked .head-title {
+  flex: 1 0 auto;
+  max-width: 100%;
+}
+
+.head-link {
+  max-width: 100%;
+  font-size: var(--sneck-size-small);
+  line-height: var(--sneck-size-small-line);
+}
+
+.head-sentence {
+  display: flex;
+  align-items: start;
+  gap: var(--sneck-space-3);
+  min-height: var(--sneck-space-7);
+  margin-block-start: var(--sneck-space-2);
+}
+
+/* Its words stand on the same line as the sentence and end where everything
+   else does. Only its ground reaches farther. */
+.head-more {
+  flex: none;
+  margin-block: calc((var(--sneck-size-small-line) - var(--sneck-control-small)) / 2);
+  margin-inline-end: calc((var(--sneck-space-3) + var(--sneck-stroke-thin)) * -1);
+}
+
+.sentence {
+  flex: 1;
+  min-width: 0;
+  color: var(--sneck-text-secondary);
+  font-size: var(--sneck-size-small);
+  line-height: var(--sneck-size-small-line);
+  overflow-wrap: anywhere;
+}
+
+/* The words that Enter sends away are marked in a layer behind the field. Both
+   have to lay out the same text in the same place. */
+.search {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.search-field,
+.search-marks {
+  width: 100%;
+  min-height: var(--sneck-control-large);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: var(--sneck-size-search);
+  line-height: var(--sneck-control-large);
+  font-kerning: none;
+  font-variant-ligatures: none;
+}
+
+.search-field {
+  position: relative;
+  display: block;
+  outline: none;
+}
+
+.search-field::placeholder {
+  color: var(--sneck-text-secondary);
+  opacity: 1;
+}
+
+.search-marks {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: transparent;
+  white-space: pre;
+  pointer-events: none;
+}
+
+/* The caret shows the focus, and this line does so for everyone who misses it. */
+.search:focus-within::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  border-block-end: var(--sneck-stroke-ring) solid var(--sneck-focus);
+}
+
+.content {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.content-page {
+  width: var(--inside);
+  overflow-wrap: anywhere;
+  padding: var(--sneck-space-1) var(--sneck-space-4) var(--sneck-space-4) var(--sneck-space-5);
+}
+
+.content-page:focus-visible {
+  outline-offset: calc(var(--sneck-stroke-ring) * -1);
+}
+
+/* The page got the keyboard by opening, and nobody went there. */
+.content-page[data-quiet]:focus-visible {
+  outline: none;
+}
+
+.foot {
+  flex: none;
+  padding-block-end: var(--sneck-space-5);
+}
+
+.action-bar {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: var(--sneck-window-row);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: start;
+  cursor: default;
+}
+
+.action-bar:focus-visible {
+  outline-offset: calc(var(--sneck-stroke-ring) * -1);
+}
+
+.action-words {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sneck-space-3);
+  width: var(--inside);
+  min-height: var(--sneck-window-row);
+  padding: var(--sneck-space-2) var(--sneck-space-4) var(--sneck-space-2) var(--sneck-space-5);
+  color: var(--sneck-text-on-ink);
+}
+
+.action-words[data-reach="here"] {
+  width: calc(var(--inside) * var(--sneck-reach-here));
+}
+
+.action-words[data-reach="none"],
+.action-words[data-covered] {
+  color: var(--sneck-text);
+}
+
+.action-words[data-danger] {
+  color: var(--sneck-danger);
+}
+
+.action-title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.action-keys {
+  flex: none;
+  font-size: var(--sneck-size-small);
+  line-height: var(--sneck-size-small-line);
+}
+
+/* Exactly one row high, so that it covers the last row and cuts none in half.
+   Its edge is a shadow, because a border would add to that. */
+.note {
+  position: relative;
+  flex: none;
+  align-items: center;
+  width: var(--inside);
+  min-height: var(--sneck-window-row);
+  padding: var(--sneck-space-1) var(--sneck-space-4) var(--sneck-space-1) var(--sneck-space-5);
+  box-shadow: 0 calc(var(--sneck-stroke-thin) * -1) 0 var(--sneck-border-control);
+}
+
+.note-words {
+  font-size: var(--sneck-size-small);
+  line-height: var(--sneck-size-small-line);
+}
+
+.note-detail {
+  color: var(--sneck-text-secondary);
+}
+
+.quiet {
+  color: var(--sneck-text-secondary);
+}
+
+.divider {
+  margin: 0;
+  border: 0;
+  border-block-start: var(--sneck-stroke-thin) solid var(--sneck-border-control);
+}

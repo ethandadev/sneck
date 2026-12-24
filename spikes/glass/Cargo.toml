@@ -1,0 +1,44 @@
+# A test on a real Mac of the glass that the system draws. It has a workspace of
+# its own, so that nothing of the product builds or ships it. The versions are
+# those of the main Cargo.toml and Cargo.lock.
+[workspace]
+
+[package]
+name = "sneck-glass"
+description = "Shows the launcher on the glass of macOS and takes pictures of it"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+
+[build-dependencies]
+tauri-build = "=2.8.1"
+
+[dependencies]
+# Without this feature the program looks for a development server.
+tauri = { version = "=2.13.1", features = ["custom-protocol"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "=0.6.2"
+libc = "=0.2.192"
+objc2 = "=0.6.5"
+objc2-app-kit = "=0.3.2"
+objc2-core-foundation = "=0.3.2"
+objc2-core-graphics = "=0.3.2"
+objc2-foundation = "=0.3.2"
+objc2-quartz-core = "=0.3.2"
+objc2-web-kit = { version = "=0.3.2", default-features = false, features = [
+    "std",
+    "WKPreferences",
+    "WKWebView",
+    "WKWebViewConfiguration",
+    "objc2-app-kit",
+] }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.release]
+strip = "symbols"

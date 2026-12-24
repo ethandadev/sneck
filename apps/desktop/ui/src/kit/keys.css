@@ -1,0 +1,7 @@
+.keys {
+  flex: none;
+  font-family: var(--sneck-font-reading);
+  font-size: var(--sneck-size-small);
+  line-height: var(--sneck-size-small-line);
+  white-space: nowrap;
+}

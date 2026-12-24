@@ -1,0 +1,68 @@
+/* A box that scrolls, and its bar beside it. */
+.scroll {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.scroll > :first-child {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+
+/* What reaches across the line gets its ring on this side of it. */
+.scroll > :is(.rows, .card-facts):focus-visible {
+  outline: none;
+}
+
+.scroll:has(> :is(.rows:not([data-marked]), .card-facts):focus-visible)::after {
+  content: "";
+  position: absolute;
+  z-index: var(--sneck-layer-row);
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: var(--inside);
+  border: var(--sneck-stroke-ring) solid var(--sneck-focus);
+  pointer-events: none;
+}
+
+/* As wide as the room that every page keeps free before the line. */
+.scroll-bar {
+  position: absolute;
+  z-index: var(--sneck-layer-row);
+  inset-block: var(--sneck-space-1);
+  inset-inline-start: calc(var(--inside) - var(--sneck-space-3));
+  width: var(--sneck-space-3);
+}
+
+.scroll-bar[hidden] {
+  display: none;
+}
+
+/* The edge keeps it apart from the solid bar below it. */
+.scroll-thumb {
+  width: var(--sneck-space-2);
+  height: var(--thumb);
+  border: var(--sneck-stroke-thin) solid var(--sneck-ground-inside);
+  border-radius: var(--sneck-radius-control);
+  background: var(--sneck-text-secondary);
+  transform: translateY(var(--at));
+}
+
+.scroll-bar:hover .scroll-thumb,
+.scroll-bar:active .scroll-thumb {
+  background: var(--sneck-text);
+}
+
+@media (forced-colors: active) {
+  .scroll-thumb {
+    forced-color-adjust: none;
+    border-color: Canvas;
+    background: CanvasText;
+  }
+}

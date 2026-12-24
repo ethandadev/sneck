@@ -4,13 +4,18 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
+    "build:fake": "vite build --mode fake",
+    "preview:fake": "vite preview --mode fake",
     "dev": "vite",
     "test": "vitest run",
+    "test:browser": "playwright test --project=chromium",
+    "test:webkit": "playwright test --project=webkit",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "@fontsource/atkinson-hyperlegible-mono": "catalog:",
     "@fontsource/atkinson-hyperlegible-next": "catalog:",
+    "@sneck/contracts": "workspace:*",
     "@tauri-apps/api": "catalog:",
     "lucide-react": "catalog:",
     "react": "catalog:",

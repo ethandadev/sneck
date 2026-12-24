@@ -1,0 +1,120 @@
+.card-head {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 0 var(--sneck-space-4);
+  align-items: baseline;
+  justify-content: space-between;
+  width: var(--inside);
+  padding: var(--sneck-space-4) var(--sneck-space-4) var(--sneck-space-3) var(--sneck-space-5);
+}
+
+.card-number {
+  color: var(--sneck-text-secondary);
+  font-size: var(--sneck-size-small);
+  line-height: var(--sneck-size-small-line);
+}
+
+.call,
+.card-facts dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sneck-space-3);
+}
+
+.call {
+  width: 100%;
+}
+
+.card-facts dl {
+  width: var(--inside);
+  /* Low, so that a usual card fits without scrolling. */
+  padding: 0 var(--sneck-space-4) var(--sneck-space-2) var(--sneck-space-5);
+}
+
+.card-end {
+  height: var(--sneck-stroke-thin);
+}
+
+.call-fact {
+  display: grid;
+  grid-template-columns: var(--sneck-space-9) minmax(0, 1fr);
+  gap: var(--sneck-space-3);
+}
+
+.call-fact dt {
+  color: var(--sneck-text-secondary);
+}
+
+.call-fact dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.call-source,
+.call-name {
+  color: var(--sneck-text-secondary);
+  font-size: var(--sneck-size-small);
+  line-height: var(--sneck-size-small-line);
+}
+
+.call-targets,
+.call-inputs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sneck-space-2);
+}
+
+.call-target {
+  display: grid;
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto var(--sneck-space-8);
+}
+
+.call-inputs > li:not(.call-send) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--sneck-space-3);
+  align-items: baseline;
+}
+
+.call-send {
+  display: flex;
+  gap: var(--sneck-space-2);
+}
+
+.card-steps li {
+  position: relative;
+}
+
+/* On the other side of the line, beside the step it belongs to, and in the
+   middle there as the arrows are. */
+.card-time {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: calc(100% + var(--sneck-space-4) + var(--sneck-stroke-line));
+  width: var(--sneck-window-outside);
+  text-align: center;
+  color: var(--sneck-text-outside);
+  font-size: var(--sneck-size-note);
+  line-height: var(--sneck-size-body-line);
+  white-space: nowrap;
+}
+
+.card-answer:empty {
+  display: none;
+}
+
+.card-how,
+.card-answer {
+  flex: none;
+  width: var(--inside);
+  padding: 0 var(--sneck-space-4) var(--sneck-space-2) var(--sneck-space-5);
+}
+
+/* In place of the foot, so that a usual card fits without scrolling. */
+.card-how {
+  color: var(--sneck-text-secondary);
+  font-size: var(--sneck-size-small);
+  line-height: var(--sneck-size-small-line);
+}

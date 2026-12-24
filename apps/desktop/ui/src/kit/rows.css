@@ -1,0 +1,171 @@
+.rows {
+  position: relative;
+  overflow-anchor: none;
+  user-select: none;
+}
+
+/* It does nothing, so it never crosses the line. */
+.rows-outline {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: var(--inside);
+  border: var(--sneck-stroke-ring) solid var(--sneck-line);
+  border-radius: var(--sneck-radius-control);
+  background: var(--sneck-ground-hover);
+}
+
+.rows-all {
+  position: relative;
+  height: calc(var(--rows) * var(--sneck-window-row));
+}
+
+.rows-bar,
+.row {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(var(--at) * var(--sneck-window-row));
+  height: var(--sneck-window-row);
+}
+
+.row-content {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+/* As wide as the inside, so that nothing runs over the line. */
+.row-main {
+  display: flex;
+  align-items: center;
+  gap: var(--sneck-space-3);
+  width: var(--inside);
+  min-width: 0;
+  height: 100%;
+  padding-inline: var(--sneck-space-5) var(--sneck-space-4);
+}
+
+.row-picture {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--sneck-icon-size);
+  height: var(--sneck-icon-size);
+  color: var(--sneck-text-secondary);
+}
+
+.row-title,
+.row-subtitle,
+.row-enter-words {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-title {
+  flex: 0 1 auto;
+}
+
+.row-match {
+  font-weight: var(--sneck-weight-strong);
+}
+
+.row-subtitle {
+  flex: 0 4 auto;
+  color: var(--sneck-text-secondary);
+  font-size: var(--sneck-size-small);
+  line-height: var(--sneck-size-small-line);
+}
+
+.row-space {
+  flex: 1;
+}
+
+.row-enter {
+  display: flex;
+  flex: none;
+  max-width: 25%;
+  font-size: var(--sneck-size-small);
+  line-height: var(--sneck-size-small-line);
+  white-space: pre;
+}
+
+/* It keeps its room, so nothing moves when the row is selected. */
+.row-enter[data-hidden] {
+  visibility: hidden;
+}
+
+/* What a short bar covers ends where the bar ends. */
+.row-content[data-reach="here"] .row-main {
+  width: calc(var(--inside) * var(--sneck-reach-here));
+}
+
+.row-content[data-selected]:not([data-reach="none"]) .row-main,
+.row-content[data-selected]:not([data-reach="none"]) .row-picture,
+.row-content[data-selected]:not([data-reach="none"]) .row-subtitle {
+  color: var(--sneck-text-on-ink);
+}
+
+.row-content[data-selected][data-tone="danger"] .row-main,
+.row-content[data-tone="danger"] .row-title,
+.row-content[data-tone="danger"] .row-picture {
+  color: var(--sneck-danger);
+}
+
+/* The one action whose bar has no length. Only its tip is there. */
+.row-content[data-selected][data-reach="none"] .row-title {
+  font-weight: var(--sneck-weight-strong);
+}
+
+.row-outside {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(var(--inside) + var(--sneck-stroke-line));
+  display: grid;
+  place-items: center;
+  width: var(--sneck-window-outside);
+}
+
+.row-number {
+  position: absolute;
+  inset-inline-start: 0;
+  display: grid;
+  place-items: center;
+  width: var(--sneck-space-5);
+  height: 100%;
+  color: var(--sneck-text-secondary);
+  font-size: var(--sneck-size-small);
+}
+
+.row-content[data-selected]:not([data-reach="none"]) .row-number {
+  color: var(--sneck-text-on-ink);
+}
+
+.row-heading {
+  display: flex;
+  align-items: end;
+  gap: var(--sneck-space-2);
+  padding: 0 calc(var(--sneck-window-outside) + var(--sneck-space-4)) var(--sneck-space-2)
+    var(--sneck-space-5);
+  color: var(--sneck-text-secondary);
+  font-size: var(--sneck-size-small);
+  line-height: var(--sneck-size-small-line);
+}
+
+.row-heading-title {
+  overflow: hidden;
+  color: var(--sneck-text);
+  font-weight: var(--sneck-weight-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Words get a background of their own in the contrast themes. Icons do not. */
+@media (forced-colors: active) {
+  .row-content[data-selected]:not([data-reach="none"], [data-tone="danger"]) .row-picture {
+    forced-color-adjust: none;
+    color: HighlightText;
+  }
+}
