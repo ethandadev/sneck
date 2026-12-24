@@ -245,6 +245,8 @@ fn splits_words_at_capitals() {
     assert_eq!(snake("MP3s 3D"), "mp3s_3d");
     assert_eq!(snake("parseURLs"), "parse_urls");
     assert_eq!(snake("userIDs"), "user_ids");
+    assert_eq!(snake("userIDIsSet"), "user_id_is_set");
+    assert_eq!(snake("XMLAsText"), "xml_as_text");
     assert_eq!(snake("AClass"), "a_class");
     assert_eq!(snake("don't stop"), "dont_stop");
     assert_eq!(
