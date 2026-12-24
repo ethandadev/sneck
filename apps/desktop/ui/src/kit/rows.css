@@ -13,9 +13,12 @@
   outline-offset: calc(var(--sneck-stroke-ring) * -1);
 }
 
+/* It does nothing, so it never crosses the line. */
 .rows-outline {
   position: absolute;
-  inset: 0;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: var(--inside);
   border: var(--sneck-stroke-ring) solid var(--sneck-line);
   border-radius: var(--sneck-radius-control);
   background: var(--sneck-ground-hover);

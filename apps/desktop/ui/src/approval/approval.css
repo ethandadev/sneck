@@ -130,7 +130,9 @@
   padding: 0 var(--sneck-space-4) var(--sneck-space-2) var(--sneck-space-5);
 }
 
+/* As low as it can be, so that a usual card still fits without scrolling. */
 .card-how {
+  padding-block-end: var(--sneck-space-1);
   color: var(--sneck-text-secondary);
   font-size: var(--sneck-size-small);
   line-height: var(--sneck-size-small-line);

@@ -15,7 +15,14 @@ import type { SettingsModel } from "./settings";
 
 type Section = "look" | "search" | "clipboard";
 
-const sections: { id: Section; title: string; icon: LucideIcon; keys: (keyof Settings)[] }[] = [
+interface SectionInfo {
+  id: Section;
+  title: string;
+  icon: LucideIcon;
+  keys: (keyof Settings)[];
+}
+
+const sections: SectionInfo[] = [
   { id: "look", title: "Look", icon: SunMoon, keys: ["look.theme"] },
   { id: "search", title: "Search", icon: Search, keys: ["search.funny-actions"] },
   {
@@ -40,27 +47,14 @@ export function SettingsPage({ model }: { model: SettingsModel }) {
     <div className="settings">
       <nav className="settings-nav" aria-label="Settings" data-part>
         <ul>
-          {sections.map(({ id, title: name, icon, keys }) => (
-            <li key={id}>
-              <button
-                type="button"
-                tabIndex={0}
-                className="settings-link"
-                aria-current={id === open ? "page" : undefined}
-                onClick={() => setOpen(id)}
-              >
-                {/* The warning takes the place of the icon, so the name never
-                    gets narrower and breaks. */}
-                {keys.some((key) => model.problems[key] || model.failed.has(key)) ? (
-                  <span className="settings-wrong">
-                    <Icon of={CircleAlert} />
-                    <span className="unseen">Something is wrong here: </span>
-                  </span>
-                ) : (
-                  <Icon of={icon} />
-                )}
-                <span className="settings-name">{name}</span>
-              </button>
+          {sections.map((section) => (
+            <li key={section.id}>
+              <SectionLink
+                section={section}
+                isOpen={section.id === open}
+                isWrong={section.keys.some((key) => model.problems[key] || model.failed.has(key))}
+                onOpen={() => setOpen(section.id)}
+              />
             </li>
           ))}
         </ul>
@@ -90,6 +84,38 @@ export function SettingsPage({ model }: { model: SettingsModel }) {
   );
 }
 
+function SectionLink({
+  section: { title, icon },
+  isOpen,
+  isWrong,
+  onOpen,
+}: {
+  section: SectionInfo;
+  isOpen: boolean;
+  isWrong: boolean;
+  onOpen: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      tabIndex={0}
+      className="settings-link"
+      aria-current={isOpen ? "page" : undefined}
+      onClick={onOpen}
+    >
+      {/* The warning takes the place of the icon, so the name never gets
+          narrower and breaks. */}
+      <span className={isWrong ? "settings-wrong" : undefined}>
+        <Icon of={isWrong ? CircleAlert : icon} />
+      </span>
+      <span className="settings-name">
+        {title}
+        {isWrong && <span className="unseen">, something is wrong here</span>}
+      </span>
+    </button>
+  );
+}
+
 const themes: { value: ThemeChoice; title: string }[] = [
   { value: "system", title: "Same as the system" },
   { value: "light", title: "Light" },
@@ -105,7 +131,9 @@ function Look({ model }: { model: SettingsModel }) {
             <Select
               {...ids}
               options={themes}
-              value={[model.values["look.theme"] ?? "system"]}
+              // Nothing is chosen while the file says something else, so that
+              // every theme can be picked to replace it.
+              value={model.problems["look.theme"] ? [] : [model.values["look.theme"] ?? "system"]}
               onChoose={(value) => void model.change("look.theme", value as ThemeChoice)}
             />
           )}
@@ -180,6 +208,8 @@ function Megabytes({ model, error }: { model: SettingsModel; error: string | und
   const key = "clipboard.image-megabytes";
   const saved = String(model.values[key] ?? "");
   const [text, setText] = useState(saved);
+  // Passing through the field replaces nothing, also not a damaged value.
+  const [isTyped, setIsTyped] = useState(false);
   const [problem, setProblem] = useState<string>();
   useEffect(() => setText(saved), [saved]);
   const save = () => {
@@ -189,7 +219,10 @@ function Megabytes({ model, error }: { model: SettingsModel; error: string | und
       return;
     }
     setProblem(undefined);
-    if (String(value) !== saved || model.problems[key]) void model.change(key, value);
+    if (isTyped && (String(value) !== saved || model.problems[key])) {
+      void model.change(key, value);
+    }
+    setIsTyped(false);
   };
   return (
     <Field
@@ -205,6 +238,7 @@ function Megabytes({ model, error }: { model: SettingsModel; error: string | und
           inputMode="numeric"
           onChange={(next) => {
             setText(next);
+            setIsTyped(true);
             setProblem(undefined);
           }}
           onLeave={save}
@@ -233,7 +267,7 @@ function Setting({
   const damaged = model.problems[of];
   const error = explained
     ? `${explained.title}. ${explained.detail ?? "Nothing was saved."}`
-    : damaged && `${damaged}. ${repair}`;
+    : damaged && `${sentenceOf(damaged)} ${repair}`;
   return (
     <div className="setting">
       {children(error)}
@@ -244,4 +278,11 @@ function Setting({
       )}
     </div>
   );
+}
+
+/** Our own sentences start with a capital letter. The others come from the
+ * reader of the file, which ends them with a line break. */
+function sentenceOf(problem: string): string {
+  const words = problem.trim().replace(/\.$/, "");
+  return /^\p{Lu}/u.test(words) ? `${words}.` : `The saved value cannot be read: ${words}.`;
 }

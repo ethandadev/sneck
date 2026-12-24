@@ -67,13 +67,15 @@ export function DatePanel({
   const { does, reach } = effectOf(model, action.on_run);
   const known = limitWords(limits, withTime);
   const free = "Leave it empty to go on without a date.";
+  const error = isTold ? problem : undefined;
   return (
     <div ref={box} className="panel panel-date" role="dialog" aria-modal aria-label={action.title}>
       <h2 className="small-title">{action.title}</h2>
       <Field
         label={withTime ? "Date and time" : "Date"}
-        info={known ? `${known}. ${free}` : free}
-        error={isTold ? problem : undefined}
+        // The mistake can be the limits already, and once is enough.
+        info={known && known !== error ? `${known}. ${free}` : free}
+        error={error}
       >
         {(ids) => (
           <DateInput

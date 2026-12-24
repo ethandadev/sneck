@@ -272,10 +272,10 @@ function EntryRow({ entry, selected }: { entry: Entry; selected: boolean }) {
       </span>
       <span className="row-title">{entry.title}</span>
       <span className="row-space" />
-      {entry.keys && <Keys combo={entry.keys} />}
       <span className="row-enter" data-hidden={!selected || undefined}>
         Enter
       </span>
+      {entry.keys && <Keys combo={entry.keys} />}
       {isAction && model.isExtension ? null : isAction ? (
         <span className="menu-sign">
           <ReachSign reach={effectOf(model, entry.on_run).reach} />

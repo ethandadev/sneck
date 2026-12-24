@@ -255,7 +255,10 @@ function settingsWindow({ scene, system }: Wish): FakeCore {
   } satisfies Settings;
   const problems: { [key: string]: string } =
     scene === "file-problem"
-      ? { "clipboard.keep": "This is neither true nor false, so nothing is kept" }
+      ? {
+          "clipboard.keep": "This is neither true nor false, so nothing is kept",
+          "look.theme": "unknown variant `blue`, expected one of `system`, `light`, `dark`\n",
+        }
       : {};
   let reads = 0;
   core.isUnreachable = scene === "unreachable";

@@ -16,6 +16,9 @@ import {
 } from "./dates";
 import { filterRanked } from "./match";
 
+/** With what keeps a date on one line. */
+const whole = (words: string) => words.replaceAll("-", "-\u2060");
+
 describe("dates", () => {
   test("reads only days that exist", () => {
     expect(readDate("2028-02-29")).toEqual({ day: { year: 2028, month: 2, day: 29 } });
@@ -60,7 +63,7 @@ describe("the limits of a date", () => {
       true,
     ]);
     expect(readTyped("2026-12-23", "13:59", true, limits)).toEqual({
-      problem: "Pick a date from 2026-12-23 14:00 to 2027-01-10",
+      problem: whole("Pick a date from 2026-12-23 14:00 to 2027-01-10"),
     });
     expect(readTyped("2026-12-23", "14:00", true, limits)).toEqual({ value: "2026-12-23T14:00" });
     expect(readTyped("2027-01-10", "23:59", true, limits)).toEqual({ value: "2027-01-10T23:59" });
@@ -75,8 +78,12 @@ describe("the limits of a date", () => {
 
   test("says only the limits that are there", () => {
     expect(limitWords({}, true)).toBeUndefined();
-    expect(limitWords({ earliest: "2026-12-23T14:00" }, false)).toBe("Pick a date from 2026-12-23 on");
-    expect(limitWords({ latest: "2027-01-10" }, true)).toBe("Pick a date up to 2027-01-10");
+    expect(limitWords({ earliest: "2026-12-23T14:00" }, false)).toBe(
+      whole("Pick a date from 2026-12-23 on"),
+    );
+    expect(limitWords({ latest: "2027-01-10" }, true)).toBe(
+      whole("Pick a date up to 2027-01-10"),
+    );
   });
 
   test("the calendar opens at a day that counts, with a time that counts", () => {

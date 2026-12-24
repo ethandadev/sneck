@@ -37,7 +37,8 @@
   align-items: center;
   gap: var(--sneck-space-2);
   height: 100%;
-  padding-inline: var(--sneck-space-3);
+  /* The bar for scrolling stands at the end. */
+  padding-inline: var(--sneck-space-3) var(--sneck-space-4);
 }
 
 .menu-row[data-selected] {

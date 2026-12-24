@@ -769,6 +769,11 @@
   color: var(--sneck-text);
 }
 
+/* Their middle is the middle of the first line of words. */
+.toast > .message-buttons {
+  margin-block: calc((var(--sneck-size-small-line) - var(--sneck-control-small)) / 2);
+}
+
 .state-line {
   flex: none;
   width: var(--inside);

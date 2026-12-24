@@ -82,7 +82,12 @@ export function isOutside(date: string, { earliest, latest }: Limits): boolean {
 
 /** The limits as a sentence, or nothing if there are none. */
 export function limitWords({ earliest, latest }: Limits, withTime: boolean): string | undefined {
-  const words = (limit: string) => limit.slice(0, withTime ? undefined : 10).replace("T", " ");
+  // The joiner after a hyphen keeps a date on one line.
+  const words = (limit: string) =>
+    limit
+      .slice(0, withTime ? undefined : 10)
+      .replace("T", " ")
+      .replaceAll("-", "-\u2060");
   if (earliest && latest) return `Pick a date from ${words(earliest)} to ${words(latest)}`;
   if (earliest) return `Pick a date from ${words(earliest)} on`;
   return latest ? `Pick a date up to ${words(latest)}` : undefined;

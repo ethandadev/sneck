@@ -676,6 +676,26 @@ test("a theme is chosen with the keyboard and only a change is saved", async ({ 
   await expect(page.getByLabel("Theme")).toBeFocused();
 });
 
+test("a damaged setting is only replaced when the person does it", async ({ browser }) => {
+  const { page } = await open(browser, "settings", "file-problem");
+  await expect(page.getByText(/^The saved value cannot be read: unknown variant/)).toBeVisible();
+  await page.getByLabel("Theme").click();
+  await page.getByRole("option", { name: "Same as the system" }).click();
+  await expect.poll(() => sent(page, "settings.change")).toHaveLength(1);
+  await expect(page.getByText(/^The saved value/)).toHaveCount(0);
+  await button(page, /^Clipboard/).click();
+  await expect(page.getByLabel("Remember what I copy")).not.toBeChecked();
+  await expect(page.getByText(/Tick the box to keep what you copy/)).toBeVisible();
+  // Going through the field with the number saves nothing.
+  await page.getByLabel(/^Room for/).focus();
+  await page.keyboard.press("Tab");
+  await settle(page);
+  expect(await sent(page, "settings.change")).toHaveLength(1);
+  await page.getByLabel("Remember what I copy").check();
+  await expect.poll(() => sent(page, "settings.change")).toHaveLength(2);
+  await expect(page.getByText(/something is wrong here/)).toHaveCount(0);
+});
+
 test.describe("motion", () => {
   /** What moves right now, apart from the sign of something that goes on. */
   const moving = (page: Page) =>

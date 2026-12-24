@@ -34,7 +34,6 @@
 }
 
 .settings-wrong {
-  display: grid;
   color: var(--sneck-danger);
 }
 
