@@ -148,7 +148,7 @@ mod tests {
         assert_eq!(
             outcome.facts(),
             [
-                "not proved because awake when it came due",
+                "because awake when it came due",
                 "seen once",
                 "asleep seconds 60"
             ]

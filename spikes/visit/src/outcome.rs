@@ -158,7 +158,7 @@ impl Outcome {
 
     /// A test that did not see what it is about, and why.
     pub fn not_proved(why: &'static str) -> Self {
-        Self::new(Verdict::NotProved).with("not proved because", why)
+        Self::new(Verdict::NotProved).with("because", why)
     }
 
     /// Takes a pass back, because something the test needs was not seen. A result
@@ -168,7 +168,7 @@ impl Outcome {
             return self;
         }
         self.verdict = Verdict::NotProved;
-        self.with("not proved because", why)
+        self.with("because", why)
     }
 
     /// Something went wrong, whatever else the test found.
@@ -237,7 +237,7 @@ mod tests {
         assert_eq!(doubted(true).verdict, Verdict::NotProved);
         assert_eq!(doubted(false), Outcome::passed_if(false));
         assert_eq!(doubted(true).failed().verdict, Verdict::Fail);
-        assert_eq!(doubted(true).facts(), ["not proved because nobody looked"]);
+        assert_eq!(doubted(true).facts(), ["because nobody looked"]);
     }
 
     #[test]

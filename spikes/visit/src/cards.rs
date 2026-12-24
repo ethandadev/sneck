@@ -436,9 +436,13 @@ pub fn problem(test: Test, outcome: &Outcome) -> Card {
             Tone::Warning,
         ),
     };
+    let mut found = outcome.facts().join(", ");
+    if let Some(first) = found.get_mut(..1) {
+        first.make_ascii_uppercase();
+    }
     Card::new(format!("{}: {word}", test.name()))
         .text(text)
-        .note(tone, outcome.facts().join(", "))
+        .note(tone, found)
         .button(Press::Next, "Next test")
         .button(Press::Again, "Repeat")
 }
@@ -492,6 +496,9 @@ pub fn all(system: System) -> Vec<Card> {
             seen_question(),
         ]);
     }
+    if system == System::Windows {
+        cards.push(updated_by_itself());
+    }
     for test in [
         Test::Browser,
         Test::FullScreen,
@@ -528,7 +535,6 @@ pub fn all(system: System) -> Vec<Card> {
         look_for_notification(),
         seen_notification(),
         update(system),
-        updated_by_itself(),
         problem(Test::Terminal, &failed),
         problem(Test::Reminder, &not_proved),
         problem(Test::Overlay, &Outcome::stopped("the windows did not open")),
@@ -601,7 +607,9 @@ mod tests {
             &Outcome::not_proved("awake when it came due"),
         );
         assert_eq!(card.title, "Notification, short sleep: not proved");
-        assert_eq!(card.note.unwrap().tone, Tone::Warning);
+        let note = card.note.unwrap();
+        assert_eq!(note.tone, Tone::Warning);
+        assert_eq!(note.text, "Because awake when it came due");
         let card = problem(
             Test::Reminder,
             &Outcome::passed_if(false).with("seen", "never"),
