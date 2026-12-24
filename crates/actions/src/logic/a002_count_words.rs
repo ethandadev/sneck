@@ -394,22 +394,31 @@ fn parts_with_links(text: &str) -> Vec<Range<usize>> {
     parts
 }
 
-/// Ends a host at every colon and bracket if there are more than eight. Behind a
-/// host without a scheme only a port can follow, so that is something else.
+/// Ends a host at every colon and bracket if it has more than eleven. Behind a
+/// host without a scheme only an address and a port can follow, as in the log of
+/// a mail server: mail.example.com[2001:db8:1:2:3:4:5:6]:25: has eleven.
 ///
 /// The finder reads on behind each of them and starts again at the next name.
 /// For one long line of readings such as 0.5:1.5:2.5 that would take minutes.
 /// None of the new characters can be in a host, and in a path they mean the same
-/// to the finder as the old ones.
-fn without_endless_hosts(text: &str) -> String {
-    text.split_inclusive(|c| !can_be_in_host(c))
+/// to the finder as the old ones. But there it looks for pairs, and one bracket
+/// of a pair can be outside the host, so all brackets in the text change.
+fn without_endless_hosts(text: &str) -> Cow<'_, str> {
+    let is_endless = |run: &str| run.matches([':', '[', ']']).nth(11).is_some();
+    let runs = || text.split_inclusive(|c| !can_be_in_host(c));
+    if !runs().any(is_endless) {
+        return Cow::Borrowed(text);
+    }
+    let text: String = runs()
         .map(|run| {
-            if run.matches([':', '[', ']']).nth(8).is_none() {
-                return Cow::Borrowed(run);
+            if is_endless(run) {
+                Cow::Owned(run.replace(':', ";"))
+            } else {
+                Cow::Borrowed(run)
             }
-            Cow::Owned(run.replace(':', ";").replace('[', "{").replace(']', "}"))
         })
-        .collect()
+        .collect();
+    Cow::Owned(text.replace('[', "{").replace(']', "}"))
 }
 
 /// What the finder accepts in a host with a port, also in an IPv6 address.
@@ -638,7 +647,16 @@ mod tests {
     #[test]
     fn a_link_without_a_scheme_can_have_colons_and_brackets() {
         let long = "example.com:80/".to_owned() + &"a:b[c-d]".repeat(100);
-        for text in ["main.rs:42:10", "example.com:80/a:b[c-d]", &long] {
+        for text in [
+            "main.rs:42:10",
+            "example.com:80/a:b[c-d]",
+            &long,
+            "example.com/x?a[b_c][d][e][f][g][h][i]=1-2",
+            "example.com/[b/c]:1:2:3:4:5:6:7:8:9:10:11:12-x",
+            "example.com/[1:2:3:4:5:6:7:8:9:10:11:12/b-c]-x",
+            "mail.example.com[2001:db8:1:2:3:4:5:6]:25",
+            "mail.example.com[2001:db8:1:2:3:4:5:6]:25:",
+        ] {
             assert_eq!(count(text).words, 1, "{text}");
         }
     }
@@ -655,6 +673,8 @@ mod tests {
             ("", "a.1[%]", 2),
             ("1a://", "0.5:1.5:", 2),
             ("a.com_/", "0.5:1.5:", 2),
+            ("", "用户.a:", 2),
+            ("", "a-b.1:", 2),
         ] {
             let units = 500_000 / unit.len();
             let text = start.to_owned() + &unit.repeat(units);
