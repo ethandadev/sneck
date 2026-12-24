@@ -53,7 +53,7 @@ pub const CLIPBOARD_KEEP: Setting<bool> = Setting {
     default: || true,
     read: |value, _| match value.as_bool() {
         Some(value) => Reading::fine(value),
-        None => Reading::bad(false, "This is neither true nor false, so nothing is kept"),
+        None => Reading::bad(false, "The saved value cannot be read, so nothing is kept."),
     },
 };
 

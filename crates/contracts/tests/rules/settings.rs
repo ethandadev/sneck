@@ -48,7 +48,10 @@ fn a_value_that_cannot_be_used_gives_the_safe_side_and_stays() {
     let file = Document::parse(FILE).unwrap();
     let reading = file.get(&CLIPBOARD_KEEP);
     assert!(!reading.value);
-    assert!(reading.problem.is_some());
+    assert_eq!(
+        reading.problem.as_deref(),
+        Some("The saved value cannot be read, so nothing is kept.")
+    );
     assert!(file.to_text().contains("keep = \"maybe\""));
 
     let skipped = file.get(&CLIPBOARD_SKIPPED_APPS);
