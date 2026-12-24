@@ -348,10 +348,14 @@ const cards: { [scene: string]: () => ApprovalCard } = {
     ),
 };
 
+export function makeCard(scene: string): ApprovalCard {
+  return (cards[scene] ?? cards.usual)?.() as ApprovalCard;
+}
+
 function approvalWindow({ scene }: Wish): FakeCore {
   const core = new FakeCore("approval-window");
   core.isUnreachable = scene === "unreachable";
-  const shown = (cards[scene] ?? cards.usual)?.() as ApprovalCard;
+  const shown = makeCard(scene);
   const guard = cardGuard(shown.question.call.risk === "destroy");
   core.hear("approval.shown", () => guard.shown());
   core.hear("approval.hold", ({ held }) => guard.held(held));

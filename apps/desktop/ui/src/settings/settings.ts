@@ -12,11 +12,12 @@ export class SettingsModel {
   values: Partial<Settings> = {};
   /** What is wrong in the file, by key. */
   problems: { [key: string]: string | undefined } = {};
-  readonly saving = new Set<Key>();
+  readonly saving = new Map<Key, { value: Settings[Key] }>();
   /** Changes that did not work, with a way to try them again. */
   readonly failed = new Map<Key, { problem: Problem; retry: () => void }>();
   readonly #peer: Peer;
   readonly #watchers = new Set<() => void>();
+  #saved: Partial<Settings> = {};
   #version = 0;
   #isStarted = false;
 
@@ -50,25 +51,36 @@ export class SettingsModel {
   /** Shows the new value at once and brings the old one back if it could not
    * be saved. */
   async change<K extends Key>(key: K, value: Settings[K]): Promise<void> {
-    const before = this.values[key];
-    this.values = { ...this.values, [key]: value };
+    const change = { value };
+    this.saving.set(key, change);
     this.failed.delete(key);
-    this.saving.add(key);
-    this.#changed();
+    this.#combine();
+    // A newer change of the same setting decides about it alone.
+    const isNewest = () => this.saving.get(key) === change;
     try {
-      this.#take(await this.#peer.request("settings.change", { key, value: value as Json }));
+      const all = await this.#peer.request("settings.change", { key, value: value as Json });
+      if (isNewest()) this.saving.delete(key);
+      this.#take(all);
     } catch (error) {
-      this.values = { ...this.values, [key]: before };
+      if (!isNewest()) return;
+      this.saving.delete(key);
       const retry = () => void this.change(key, value);
       this.failed.set(key, { problem: problemOf(error), retry });
+      this.#combine();
     }
-    this.saving.delete(key);
-    this.#changed();
   }
 
   #take({ values, problems }: AllSettings): void {
-    this.values = values as Partial<Settings>;
+    this.#saved = values as Partial<Settings>;
     this.problems = problems;
+    this.#combine();
+  }
+
+  /** Shows what is saved, and over it what is being saved. */
+  #combine(): void {
+    const changes = [...this.saving].map(([key, { value }]) => [key, value]);
+    this.values = { ...this.#saved, ...Object.fromEntries(changes) };
+    this.#changed();
   }
 
   #changed(): void {

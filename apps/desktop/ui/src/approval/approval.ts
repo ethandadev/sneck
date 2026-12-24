@@ -33,6 +33,8 @@ export class Approval {
   constructor(link: Link) {
     this.#peer = new Peer(link);
     this.#peer.on("approval.show", ({ card }) => {
+      // The time of the card before must not run out for this one.
+      clearTimeout(this.#timer);
       this.card = card;
       this.isOver = false;
       this.isTaken = false;
