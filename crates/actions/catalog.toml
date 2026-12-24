@@ -3,7 +3,8 @@
 # to do. Enter runs the first operation.
 #
 # An operation is `planned`, and hidden, until its handler and its test exist. Then it becomes
-# `ready`. tests/registry.rs checks everything here.
+# `ready`. The name of its test starts with its id, such as `hash_file_reads_in_pieces` for
+# `hash-file`. tests/registry checks everything here.
 
 [[action]]
 number = 1
@@ -3192,7 +3193,10 @@ id = "export"
 title = "Export as CSV"
 risk = "change"
 reads = ["saved", "file-names"]
-permissions = [{ permission = "files-and-folders", optional = true }]
+permissions = [
+  { permission = "automation-finder", optional = true },
+  { permission = "files-and-folders", optional = true },
+]
 ai = "always-asks"
 ai_description = "Saves the tracked time as a new CSV file. Never overwrites."
 timeout_ms = 15000
@@ -3202,6 +3206,7 @@ state = "planned"
 name = "folder"
 label = "Folder"
 accepts = { kind = "files", folders = true, most = 1 }
+fill_from = ["front-folder"]
 
 [[action.operations.input]]
 name = "name"
@@ -3537,7 +3542,10 @@ id = "save"
 title = "Save as a file"
 risk = "change"
 reads = ["file-names"]
-permissions = [{ permission = "files-and-folders", optional = true }]
+permissions = [
+  { permission = "automation-finder", optional = true },
+  { permission = "files-and-folders", optional = true },
+]
 ai = "always-asks"
 ai_description = "Saves a text or a link as a QR code in a new PNG or SVG file."
 timeout_ms = 15000
@@ -3561,6 +3569,7 @@ default = "png"
 name = "folder"
 label = "Folder"
 accepts = { kind = "files", folders = true, most = 1 }
+fill_from = ["front-folder"]
 
 [[action.operations.input]]
 name = "name"
