@@ -48,8 +48,9 @@ pub struct Alias {
 pub struct QuickLink {
     pub title: String,
     /// `{text}` in it stands for what is typed after the title, which goes in
-    /// percent-encoded. `LinkKind::of` the finished link says whether the person
-    /// may open it and how far that reaches.
+    /// percent-encoded. `LinkKind::of_template` says whether it can work at all,
+    /// and `LinkKind::of` the finished link whether the person may open it and how
+    /// far that reaches.
     pub link: String,
     /// The app that opens it. The usual one does if this computer does not have
     /// it, because the file can come from another computer.

@@ -14,7 +14,7 @@ use crate::capability::{
     Power, PowerEvent, ProcessInfo, ProcessLoad, Processes, RecognizedText, Rect, RunningApp,
     Screen, ScreenCapture, Secret, SecretName, SecretStore, Selected, Selection, SessionEnd,
     SleepStart, SoundDevice, Sounds, Speech, SpeechRequest, StopHow, SystemIndex, TextRecognition,
-    Themes, Trash, TrashSummary, Voice, WindowInfo, Windows, is_link_file, is_local_path,
+    Themes, Trash, TrashSummary, Voice, WindowInfo, Windows, is_local_path, is_moment_name,
 };
 use crate::clock::Clock;
 use crate::names::{AppId, DeviceName, RecordId};
@@ -40,6 +40,8 @@ pub(super) struct Guard<'a> {
     pub running: Option<Running>,
 }
 
+const ELSEWHERE: &str = "touch anything that is not on this computer";
+
 /// The call that `execute` got.
 pub(super) struct Running {
     pub call: CheckedCall,
@@ -48,7 +50,13 @@ pub(super) struct Running {
     /// The files that it made, moved or changed so far. It may write to them,
     /// rename them and put them in the trash, although the person never saw them,
     /// because each came out of one that it may touch. It may not open them.
-    pub made: Mutex<Vec<Target>>,
+    pub made: Mutex<Vec<Made>>,
+}
+
+pub(super) struct Made {
+    now: Target,
+    /// The target of the call that it was before, or nothing for a new file.
+    from: Option<Target>,
 }
 
 /// What a method does.
@@ -57,6 +65,9 @@ enum Need<'a> {
     Nothing,
     /// The entry has to name this source, and while a call runs, the call too.
     Reads(ReadSource),
+    /// The same, and it asks the system about these paths, so they are on this
+    /// computer.
+    ReadsAt(ReadSource, Vec<&'a str>),
     /// Reads, and takes over the screen for it or lets the system ask for a
     /// permission. That needs a person who just pressed something.
     Interrupts(ReadSource),
@@ -78,29 +89,45 @@ enum Need<'a> {
 
 /// Something that a method acts on, and how the call has to name it.
 enum Thing<'a> {
-    /// By this target, with the same facts, or as a file that the call made.
+    /// By this target, with the same facts.
     Same(Target),
+    /// The same for a file, or it is one that the call made.
+    File(&'a FileInfo),
     /// By this id, for a method that knows no facts.
     Named(TargetKind, String),
     /// As anything of this kind, for a method that does not say what it acts on.
     Any(TargetKind),
     /// By its full path, and it is on this computer.
     Path(&'a str),
-    /// The same for something that opens. A model gets no file whose target
-    /// nobody sees.
+    /// The same for something that opens, and the call says so.
     Opened(&'a str),
     /// By the full path that it will have, or by the folder it goes into.
     New(&'a str),
-    /// A file that is named or that the call made, and gets this name in the
-    /// same folder.
+    /// This file, together with the name that it gets in the same folder.
     Renamed(&'a FileInfo, &'a str),
     /// Not at all, because the system does not say what it is.
     Unknown,
 }
 
-use Thing::{Any, Named, New, Opened, Path, Renamed, Same, Unknown};
+use Thing::{Any, File, Named, New, Opened, Path, Renamed, Same, Unknown};
 
 impl<'a> Need<'a> {
+    /// Asks about a file, a folder or a link.
+    fn asks_about(source: ReadSource, what: &'a OpenTarget) -> Self {
+        match what {
+            OpenTarget::Link(_) => Self::Reads(source),
+            OpenTarget::Path(path) => Self::ReadsAt(source, vec![path]),
+        }
+    }
+
+    fn searches(query: &'a IndexQuery) -> Self {
+        let source = match query.contents {
+            true => ReadSource::Files,
+            false => ReadSource::FileNames,
+        };
+        Self::ReadsAt(source, query.folders.iter().map(String::as_str).collect())
+    }
+
     fn reads(source: ReadSource, may_ask: MayAsk) -> Self {
         match may_ask {
             MayAsk::Yes => Self::Interrupts(source),
@@ -147,38 +174,60 @@ impl Running {
         notes.any(|note| note.from.covers(source))
     }
 
+    /// The target of the call that this file is or came from, or `Made::from` if
+    /// the call made it. Nothing for a file that it has no part in.
+    fn origin(&self, file: &FileInfo) -> Option<Option<Target>> {
+        let file = file.target();
+        if let Some(named) = self.call.targets.iter().find(|target| target.is(&file)) {
+            return Some(Some(named.clone()));
+        }
+        let made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
+        let found = made.iter().find(|made| made.now.is(&file));
+        found.map(|made| made.from.clone())
+    }
+
     fn names(&self, thing: &Thing) -> bool {
         let any = |fits: &dyn Fn(&Target) -> bool| self.call.targets.iter().any(fits);
         let named = |kind, id: &str| any(&|target| target.kind == kind && target.id == id);
-        let same = |thing: &Target| {
-            let is_it = |target: &Target| {
-                (target.kind, &target.id, &target.facts) == (thing.kind, &thing.id, &thing.facts)
-            };
-            let made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
-            any(&is_it) || made.iter().any(is_it)
-        };
+        let is_at = |target: &Target, path: &str| target.is_a_file() && target.id == path;
         match thing {
-            Same(target) => same(target),
+            _ if !thing.is_on_this_computer() => false,
+            Same(thing) => any(&|target| target.is(thing)),
+            File(file) => self.origin(file).is_some(),
             Named(kind, id) => named(*kind, id),
             Any(kind) => any(&|target| target.kind == *kind),
-            Opened(path) if is_link_file(path) && *self.call.caller() != Caller::Person => false,
-            Path(path) | Opened(path) => {
-                is_local_path(path)
-                    && (named(TargetKind::File, path) || named(TargetKind::Folder, path))
-            }
+            Path(path) => any(&|target| is_at(target, path)),
+            Opened(path) => any(&|target| is_at(target, path) && target.opens()),
             New(path) => {
                 let is_its_folder = |target: &Target| {
                     target.kind == TargetKind::Folder
                         && target.id.trim_end_matches(['/', '\\']) == folder_of(path)
                 };
-                is_local_path(path) && (named(TargetKind::File, path) || any(&is_its_folder))
+                named(TargetKind::File, path) || any(&is_its_folder)
             }
+            Renamed(file, name) => match self.origin(file) {
+                Some(Some(target)) => target
+                    .new_name()
+                    .is_some_and(|new| new == *name || is_moment_name(name, &file.path)),
+                Some(None) => any(&|target| is_at(target, &renamed(&file.path, name))),
+                None => false,
+            },
+            Unknown => false,
+        }
+    }
+}
+
+impl Thing<'_> {
+    /// True for what has no path.
+    fn is_on_this_computer(&self) -> bool {
+        match self {
+            File(file) => is_local_path(&file.path),
+            Path(path) | Opened(path) | New(path) => is_local_path(path),
             Renamed(file, name) => {
                 let is_plain = !name.is_empty() && !name.contains(['/', '\\']);
-                let path = format!("{}/{name}", folder_of(&file.path));
-                same(&file.target()) && is_plain && is_local_path(&path)
+                is_plain && is_local_path(&file.path) && is_local_path(&renamed(&file.path, name))
             }
-            Unknown => false,
+            Same(_) | Named(..) | Any(_) | Unknown => true,
         }
     }
 }
@@ -187,6 +236,12 @@ impl Running {
 fn folder_of(path: &str) -> &str {
     path.rsplit_once(['/', '\\'])
         .map_or("", |(folder, _)| folder)
+}
+
+/// The path of a file after it got this name in the same folder.
+fn renamed(path: &str, name: &str) -> String {
+    let folder = path.len() - path.rsplit(['/', '\\']).next().unwrap_or(path).len();
+    format!("{}{name}", &path[..folder])
 }
 
 impl Guard<'_> {
@@ -210,6 +265,9 @@ impl Guard<'_> {
         match need {
             Need::Nothing => true,
             Need::Reads(source) => self.may_read(*source),
+            Need::ReadsAt(source, paths) => {
+                self.may_read(*source) && paths.iter().all(|path| is_local_path(path))
+            }
             Need::Interrupts(source) => self.may_read(*source) && pressed && self.open().is_some(),
             Need::Copies => {
                 let for_the_input = self.running.is_none() && self.caller == Caller::Person;
@@ -230,7 +288,9 @@ impl Guard<'_> {
 
     fn refusal(&self, need: &Need) -> String {
         let what = match need {
-            Need::Reads(source) | Need::Interrupts(source) if !self.may_read(*source) => {
+            Need::Reads(source) | Need::ReadsAt(source, _) | Need::Interrupts(source)
+                if !self.may_read(*source) =>
+            {
                 let why = match self.declares(*source) {
                     true => ", which its call does not say",
                     false => "",
@@ -238,12 +298,12 @@ impl Guard<'_> {
                 return format!("{} may not read {source:?}{why}", self.spec.id);
             }
             Need::Nothing | Need::Reads(_) => "do this".to_owned(),
+            Need::ReadsAt(..) => ELSEWHERE.to_owned(),
             Need::Interrupts(source) => format!("interrupt the person to read {source:?}"),
             Need::Copies => "copy in another app".to_owned(),
             Need::Shows => "show anything".to_owned(),
             Need::Keeps => "add this to what is saved".to_owned(),
-            Need::Acts(Risk::Destroy, _) => "destroy what its call does not name".to_owned(),
-            Need::Acts(..) => "change what its call does not name".to_owned(),
+            Need::Acts(risk, things) => self.missing(*risk, things).to_owned(),
             Need::Launcher => "do what is left to the launcher".to_owned(),
         };
         let step = match self.running {
@@ -252,6 +312,29 @@ impl Guard<'_> {
             Some(_) => "",
         };
         format!("{} may not {what}{step}", self.spec.id)
+    }
+
+    /// The first thing that stands in the way.
+    fn missing(&self, risk: Risk, things: &[Thing]) -> &'static str {
+        let mut missing = things.iter().filter(|thing| match self.open() {
+            Some(running) => !running.names(thing),
+            None => !thing.is_on_this_computer(),
+        });
+        match missing.next() {
+            Some(thing) if !thing.is_on_this_computer() => ELSEWHERE,
+            Some(Opened(path)) if self.names(&Path(path)) => {
+                "open a file, because its call does not say that it opens it"
+            }
+            Some(Renamed(file, _)) if self.names(&File(file)) => {
+                "give a file a name that its call does not say"
+            }
+            _ if risk == Risk::Destroy => "destroy what its call does not name",
+            _ => "change what its call does not name",
+        }
+    }
+
+    fn names(&self, thing: &Thing) -> bool {
+        self.open().is_some_and(|running| running.names(thing))
     }
 
     pub(super) fn front(&self) -> Answer<&Front> {
@@ -263,16 +346,23 @@ impl Guard<'_> {
         }
     }
 
-    /// Lets the running call go on with a file that it just made or changed.
-    fn goes_on_with<'a, T>(&'a self, answer: Later<'a, T>) -> Later<'a, T>
+    /// Lets the running call go on with a file that it just made, or that it
+    /// changed and that was `before`.
+    fn goes_on_with<'a, T>(
+        &'a self,
+        answer: Later<'a, T>,
+        before: Option<&'a FileInfo>,
+    ) -> Later<'a, T>
     where
         T: Clone + Into<Option<FileInfo>> + Send + 'a,
     {
         Box::pin(async move {
             let file = answer.await?;
             if let (Some(running), Some(file)) = (&self.running, file.clone().into()) {
+                let from = before.and_then(|before| running.origin(before)).flatten();
+                let now = file.target();
                 let mut made = running.made.lock().unwrap_or_else(PoisonError::into_inner);
-                made.push(file.target());
+                made.push(Made { now, from });
             }
             Ok(file)
         })
@@ -298,10 +388,10 @@ impl<'a, T: Send + 'a> Refuse for Later<'a, T> {
 /// One line for each method of each capability: what it is and what it needs.
 /// Clippy refuses a method without a line, because it would answer
 /// `Unsupported` to every action. A name at the end of a line is a method of
-/// the guard that the answer goes through.
+/// the guard that the answer goes through, with what else it gets.
 macro_rules! guard {
     ($($trait:ident $part:ident {
-        $($method:ident($($name:ident: $type:ty),*) -> $answer:ty = $need:expr $(, $then:ident)?;)*
+        $($method:ident($($name:ident: $type:ty),*) -> $answer:ty = $need:expr $(, $then:ident($before:expr))?;)*
     })*) => {
         #[deny(clippy::missing_trait_methods)]
         impl Platform for Guard<'_> {
@@ -327,7 +417,7 @@ macro_rules! guard {
                     return Refuse::refuse(self.refusal(&need));
                 }
                 let answer = self.services.platform().$part().$method($($name),*);
-                $(let answer = self.$then(answer);)?
+                $(let answer = self.$then(answer, $before);)?
                 answer
             }
         )*})*
@@ -346,8 +436,8 @@ guard! {
         running() -> Later<'a, Vec<RunningApp>> = Need::Reads(ReadSource::Apps);
         launch(id: &'a AppId) -> Later<'a, ()> = Need::changes([app(id)]);
         open(what: &'a OpenTarget, with: Option<&'a AppId>) -> Later<'a, ()> = Need::opens(what, with);
-        usual_for(what: &'a OpenTarget) -> Later<'a, Option<AppInfo>> = Need::Reads(ReadSource::Apps);
-        that_open(what: &'a OpenTarget) -> Later<'a, Vec<AppInfo>> = Need::Reads(ReadSource::Apps);
+        usual_for(what: &'a OpenTarget) -> Later<'a, Option<AppInfo>> = Need::asks_about(ReadSource::Apps, what);
+        that_open(what: &'a OpenTarget) -> Later<'a, Vec<AppInfo>> = Need::asks_about(ReadSource::Apps, what);
         quit(app: &'a RunningApp) -> Later<'a, CloseResult> = Need::changes([Same(app.target())]);
         processes(app: &'a RunningApp) -> Later<'a, Vec<ProcessInfo>> = Need::Reads(ReadSource::Apps);
         force_quit(app: &'a RunningApp) -> Later<'a, CloseResult> = Need::destroys([Same(app.target())]);
@@ -378,13 +468,13 @@ guard! {
         restart() -> Later<'a, ()> = Need::destroys([Any(TargetKind::App)]);
     }
     Files files {
-        info(path: &'a str) -> Later<'a, Option<FileInfo>> = Need::Reads(ReadSource::FileNames);
-        list(folder: &'a str) -> Later<'a, Vec<FileInfo>> = Need::Reads(ReadSource::FileNames);
-        read(file: &'a FileInfo, start: u64, longest: u32) -> Later<'a, Vec<u8>> = Need::Reads(ReadSource::Files);
-        create(path: &'a str, contents: &'a [u8]) -> Later<'a, FileInfo> = Need::changes([New(path)]), goes_on_with;
-        append(file: &'a FileInfo, contents: &'a [u8]) -> Later<'a, FileInfo> = Need::changes([Same(file.target())]), goes_on_with;
-        cut_end(file: &'a FileInfo, ending: &'a [u8]) -> Later<'a, FileInfo> = Need::changes([Same(file.target())]), goes_on_with;
-        rename(file: &'a FileInfo, name: &'a str) -> Later<'a, FileInfo> = Need::changes([Renamed(file, name)]), goes_on_with;
+        info(path: &'a str) -> Later<'a, Option<FileInfo>> = Need::ReadsAt(ReadSource::FileNames, vec![path]);
+        list(folder: &'a str) -> Later<'a, Vec<FileInfo>> = Need::ReadsAt(ReadSource::FileNames, vec![folder]);
+        read(file: &'a FileInfo, start: u64, longest: u32) -> Later<'a, Vec<u8>> = Need::ReadsAt(ReadSource::Files, vec![&file.path]);
+        create(path: &'a str, contents: &'a [u8]) -> Later<'a, FileInfo> = Need::changes([New(path)]), goes_on_with(None);
+        append(file: &'a FileInfo, contents: &'a [u8]) -> Later<'a, FileInfo> = Need::changes([File(file)]), goes_on_with(Some(file));
+        cut_end(file: &'a FileInfo, ending: &'a [u8]) -> Later<'a, FileInfo> = Need::changes([File(file)]), goes_on_with(Some(file));
+        rename(file: &'a FileInfo, name: &'a str) -> Later<'a, FileInfo> = Need::changes([Renamed(file, name)]), goes_on_with(Some(file));
     }
     Hotkeys hotkeys {
         register(keys: &'a KeyCombo, on_press: OnPress) -> Later<'a, HotkeyId> = Need::Launcher;
@@ -464,7 +554,7 @@ guard! {
         stop() -> Later<'a, ()> = Need::Shows;
     }
     SystemIndex system_index {
-        search(query: IndexQuery, cancel: Cancellation) -> Later<'a, IndexHits> = Need::Reads(if query.contents { ReadSource::Files } else { ReadSource::FileNames });
+        search(query: IndexQuery, cancel: Cancellation) -> Later<'a, IndexHits> = Need::searches(&query);
     }
     TextRecognition text_recognition {
         recognize(image: &'a Bitmap) -> Later<'a, RecognizedText> = Need::Nothing;
@@ -472,8 +562,8 @@ guard! {
     Trash trash {
         summary() -> Later<'a, TrashSummary> = Need::Reads(ReadSource::FileNames);
         empty() -> Later<'a, ()> = Need::destroys([Any(TargetKind::Trash)]);
-        put(file: &'a FileInfo) -> Later<'a, Option<FileInfo>> = Need::changes([Same(file.target())]), goes_on_with;
-        put_back(file: &'a FileInfo, to: &'a str) -> Later<'a, FileInfo> = Need::changes([Same(file.target()), New(to)]), goes_on_with;
+        put(file: &'a FileInfo) -> Later<'a, Option<FileInfo>> = Need::changes([File(file)]), goes_on_with(Some(file));
+        put_back(file: &'a FileInfo, to: &'a str) -> Later<'a, FileInfo> = Need::changes([File(file), Path(to)]), goes_on_with(Some(file));
     }
     Windows windows {
         front() -> Later<'a, Front> = Need::Reads(ReadSource::Apps);
@@ -567,10 +657,10 @@ fn to_change(change: &RecordChange) -> Need<'static> {
     let is_new = change.expected == Some(0);
     let mut record = Vec::new();
     if change.collection.rules().keep == Keep::UntilDeleted && !is_new {
-        let target = Record::target_of(change.collection, &change.id);
+        let id = Record::target_id(change.collection, &change.id);
         record.push(match change.expected {
-            Some(version) => Same(target.fact("version", version)),
-            None => Named(target.kind, target.id),
+            Some(version) => Same(Target::new(TargetKind::Record, id, "").fact("version", version)),
+            None => Named(TargetKind::Record, id),
         });
     }
     match (change.collection, &change.body) {

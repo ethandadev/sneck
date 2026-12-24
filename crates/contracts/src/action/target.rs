@@ -3,7 +3,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::capability::is_link_file;
 use crate::value::Value;
+
+/// Set by `Target::opened`.
+const OPENS: &str = "opens";
+/// Set by `Target::renamed`.
+const NEW_NAME: &str = "new_name";
 
 /// One exact thing that a call touches.
 ///
@@ -15,11 +21,15 @@ pub struct Target {
     /// Tells it apart from others of its kind: a full path, a process id with
     /// its start time, a device id.
     pub id: String,
-    /// The name to show.
+    /// The name to show. Never empty.
     pub name: String,
     /// What must still be true when the call runs, for example the size and
     /// the time of the last change of a file. Whatever the person decides by
     /// has to be here, also when `shown` has a nicer form of it.
+    ///
+    /// On a file or a folder, `opens` and `new_name` say what the call does with
+    /// it. They are part of what gets approved, but they are no facts about the
+    /// file, so nothing compares them. See `Target::opened` and `Target::renamed`.
     pub facts: BTreeMap<String, Value>,
     /// More to show. It is part of what gets approved, but it may differ later
     /// without stopping the call.
@@ -57,11 +67,16 @@ pub enum TargetKind {
 }
 
 impl Target {
+    /// Something without a name, such as a file called " ", shows its id.
     pub fn new(kind: TargetKind, id: impl Into<String>, name: impl Into<String>) -> Self {
+        let (id, mut name) = (id.into(), name.into());
+        if name.trim().is_empty() {
+            name.clone_from(&id);
+        }
         Self {
             kind,
-            id: id.into(),
-            name: name.into(),
+            id,
+            name,
             facts: BTreeMap::new(),
             shown: Vec::new(),
         }
@@ -77,6 +92,54 @@ impl Target {
     pub fn show(mut self, text: impl Into<String>) -> Self {
         self.shown.push(text.into());
         self
+    }
+
+    /// For a file or a folder that the call opens. The guard opens no other, and
+    /// the reach of the call goes by it.
+    #[must_use]
+    pub fn opened(self) -> Self {
+        self.fact(OPENS, true)
+    }
+
+    /// For a file that the call gives this name in the same folder. The card shows
+    /// the name, and the guard gives the file no other.
+    #[must_use]
+    pub fn renamed(self, name: &str) -> Self {
+        self.fact(NEW_NAME, name).show(format!("New name: {name}"))
+    }
+
+    pub(super) fn is_a_file(&self) -> bool {
+        matches!(self.kind, TargetKind::File | TargetKind::Folder)
+    }
+
+    pub(super) fn opens(&self) -> bool {
+        self.is_a_file() && self.facts.get(OPENS) == Some(&Value::Flag(true))
+    }
+
+    pub(super) fn new_name(&self) -> Option<&str> {
+        match self.facts.get(NEW_NAME) {
+            Some(Value::Text(name)) if self.is_a_file() => Some(name),
+            _ => None,
+        }
+    }
+
+    /// The call opens a file that only stands for something else. See
+    /// `is_link_file`.
+    pub(super) fn opens_a_stand_in(&self) -> bool {
+        self.opens() && (is_link_file(&self.id) || self.facts.contains_key("leads_to"))
+    }
+
+    /// The facts without what the call does.
+    pub(super) fn known(&self) -> impl Iterator<Item = (&String, &Value)> {
+        let of_the_call = |name: &str| self.is_a_file() && [OPENS, NEW_NAME].contains(&name);
+        self.facts
+            .iter()
+            .filter(move |(name, _)| !of_the_call(name))
+    }
+
+    /// Whether both are the same thing with the same facts.
+    pub(super) fn is(&self, other: &Self) -> bool {
+        (self.kind, &self.id) == (other.kind, &other.id) && self.known().eq(other.known())
     }
 }
 
@@ -104,9 +167,9 @@ pub enum Difference {
     },
 }
 
-/// Compares targets by kind and id, in any order. The name and what is only
-/// shown do not count. One target stands for one thing, so a second one with
-/// the same id is new.
+/// Compares targets by kind and id, in any order. The name, what is only shown
+/// and what the call does with a file do not count. One target stands for one
+/// thing, so a second one with the same id is new.
 pub fn compare(before: &[Target], now: &[Target]) -> Vec<Change> {
     let change = |target: &Target, what| Change {
         target: target.name.clone(),
@@ -121,9 +184,11 @@ pub fn compare(before: &[Target], now: &[Target]) -> Vec<Change> {
             continue;
         };
         let new = rest.remove(place);
-        let names: BTreeSet<_> = old.facts.keys().chain(new.facts.keys()).collect();
+        let (before, now): (BTreeMap<_, _>, BTreeMap<_, _>) =
+            (old.known().collect(), new.known().collect());
+        let names: BTreeSet<_> = before.keys().chain(now.keys()).copied().collect();
         for name in names {
-            let (before, now) = (old.facts.get(name), new.facts.get(name));
+            let (before, now) = (before.get(name).copied(), now.get(name).copied());
             if before != now {
                 changes.push(change(
                     old,

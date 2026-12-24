@@ -113,7 +113,7 @@ fn pending(call: ResolvedCall) -> PendingApproval {
         step: 1,
         title: "Move things".to_owned(),
         result_goes_to: None,
-        choices: vec![ApprovalChoice::RunAndShow, ApprovalChoice::Skip],
+        choices: CHOICES.to_vec(),
     };
     let id = ApprovalId::fixed("card");
     PendingApproval::new(id, question, &asked(call), after(0)).unwrap()
@@ -194,6 +194,39 @@ fn a_target_that_changed_after_the_approval_stops_the_call() {
     assert_eq!(changes.len(), 2, "one is gone and one is new");
 }
 
+/// One by one, also when the rest is still the same.
+#[test]
+fn the_second_look_covers_every_target() {
+    let granted = || approval().redeem(asked(call()), after(1)).unwrap().call;
+    let targets = call().targets;
+    let wanted: Vec<_> = targets
+        .iter()
+        .map(|target| (target.kind, target.id.clone()))
+        .collect();
+    let told: Vec<_> = granted()
+        .wanted()
+        .map(|(kind, id)| (kind, id.to_owned()))
+        .collect();
+    assert_eq!(told, wanted);
+
+    let another = Target::new(TargetKind::File, "/tmp/c", "c");
+    let mut folder = targets.clone();
+    folder[1].kind = TargetKind::Folder;
+    for now in [
+        Vec::new(),
+        targets[..1].to_vec(),
+        targets[1..].to_vec(),
+        [targets.clone(), vec![another]].concat(),
+        folder,
+    ] {
+        let stopped = granted().recheck(&now);
+        assert!(matches!(stopped, Err(Problem::Changed { .. })), "{now:?}");
+    }
+    let mut backwards = targets;
+    backwards.reverse();
+    assert!(granted().recheck(&backwards).is_ok());
+}
+
 fn destroys() -> ResolvedCall {
     ResolvedCall {
         risk: Risk::Destroy,
@@ -207,7 +240,7 @@ const TICK: Duration = Duration::from_millis(1);
 /// that began before it or in its first moment. The card goes on waiting.
 #[test]
 fn a_card_takes_no_answer_that_began_before_it_was_read() {
-    for choice in [ApprovalChoice::RunAndShow, ApprovalChoice::Skip] {
+    for choice in CHOICES {
         let answer = |card: &mut PendingApproval, press| card.answer(choice, press).unwrap_err();
         let mut card = pending(call());
         for never_shown in [after(0), after(100)] {
@@ -218,6 +251,7 @@ fn a_card_takes_no_answer_that_began_before_it_was_read() {
         for early in [
             after(0),
             after(1),
+            shown_for(Duration::from_millis(100)),
             shown_for(CARD_DEAF - TICK),
             shown_for(CARD_DEAF),
         ] {
@@ -232,20 +266,46 @@ fn a_card_takes_no_answer_that_began_before_it_was_read() {
         assert_eq!(refused, ApprovalError::TooEarly);
 
         let answered = card.answer(choice, tap(after(61))).unwrap();
-        let runs = matches!(answered, Answered::Run(_));
-        assert_eq!(runs, choice == ApprovalChoice::RunAndShow);
+        let expected = match answered {
+            Answered::Run(_) => {
+                choice == ApprovalChoice::RunAndShow || choice == ApprovalChoice::RunAndSend
+            }
+            Answered::Skipped => choice == ApprovalChoice::Skip,
+            Answered::Stopped => choice == ApprovalChoice::Stop,
+        };
+        assert!(expected, "{choice:?}");
         let again = answer(&mut card, tap(after(62)));
         assert_eq!(again, ApprovalError::Missing);
     }
 
-    let mut card = pending(destroys());
-    card.shown(after(1));
-    let early = hold(shown_for(CARD_DEAF - TICK), 10 * HOLD);
-    let refused = card.answer(ApprovalChoice::RunAndShow, early);
-    assert_eq!(refused.unwrap_err(), ApprovalError::TooEarly);
-    let read = hold(shown_for(CARD_DEAF + TICK), HOLD);
-    assert!(card.answer(ApprovalChoice::RunAndShow, read).is_ok());
+    for choice in [ApprovalChoice::RunAndShow, ApprovalChoice::RunAndSend] {
+        let mut card = pending(destroys());
+        card.shown(after(1));
+        let early = hold(shown_for(CARD_DEAF - TICK), 10 * HOLD);
+        let refused = card.answer(choice, early);
+        assert_eq!(refused.unwrap_err(), ApprovalError::TooEarly);
+        for short in [tap(after(9)), hold(after(9), HOLD - TICK)] {
+            let refused = card.answer(choice, short);
+            assert_eq!(refused.unwrap_err(), ApprovalError::HeldTooShort);
+        }
+        let read = hold(shown_for(CARD_DEAF + TICK), HOLD);
+        assert!(card.answer(choice, read).is_ok());
+    }
+    // It takes no hold to leave something alone.
+    for choice in [ApprovalChoice::Skip, ApprovalChoice::Stop] {
+        let mut card = pending(destroys());
+        card.shown(after(1));
+        assert!(card.answer(choice, tap(after(9))).is_ok());
+    }
 }
+
+/// Every answer there is.
+const CHOICES: [ApprovalChoice; 4] = [
+    ApprovalChoice::RunAndShow,
+    ApprovalChoice::RunAndSend,
+    ApprovalChoice::Skip,
+    ApprovalChoice::Stop,
+];
 
 /// The same for what the person started. There the key that prepared the call is
 /// often still down when the call appears.
@@ -254,8 +314,13 @@ fn a_press_answers_only_what_was_already_shown() {
     let start =
         |call, press, shown| UncheckedCall::by_person(started(call), press, shown).map(drop);
     let asks = || call().confirm("Really?");
+    // It changes nothing and still wants an answer.
+    let reads = || ResolvedCall {
+        risk: Risk::Read,
+        ..asks()
+    };
     let shown = Some(after(1));
-    for wants_more in [asks(), destroys()] {
+    for wants_more in [asks(), reads(), destroys()] {
         let refused = start(wants_more.clone(), hold(after(2), HOLD), None);
         assert_eq!(refused, Err(ApprovalError::Missing));
         for early in [after(0), after(1)] {

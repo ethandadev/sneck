@@ -98,7 +98,8 @@ pub struct OperationSpec {
     pub permissions: Vec<PermissionNeed>,
     #[serde(default)]
     pub ai: AiUse,
-    /// Tells the model what the operation does and when to use it.
+    /// Tells the model what the operation does. The card of an operation without
+    /// a `prepare` of its own shows it too, so it is for both.
     #[serde(default)]
     pub ai_description: Option<String>,
     pub timeout_ms: u32,
@@ -141,8 +142,9 @@ pub enum Reach {
     /// a call that opens one can have nothing in `sends`. The bar crosses the
     /// line.
     Outside,
-    /// Code of an extension runs or another app gets a link, and Sneck cannot see
-    /// what that sends. The bar crosses the line as a dashed one.
+    /// Code of an extension runs, another app gets a link, or a file opens that
+    /// only stands for something else, and Sneck cannot see what that sends. The
+    /// bar crosses the line as a dashed one.
     Unseen,
 }
 
@@ -263,7 +265,8 @@ pub enum LauncherWindow {
 }
 
 impl OperationSpec {
-    /// The farthest this operation can reach. One call can stop earlier.
+    /// The farthest this operation can reach. One call can stop earlier, and it
+    /// goes farther only if a file that it opens stands for something else.
     pub fn reach(&self) -> Reach {
         let links = self.opens.iter().map(|kind| kind.reach());
         links.fold(reach(self.risk, !self.sends_to.is_empty()), Reach::max)
@@ -392,6 +395,7 @@ impl Operation {
         if call.operation != self.name || call.risk != spec.risk {
             return Err("it names another operation or another risk".into());
         }
+        has_words(caller, call)?;
         if *caller != Caller::Person && spec.ai == AiUse::No {
             return Err("it is not offered to the AI".into());
         }
@@ -416,7 +420,8 @@ impl Operation {
             return Err("it changes something without naming it".into());
         }
         // Without a fact the second look would have nothing to compare.
-        let bare = call.targets.iter().find(|target| target.facts.is_empty());
+        let is_bare = |target: &&Target| target.known().next().is_none();
+        let bare = call.targets.iter().find(is_bare);
         if let Some(bare) = bare.filter(|_| spec.risk == Risk::Destroy) {
             return Err(format!("it destroys {} without a fact about it", bare.name));
         }
@@ -441,6 +446,15 @@ impl Operation {
                 None => format!("it opens {}, which nobody may open", link.name),
                 Some(_) => format!("it opens {} without saying where that leads", link.name),
             });
+        }
+        let mut opened = call.targets.iter();
+        if let Some(file) = opened.find(|target| target.opens_a_stand_in())
+            && *caller != Caller::Person
+        {
+            return Err(format!(
+                "it opens {}, which only stands for something else, so nobody sees what opens",
+                file.name
+            ));
         }
         if let Some(note) = call
             .reads
@@ -490,6 +504,26 @@ impl Operation {
             None => Ok(()),
         }
     }
+}
+
+/// Whether the card has words for everything it shows. A person who only looks
+/// something up sees the result and no card.
+fn has_words(caller: &Caller, call: &ResolvedCall) -> Result<(), String> {
+    let is_blank = |text: &str| text.trim().is_empty();
+    let has_a_card = *caller != Caller::Person || call.risk != Risk::Read;
+    if has_a_card && is_blank(&call.does) {
+        return Err("it does not say what it does".into());
+    }
+    if call.confirm.as_deref().is_some_and(is_blank) {
+        return Err("it asks an empty question".into());
+    }
+    if let Some(note) = call.reads.iter().find(|note| is_blank(&note.what)) {
+        return Err(format!("it reads {:?} without saying what", note.from));
+    }
+    if let Some(target) = call.targets.iter().find(|target| is_blank(&target.name)) {
+        return Err(format!("it names {} without a name to show", target.id));
+    }
+    Ok(())
 }
 
 pub(super) fn reach(risk: Risk, sends: bool) -> Reach {

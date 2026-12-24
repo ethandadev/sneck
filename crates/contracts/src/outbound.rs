@@ -37,15 +37,22 @@ impl OutboundRequest {
     /// Whether nothing in the path or the headers can lead to another host than
     /// `host`, however the address is put together. The guard and the client
     /// both send nothing else.
+    ///
+    /// The name of a header has only letters, digits and `-`, and its value only
+    /// visible ASCII characters and spaces.
     pub fn stays_with_its_host(&self) -> bool {
         let is_plain = |one: u8| one.is_ascii_graphic() && !b"#\\".contains(&one);
+        let in_a_name = |one: u8| one.is_ascii_alphanumeric() || one == b'-';
+        let in_a_value = |one: u8| one.is_ascii_graphic() || one == b' ';
         self.path.starts_with('/')
             && !self.path.starts_with("//")
             && self.path.bytes().all(is_plain)
-            && !self
-                .headers
-                .iter()
-                .any(|(name, _)| name.trim().eq_ignore_ascii_case("host"))
+            && self.headers.iter().all(|(name, value)| {
+                !name.is_empty()
+                    && name.bytes().all(in_a_name)
+                    && !name.eq_ignore_ascii_case("host")
+                    && value.bytes().all(in_a_value)
+            })
     }
 }
 
@@ -84,18 +91,20 @@ mod tests {
 
     #[test]
     fn a_request_cannot_talk_its_way_to_another_host() {
-        let stays = |path: &str, header: &str| {
+        let sends = |path: &str, (name, value): (&str, &str)| {
+            let headers = [("Accept", "*/*"), (name, value)];
             let request = OutboundRequest {
                 host: HostName::fixed("example.com"),
                 path: path.to_owned(),
                 body: None,
-                headers: vec![(header.to_owned(), "evil.example".to_owned())],
+                headers: headers.map(|(a, b)| (a.to_owned(), b.to_owned())).into(),
                 largest_answer: 0,
             };
             request.stays_with_its_host()
         };
+        let stays = |path: &str| sends(path, ("Accept", "text/html, */*;q=0.8"));
         for path in ["/", "/v1/latest?base=EUR&at=2026-12-23", "/a%20b//c@d:1"] {
-            assert!(stays(path, "Accept"), "{path}");
+            assert!(stays(path), "{path}");
         }
         for path in [
             "",
@@ -110,8 +119,23 @@ mod tests {
             "/a#b",
             "/\u{e4}",
         ] {
-            assert!(!stays(path, "Accept"), "{path:?}");
+            assert!(!stays(path), "{path:?}");
         }
-        assert!(!stays("/", "hOST"));
+        for header in [
+            ("hOST", "evil.example"),
+            ("Host:", "evil.example"),
+            (" Host", "evil.example"),
+            (":authority", "evil.example"),
+            ("X-A\r\nHost", "evil.example"),
+            ("X-A", "1\r\nHost: evil.example"),
+            ("X-A", "1\nHost: evil.example"),
+            // Cut down to one byte, this one is the end of a line.
+            ("X-A", "1\u{10a}Host: evil.example"),
+            ("X-A", "1\0"),
+            ("", "evil.example"),
+            ("X A", "1"),
+        ] {
+            assert!(!sends("/", header), "{header:?}");
+        }
     }
 }

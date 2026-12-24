@@ -29,8 +29,7 @@ pub trait FileManager: Send + Sync {
         unsupported_later()
     }
 
-    /// Shows a file in its folder. The call has it as a target, as for
-    /// `OpenTarget::Path`.
+    /// Shows a file in its folder. The call has its full path as a target.
     fn reveal<'a>(&'a self, _path: &'a str) -> Later<'a, ()> {
         unsupported_later()
     }

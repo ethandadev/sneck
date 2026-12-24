@@ -59,8 +59,46 @@ fn a_value_that_cannot_be_used_gives_the_safe_side_and_stays() {
     assert_eq!(keys.value, (HOTKEY_OPEN.default)());
     assert!(keys.problem.is_some());
 
+    // One app where a list belongs is still an app that somebody wants skipped.
+    let one = Document::parse("clipboard.skipped-apps = \"com.example.bank\"").unwrap();
+    assert!(one.get(&CLIPBOARD_SKIPPED_APPS).problem.is_some());
+
+    let theme = Document::parse("look.theme = 5").unwrap().get(&LOOK_THEME);
+    assert_eq!(theme.value, ThemeChoice::System);
+    assert!(theme.problem.is_some());
+
     let missing = Document::new().get(&CLIPBOARD_KEEP);
     assert_eq!((missing.value, missing.problem), (true, None));
+}
+
+/// The action writes to this file, and a path on a server would already connect
+/// there.
+#[test]
+fn the_notes_file_is_on_this_computer() {
+    let read = |path: &str| {
+        let mut file = Document::new();
+        let set = file.set(&NOTES_FILE, &path.to_owned());
+        let quoted = toml::Value::from(path);
+        let by_hand = Document::parse(&format!("notes.file = {quoted}")).unwrap();
+        let reading = by_hand.get(&NOTES_FILE);
+        assert_eq!(set.is_ok(), reading.problem.is_none(), "{path}");
+        (reading.value, reading.problem.is_some())
+    };
+    for good in ["", "/Users/me/notes.md", r"C:\Users\me\notes.md"] {
+        assert_eq!(read(good), (good.to_owned(), false));
+    }
+    for bad in [
+        "//evil.example/share/notes.md",
+        r"\\evil.example\share\notes.md",
+        "/net/evil.example/notes.md",
+        "notes.md",
+        "~/notes.md",
+        " ",
+    ] {
+        assert_eq!(read(bad), (String::new(), true), "{bad}");
+    }
+    let number = Document::parse("notes.file = 5").unwrap();
+    assert!(number.get(&NOTES_FILE).problem.is_some());
 }
 
 /// The settings window knows a setting only by its key.
@@ -119,10 +157,22 @@ fn a_value_where_a_section_belongs_is_not_overwritten() {
 
 #[test]
 fn a_broken_file_is_an_error_and_not_an_empty_one() {
-    for text in ["[look", "version = \"1\"", "version = 0", "version = -1"] {
+    for text in [
+        "[look",
+        "version = \"1\"",
+        "version = 0",
+        "version = -1",
+        // One more than fits, and as 32 bits it would be version 1.
+        "version = 4294967296",
+        "version = 4294967297",
+    ] {
         let read = Document::parse(text);
         assert!(matches!(read, Err(SettingsError::BadToml(_))), "{text}");
+        let read = SavedFile::<Alias>::parse(text);
+        assert!(matches!(read, Err(SettingsError::BadToml(_))), "{text}");
     }
+    let read = SavedFile::<Alias>::parse("items = \"x\"");
+    assert!(matches!(read, Err(SettingsError::BadToml(_))));
 }
 
 #[test]

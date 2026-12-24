@@ -86,6 +86,18 @@ impl LinkKind {
         }
     }
 
+    /// The same for a link with `{text}` in it, such as a quick link that is not
+    /// used yet. A word stands in for the text, so nothing here means that no
+    /// word would ever work. What is typed never picks the app, so there is no
+    /// `{text}` before the colon. The finished link still goes through `of`.
+    pub fn of_template(link: &str) -> Option<Self> {
+        let (scheme, _) = link.split_once(':')?;
+        if scheme.contains("{text}") {
+            return None;
+        }
+        Self::of(&link.replace("{text}", "word"))
+    }
+
     pub fn reach(self) -> Reach {
         match self {
             Self::Web | Self::Mail => Reach::Outside,
@@ -233,6 +245,8 @@ mod tests {
             " javascript:alert(1)",
             "java\nscript:alert(1)",
             "1password:x",
+            "notes:\"a",
+            "https://example.com/\"a",
             "https://good.example@evil.example/",
             "https:evil.example",
             "mailto:ann@example.com\"/a",
@@ -246,6 +260,31 @@ mod tests {
             assert_eq!(LinkKind::of(link), None, "{link:?}");
         }
         assert_eq!(REFUSED.len(), written_again.split_whitespace().count());
+    }
+
+    /// The words are checked again when they are in it.
+    #[test]
+    fn a_link_with_a_place_for_words_is_checked_as_if_it_had_some() {
+        for (template, kind) in [
+            ("https://example.com/?q={text}", Some(LinkKind::Web)),
+            ("https://example.com/", Some(LinkKind::Web)),
+            ("https://{text}.example.com/", Some(LinkKind::Web)),
+            ("mailto:{text}@example.com", Some(LinkKind::Mail)),
+            ("mailto:?subject={text}&body={text}", Some(LinkKind::Mail)),
+            ("ms-settings:{text}", Some(LinkKind::Settings)),
+            ("notes://find/{text}", Some(LinkKind::App)),
+            // A whole address goes in with an encoded @, so it never works.
+            ("mailto:{text}", None),
+            ("{text}", None),
+            // What is typed never says which app opens.
+            ("{text}:a", None),
+            ("http{text}://example.com/", None),
+            ("notes{text}:a", None),
+            ("javascript:{text}", None),
+            ("/Users/me/{text}", None),
+        ] {
+            assert_eq!(LinkKind::of_template(template), kind, "{template}");
+        }
     }
 
     #[test]
@@ -272,6 +311,9 @@ mod tests {
             "mailto:ann@example.com?attach=/Users/me/key",
             "mailto:ann@example.com?attachment=C:/key",
             "mailto:ann@example.com?body",
+            "mailto:?to=nothing",
+            "mailto:ann@example.com?subject=Caf\u{e9}",
+            "mailto:ann@example.com?body=Caf\u{e9}",
             "mailto:ann@example.com?cc=",
             "mailto:ann@example.com?bcc=evil%40evil.example",
             "mailto:ann@example.com?subject=x%0D%0ABcc:evil@evil.example",
