@@ -401,24 +401,40 @@ fn parts_with_links(text: &str) -> Vec<Range<usize>> {
 /// The finder reads on behind each of them and starts again at the next name.
 /// For one long line of readings such as 0.5:1.5:2.5 that would take minutes.
 /// None of the new characters can be in a host, and in a path they mean the same
-/// to the finder as the old ones. But there it looks for pairs, and one bracket
-/// of a pair can be outside the host, so all brackets in the text change.
+/// to the finder as the old ones. There it looks for pairs, so if only one
+/// bracket of a pair is in such a run, the other one has to change too.
 fn without_endless_hosts(text: &str) -> Cow<'_, str> {
     let is_endless = |run: &str| run.matches([':', '[', ']']).nth(11).is_some();
     let runs = || text.split_inclusive(|c| !can_be_in_host(c));
     if !runs().any(is_endless) {
         return Cow::Borrowed(text);
     }
-    let text: String = runs()
-        .map(|run| {
-            if is_endless(run) {
-                Cow::Owned(run.replace(':', ";"))
-            } else {
-                Cow::Borrowed(run)
-            }
-        })
-        .collect();
-    Cow::Owned(text.replace('[', "{").replace(']', "}"))
+    let with_braces = |run: &str| run.replace('[', "{").replace(']', "}");
+    let changed = runs().map(|run| {
+        if is_endless(run) {
+            Cow::Owned(with_braces(run).replace(':', ";"))
+        } else if has_only_pairs(run) {
+            Cow::Borrowed(run)
+        } else {
+            Cow::Owned(with_braces(run))
+        }
+    });
+    Cow::Owned(changed.collect())
+}
+
+/// Whether every bracket has its other half in the same text.
+fn has_only_pairs(text: &str) -> bool {
+    let mut open = 0_usize;
+    for bracket in text.matches(['[', ']']) {
+        if bracket == "[" {
+            open += 1;
+        } else if open == 0 {
+            return false;
+        } else {
+            open -= 1;
+        }
+    }
+    open == 0
 }
 
 /// What the finder accepts in a host with a port, also in an IPv6 address.
@@ -654,8 +670,10 @@ mod tests {
             "example.com/x?a[b_c][d][e][f][g][h][i]=1-2",
             "example.com/[b/c]:1:2:3:4:5:6:7:8:9:10:11:12-x",
             "example.com/[1:2:3:4:5:6:7:8:9:10:11:12/b-c]-x",
+            "example.com/[b/]a[/c]:1:2:3:4:5:6:7:8:9:10:11:12-x",
             "mail.example.com[2001:db8:1:2:3:4:5:6]:25",
             "mail.example.com[2001:db8:1:2:3:4:5:6]:25:",
+            "mail.example.com[2001:db8::1]:25/[a/b]:1:2:3:4:5:6:7:8:9:10:11:12-x",
         ] {
             assert_eq!(count(text).words, 1, "{text}");
         }
