@@ -129,7 +129,7 @@ pub struct Things {
     process: ProcessInfo,
     device: DeviceName,
     drive: Drive,
-    file: FileInfo,
+    pub file: FileInfo,
     pub front: Front,
     window: WindowInfo,
     bitmap: Bitmap,
@@ -137,12 +137,12 @@ pub struct Things {
     record: RecordId,
     link: OpenTarget,
     path: OpenTarget,
-    themes: Themes,
+    pub themes: Themes,
 }
 
 const LINK: &str = "mailto:ann@example.com";
 const PATH: &str = "/tmp/a.txt";
-const NEW: &str = "/tmp/new.txt";
+pub const NEW: &str = "/tmp/new.txt";
 const RECT: Rect = Rect {
     x: 0,
     y: 0,

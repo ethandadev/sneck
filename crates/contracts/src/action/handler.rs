@@ -142,9 +142,10 @@ impl<'a> Context<'a> {
 
     /// How long this step has waited so far for the person to pick something or to
     /// answer a question of the system, for the end of speech, or for the
-    /// computer to wake. The guard sees that by the methods that were called, so
-    /// no operation has to say it. The launcher takes this off the time that
-    /// counts toward `timeout_ms`, and the person can end the wait at any time.
+    /// computer to wake. The guard sees that by the methods that were called and by
+    /// `Permissions::state`, so no operation has to say it. The launcher takes this
+    /// off the time that counts toward `timeout_ms`, and the person can end the
+    /// wait at any time.
     pub fn waited(&self) -> Duration {
         self.guard.waited()
     }

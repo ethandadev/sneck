@@ -428,6 +428,25 @@ impl Guard<'_> {
         })
     }
 
+    /// The same if the system may first ask the person for this permission. Nothing
+    /// tells when its question is open, so until the system says that it will not
+    /// ask, all the time of the method counts as waiting.
+    fn may_ask_for<'a, T: Send + 'a>(
+        &'a self,
+        answer: Later<'a, T>,
+        permission: Permission,
+    ) -> Later<'a, T> {
+        Box::pin(async move {
+            let permissions = self.services.platform().permissions();
+            let will_not_ask = matches!(
+                permissions.state(permission, None).await,
+                Ok(PermissionState::Allowed | PermissionState::Denied)
+                    | Err(CapabilityError::Unsupported(_))
+            );
+            self.takes_its_time(answer, !will_not_ask).await
+        })
+    }
+
     /// Lets the running call go on with a file that it just made, or that it
     /// changed and that was `before`.
     fn goes_on_with<'a, T>(
@@ -469,11 +488,12 @@ impl<'a, T: Send + 'a> Refuse for Later<'a, T> {
 
 /// One line for each method of each capability: what it is and what it needs.
 /// Clippy refuses a method without a line, because it would answer
-/// `Unsupported` to every action. A name at the end of a line is a method of
-/// the guard that the answer goes through, with what else it gets.
+/// `Unsupported` to every action. The names at the end of a line are methods of
+/// the guard that the answer goes through in this order, with what else each
+/// gets.
 macro_rules! guard {
     ($($trait:ident $part:ident {
-        $($method:ident($($name:ident: $type:ty),*) -> $answer:ty = $need:expr $(, $then:ident($before:expr))?;)*
+        $($method:ident($($name:ident: $type:ty),*) -> $answer:ty = $need:expr $(, $then:ident($given:expr))*;)*
     })*) => {
         #[deny(clippy::missing_trait_methods)]
         impl Platform for Guard<'_> {
@@ -499,7 +519,7 @@ macro_rules! guard {
                     return Refuse::refuse(self.refusal(&need));
                 }
                 let answer = self.services.platform().$part().$method($($name),*);
-                $(let answer = self.$then(answer, $before);)?
+                $(let answer = self.$then(answer, $given);)*
                 answer
             }
         )*})*
@@ -510,8 +530,8 @@ guard! {
     Appearance appearance {
         look() -> Answer<Look> = Need::Nothing;
         watch(on_change: Box<dyn Fn(Look) + Send + Sync>) -> Answer<()> = Need::Launcher;
-        themes() -> Later<'a, Themes> = Need::Nothing;
-        set_themes(themes: Themes) -> Later<'a, ()> = Need::changes([Named(TargetKind::Setting, Themes::ID.to_owned())]);
+        themes() -> Later<'a, Themes> = Need::Nothing, may_ask_for(Permission::AutomationSystemEvents);
+        set_themes(themes: Themes) -> Later<'a, ()> = Need::changes([Named(TargetKind::Setting, Themes::ID.to_owned())]), may_ask_for(Permission::AutomationSystemEvents);
     }
     Apps apps {
         installed() -> Later<'a, Vec<AppInfo>> = Need::Reads(ReadSource::Apps);
@@ -550,13 +570,13 @@ guard! {
         restart() -> Later<'a, ()> = Need::destroys([Any(TargetKind::App)]);
     }
     Files files {
-        info(path: &'a str) -> Later<'a, Option<FileInfo>> = Need::ReadsAt(ReadSource::FileNames, vec![path]);
-        list(folder: &'a str) -> Later<'a, Vec<FileInfo>> = Need::ReadsAt(ReadSource::FileNames, vec![folder]);
-        read(file: &'a FileInfo, start: u64, longest: u32) -> Later<'a, Vec<u8>> = Need::ReadsAt(ReadSource::Files, vec![&file.path]);
-        create(path: &'a str, contents: &'a [u8]) -> Later<'a, FileInfo> = Need::changes([New(path)]), goes_on_with(None);
-        append(file: &'a FileInfo, contents: &'a [u8]) -> Later<'a, FileInfo> = Need::changes([File(file)]), goes_on_with(Some(file));
-        cut_end(file: &'a FileInfo, ending: &'a [u8]) -> Later<'a, FileInfo> = Need::changes([File(file)]), goes_on_with(Some(file));
-        rename(file: &'a FileInfo, name: &'a str) -> Later<'a, FileInfo> = Need::changes([Renamed(file, name)]), goes_on_with(Some(file));
+        info(path: &'a str) -> Later<'a, Option<FileInfo>> = Need::ReadsAt(ReadSource::FileNames, vec![path]), may_ask_for(Permission::FilesAndFolders);
+        list(folder: &'a str) -> Later<'a, Vec<FileInfo>> = Need::ReadsAt(ReadSource::FileNames, vec![folder]), may_ask_for(Permission::FilesAndFolders);
+        read(file: &'a FileInfo, start: u64, longest: u32) -> Later<'a, Vec<u8>> = Need::ReadsAt(ReadSource::Files, vec![&file.path]), may_ask_for(Permission::FilesAndFolders);
+        create(path: &'a str, contents: &'a [u8]) -> Later<'a, FileInfo> = Need::changes([New(path)]), goes_on_with(None), may_ask_for(Permission::FilesAndFolders);
+        append(file: &'a FileInfo, contents: &'a [u8]) -> Later<'a, FileInfo> = Need::changes([File(file)]), goes_on_with(Some(file)), may_ask_for(Permission::FilesAndFolders);
+        cut_end(file: &'a FileInfo, ending: &'a [u8]) -> Later<'a, FileInfo> = Need::changes([File(file)]), goes_on_with(Some(file)), may_ask_for(Permission::FilesAndFolders);
+        rename(file: &'a FileInfo, name: &'a str) -> Later<'a, FileInfo> = Need::changes([Renamed(file, name)]), goes_on_with(Some(file)), may_ask_for(Permission::FilesAndFolders);
     }
     Hotkeys hotkeys {
         register(keys: &'a KeyCombo, on_press: OnPress) -> Later<'a, HotkeyId> = Need::Launcher;
@@ -605,7 +625,7 @@ guard! {
         can_sleep() -> Later<'a, bool> = Need::Nothing;
         sleep() -> Later<'a, SleepStart> = Need::changes([Any(TargetKind::Computer)]), takes_its_time(true);
         watch(on_event: Box<dyn Fn(PowerEvent) + Send + Sync>) -> Answer<()> = Need::Launcher;
-        end_session(how: SessionEnd) -> Later<'a, ()> = Need::destroys([Any(TargetKind::Computer)]);
+        end_session(how: SessionEnd) -> Later<'a, ()> = Need::destroys([Any(TargetKind::Computer)]), may_ask_for(Permission::AutomationLoginWindow);
     }
     Processes processes {
         info(id: u32) -> Later<'a, Option<ProcessInfo>> = Need::Reads(ReadSource::Processes);
@@ -645,10 +665,10 @@ guard! {
         recognize(image: &'a Bitmap) -> Later<'a, RecognizedText> = Need::Nothing;
     }
     Trash trash {
-        summary() -> Later<'a, TrashSummary> = Need::Reads(ReadSource::FileNames);
-        empty() -> Later<'a, ()> = Need::destroys([Any(TargetKind::Trash)]);
-        put(file: &'a FileInfo) -> Later<'a, Option<FileInfo>> = Need::changes([File(file)]), goes_on_with(Some(file));
-        put_back(file: &'a FileInfo, to: &'a str) -> Later<'a, FileInfo> = Need::changes([File(file), Path(to)]), goes_on_with(Some(file));
+        summary() -> Later<'a, TrashSummary> = Need::Reads(ReadSource::FileNames), may_ask_for(Permission::AutomationFinder);
+        empty() -> Later<'a, ()> = Need::destroys([Any(TargetKind::Trash)]), may_ask_for(Permission::AutomationFinder);
+        put(file: &'a FileInfo) -> Later<'a, Option<FileInfo>> = Need::changes([File(file)]), goes_on_with(Some(file)), may_ask_for(Permission::FilesAndFolders);
+        put_back(file: &'a FileInfo, to: &'a str) -> Later<'a, FileInfo> = Need::changes([File(file), Path(to)]), goes_on_with(Some(file)), may_ask_for(Permission::FilesAndFolders);
     }
     Windows windows {
         front() -> Later<'a, Front> = Need::Reads(ReadSource::Apps);
