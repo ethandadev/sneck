@@ -1,0 +1,4955 @@
+# Every action of Sneck. Search, the settings, the assistant and the tests read this table.
+# `ActionSpec` in crates/contracts says what each key means, and spec/ holds what each action has
+# to do. Enter runs the first operation.
+#
+# An operation is `planned`, and hidden, until its handler and its test exist. Then it becomes
+# `ready`. tests/registry.rs checks everything here.
+
+[[action]]
+number = 1
+id = "change-case"
+title = "Change case"
+does = "Upper, lower, title, sentence, camel, snake, kebab, or web address style"
+keywords = [
+  "uppercase", "lowercase", "capitals", "capitalize", "snake case", "camel case", "kebab case",
+  "slug",
+]
+kind = "useful"
+group = "text"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "change"
+risk = "read"
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "clipboard", optional = true },
+]
+output = { text = true }
+ai = "offered"
+ai_description = "Changes the letter case of a text, or turns it into a web address style."
+timeout_ms = 2000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "text"
+label = "Text"
+accepts = { kind = "text", lines = true }
+fill_from = ["selection", "clipboard"]
+
+[[action.operations.input]]
+name = "style"
+label = "Style"
+accepts = { kind = "choice", options = [
+  { value = "upper", title = "Upper case" },
+  { value = "lower", title = "Lower case" },
+  { value = "title", title = "Title case" },
+  { value = "sentence", title = "Sentence case" },
+  { value = "camel", title = "Camel case" },
+  { value = "snake", title = "Snake case" },
+  { value = "kebab", title = "Kebab case" },
+  { value = "web-address", title = "Web address style" },
+] }
+default = "title"
+
+[[action.operations.input]]
+name = "language"
+label = "Language"
+about = "A language tag such as tr, for languages with letters of their own"
+accepts = { kind = "text", longest = 35 }
+optional = true
+
+[[action]]
+number = 2
+id = "count-words"
+title = "Count words"
+does = "Shows words, characters, lines, and estimated reading time"
+keywords = ["word count", "character count", "letters", "length", "lines", "reading time"]
+kind = "useful"
+group = "text"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "count"
+risk = "read"
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "clipboard", optional = true },
+]
+output = { values = ["words", "characters", "lines", "minutes"] }
+ai = "offered"
+ai_description = "Counts words, characters and lines, and estimates the reading time."
+timeout_ms = 5000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "text"
+label = "Text"
+accepts = { kind = "text", lines = true }
+fill_from = ["selection", "clipboard"]
+
+[[action]]
+number = 3
+id = "clean-up-spacing"
+title = "Clean up spacing"
+does = "Trims line ends and collapses repeated spaces and blank lines"
+keywords = ["whitespace", "trim", "blank lines", "empty lines", "double spaces", "tidy"]
+kind = "useful"
+group = "text"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "clean"
+risk = "read"
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "clipboard", optional = true },
+]
+output = { text = true }
+ai = "offered"
+ai_description = "Trims line ends and collapses repeated spaces and blank lines in a text."
+timeout_ms = 2000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "text"
+label = "Text"
+accepts = { kind = "text", lines = true }
+fill_from = ["selection", "clipboard"]
+
+[[action]]
+number = 4
+id = "sort-lines"
+title = "Sort lines"
+does = "Sorts A to Z, by number, or by length, in either direction"
+keywords = ["order", "alphabetical", "a to z", "reverse", "arrange", "list"]
+kind = "useful"
+group = "text"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "sort"
+risk = "read"
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "clipboard", optional = true },
+]
+output = { text = true }
+ai = "offered"
+ai_description = "Sorts the lines of a text by alphabet, by number or by length."
+timeout_ms = 5000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "text"
+label = "Text"
+accepts = { kind = "text", lines = true }
+fill_from = ["selection", "clipboard"]
+
+[[action.operations.input]]
+name = "by"
+label = "Sort by"
+accepts = { kind = "choice", options = [
+  { value = "alphabet", title = "Alphabet" },
+  { value = "number", title = "First number" },
+  { value = "length", title = "Length" },
+] }
+default = "alphabet"
+
+[[action.operations.input]]
+name = "descending"
+label = "Z to A, or largest first"
+accepts = { kind = "flag" }
+default = false
+
+[[action.operations.input]]
+name = "language"
+label = "Language"
+about = "A language tag such as sv. Empty means the region of this computer"
+accepts = { kind = "text", longest = 35 }
+optional = true
+
+[[action]]
+number = 5
+id = "remove-duplicate-lines"
+title = "Remove duplicate lines"
+does = "Keeps the first of each and says how many were removed"
+keywords = ["unique lines", "repeated lines", "dedupe", "list"]
+kind = "useful"
+group = "text"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "remove"
+risk = "read"
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "clipboard", optional = true },
+]
+output = { text = true, values = ["removed"] }
+ai = "offered"
+ai_description = "Keeps the first of each repeated line in a text and removes the others."
+timeout_ms = 2000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "text"
+label = "Text"
+accepts = { kind = "text", lines = true }
+fill_from = ["selection", "clipboard"]
+
+# Without Accessibility nothing is pasted. The plain text stays on the clipboard, so the
+# person can paste it with the keys.
+[[action]]
+number = 6
+id = "paste-as-plain-text"
+title = "Paste as plain text"
+does = "Pastes the clipboard text without its formatting"
+keywords = ["unformatted", "without formatting", "match style", "clipboard"]
+kind = "useful"
+group = "text"
+view = "none"
+reach = "computer"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "paste"
+risk = "change"
+reads = ["clipboard", "apps"]
+permissions = [{ permission = "accessibility", optional = true }, { permission = "clipboard" }]
+ai = "always-asks"
+ai_description = "Pastes the copied text without formatting into the app that was in front."
+timeout_ms = 10000
+state = "planned"
+launcher = "hides-first"
+
+[[action]]
+number = 7
+id = "compare-two-texts"
+title = "Compare two texts"
+does = "Shows what changed between the last two different texts you copied"
+keywords = ["diff", "difference", "changes", "copied", "clipboard history"]
+kind = "useful"
+group = "text"
+view = "own"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "compare"
+risk = "read"
+reads = ["clipboard-history"]
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true, values = ["added", "removed"] }
+ai = "always-asks"
+ai_description = "Shows what changed between two texts, or between the last two that were copied."
+timeout_ms = 10000
+state = "planned"
+
+[[action.operations.input]]
+name = "older"
+label = "Older text"
+about = "Empty means the second last text that was copied"
+accepts = { kind = "text", lines = true }
+optional = true
+
+[[action.operations.input]]
+name = "newer"
+label = "Newer text"
+about = "Empty means the last text that was copied"
+accepts = { kind = "text", lines = true }
+optional = true
+
+[[action]]
+number = 8
+id = "find-and-replace"
+title = "Find and replace"
+does = "Replaces plain text or a regular expression, with a live preview"
+keywords = ["substitute", "swap words", "regex", "regular expression"]
+kind = "useful"
+group = "text"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "replace"
+risk = "read"
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "clipboard", optional = true },
+]
+output = { text = true, values = ["matches"] }
+ai = "offered"
+ai_description = "Replaces words or a regular expression in a text. No look-around."
+timeout_ms = 5000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "text"
+label = "Text"
+accepts = { kind = "text", lines = true }
+fill_from = ["selection", "clipboard"]
+
+[[action.operations.input]]
+name = "find"
+label = "Find"
+accepts = { kind = "text", longest = 10000 }
+
+[[action.operations.input]]
+name = "replacement"
+label = "Replace with"
+about = "With an expression, ${1} inserts the first group"
+accepts = { kind = "text", longest = 10000 }
+default = ""
+
+[[action.operations.input]]
+name = "expression"
+label = "Regular expression"
+accepts = { kind = "flag" }
+default = false
+
+[[action.operations.input]]
+name = "match_case"
+label = "Match capitals"
+accepts = { kind = "flag" }
+default = true
+
+[[action.operations.input]]
+name = "line_by_line"
+label = "^ and $ match at every line"
+accepts = { kind = "flag" }
+default = true
+
+[[action]]
+number = 9
+id = "extract-links-and-emails"
+title = "Extract links and emails"
+does = "Lists the web links and email addresses in the text, without repeats"
+keywords = ["urls", "addresses", "find links", "email addresses", "web addresses"]
+kind = "useful"
+group = "text"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "extract"
+risk = "read"
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "clipboard", optional = true },
+]
+output = { text = true, values = ["links", "emails"] }
+ai = "offered"
+ai_description = "Lists the web links and email addresses in a text, each once."
+timeout_ms = 5000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "text"
+label = "Text"
+accepts = { kind = "text", lines = true }
+fill_from = ["selection", "clipboard"]
+
+[[action.operations]]
+id = "open"
+title = "Open this link"
+risk = "change"
+sends_to = [{ host = { of_input = "link" }, inputs = ["link"] }]
+timeout_ms = 5000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "link"
+label = "Link"
+accepts = { kind = "text", longest = 8000 }
+
+[[action]]
+number = 10
+id = "clean-a-link"
+title = "Clean a link"
+does = "Removes known tracking tags from a web address and lists what it removed"
+keywords = ["url", "tracking", "utm", "remove tracking", "share"]
+kind = "useful"
+group = "text"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "clean"
+risk = "read"
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "clipboard", optional = true },
+]
+output = { text = true, values = ["removed"] }
+ai = "offered"
+ai_description = "Removes tracking tags from web addresses, one per line. Never opens them."
+timeout_ms = 1000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "links"
+label = "Links"
+accepts = { kind = "text", lines = true }
+fill_from = ["selection", "clipboard"]
+
+[[action]]
+number = 11
+id = "format-json"
+title = "Format JSON"
+does = "Formats or minifies, and points to the line and column of the first error"
+keywords = ["pretty print", "beautify", "minify", "validate", "indent"]
+kind = "useful"
+group = "developer"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "format"
+risk = "read"
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "clipboard", optional = true },
+]
+output = { text = true, values = ["warnings"] }
+ai = "offered"
+ai_description = "Formats or minifies JSON, or says where its first error is."
+timeout_ms = 5000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "text"
+label = "JSON"
+accepts = { kind = "text", lines = true }
+fill_from = ["selection", "clipboard"]
+
+[[action.operations.input]]
+name = "layout"
+label = "Layout"
+accepts = { kind = "choice", options = [
+  { value = "two-spaces", title = "2 spaces" },
+  { value = "four-spaces", title = "4 spaces" },
+  { value = "tabs", title = "Tabs" },
+  { value = "minified", title = "Minified" },
+] }
+default = "two-spaces"
+
+[[action]]
+number = 12
+id = "encode-or-decode-base64"
+title = "Encode or decode Base64"
+does = "Converts text to or from Base64, standard or URL-safe"
+keywords = ["atob", "btoa", "encoder", "decoder"]
+kind = "useful"
+group = "developer"
+view = "form"
+reach = "here"
+undo = true
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "convert"
+risk = "read"
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "clipboard", optional = true },
+]
+output = { text = true, values = ["bytes"] }
+ai = "offered"
+ai_description = "Encodes a text as Base64, or decodes Base64 to text."
+timeout_ms = 5000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "text"
+label = "Text"
+accepts = { kind = "text", lines = true }
+fill_from = ["selection", "clipboard"]
+
+[[action.operations.input]]
+name = "direction"
+label = "Direction"
+accepts = { kind = "choice", options = [
+  { value = "encode", title = "Encode" },
+  { value = "decode", title = "Decode" },
+] }
+default = "encode"
+
+[[action.operations.input]]
+name = "alphabet"
+label = "Alphabet"
+accepts = { kind = "choice", options = [
+  { value = "standard", title = "Standard" },
+  { value = "url-safe", title = "URL-safe" },
+] }
+default = "standard"
+
+[[action.operations.input]]
+name = "padding"
+label = "Padding"
+about = "Empty means on for the standard alphabet and off for the URL-safe one"
+accepts = { kind = "flag" }
+optional = true
+
+[[action.operations]]
+id = "save"
+title = "Save as a file"
+risk = "change"
+reads = ["file-names"]
+permissions = [
+  { permission = "automation-finder", optional = true },
+  { permission = "files-and-folders", optional = true },
+]
+ai = "always-asks"
+ai_description = "Decodes Base64 and saves the result as a new file. Never overwrites."
+timeout_ms = 15000
+state = "planned"
+
+[[action.operations.input]]
+name = "text"
+label = "Base64"
+accepts = { kind = "text", lines = true }
+
+[[action.operations.input]]
+name = "folder"
+label = "Folder"
+accepts = { kind = "files", folders = true, most = 1 }
+fill_from = ["front-folder"]
+
+[[action.operations.input]]
+name = "name"
+label = "Name"
+about = "With its ending, such as picture.png"
+accepts = { kind = "text", longest = 255 }
+
+[[action.operations]]
+id = "undo-save"
+title = "Remove the saved file"
+risk = "change"
+reads = ["file-names"]
+permissions = [{ permission = "files-and-folders", optional = true }]
+timeout_ms = 10000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "file"
+label = "File"
+accepts = { kind = "text" }
+
+[[action]]
+number = 13
+id = "encode-or-decode-a-url"
+title = "Encode or decode a URL"
+does = "Works on a whole address or a single value"
+keywords = ["percent encoding", "urlencode", "urldecode", "escape", "web address"]
+kind = "useful"
+group = "developer"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "convert"
+risk = "read"
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "clipboard", optional = true },
+]
+output = { text = true }
+ai = "offered"
+ai_description = "Encodes or decodes the special characters in a web address or one value."
+timeout_ms = 2000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "text"
+label = "Text"
+accepts = { kind = "text", lines = true }
+fill_from = ["selection", "clipboard"]
+
+[[action.operations.input]]
+name = "direction"
+label = "Direction"
+accepts = { kind = "choice", options = [
+  { value = "encode", title = "Encode" },
+  { value = "decode", title = "Decode" },
+] }
+default = "encode"
+
+[[action.operations.input]]
+name = "part"
+label = "The text is"
+about = "Needed for a text without a scheme such as https, or with line breaks"
+accepts = { kind = "choice", options = [
+  { value = "address", title = "A whole address" },
+  { value = "value", title = "A single value" },
+] }
+optional = true
+
+[[action.operations.input]]
+name = "plus_is_space"
+label = "Treat + as a space"
+about = "Only for decoding a single value"
+accepts = { kind = "flag" }
+default = false
+
+[[action]]
+number = 14
+id = "decode-a-jwt"
+title = "Decode a JWT"
+does = "Shows the header, the claims, and the expiration time if there is one"
+keywords = ["json web token", "token", "claims", "bearer", "expiration"]
+kind = "useful"
+group = "developer"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "decode"
+risk = "read"
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "clipboard", optional = true },
+]
+output = { text = true, values = ["header", "claims", "expiration"] }
+ai = "always-asks"
+ai_description = "Shows the header and claims of a JWT. Does not check its signature."
+timeout_ms = 2000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "token"
+label = "Token"
+accepts = { kind = "text", lines = true, longest = 1000000 }
+fill_from = ["selection", "clipboard"]
+
+[[action]]
+number = 15
+id = "generate-uuids"
+title = "Generate UUIDs"
+does = "Makes version 4 or 7, one or many"
+keywords = ["guid", "unique id", "random id", "v4", "v7"]
+kind = "useful"
+group = "developer"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "generate"
+risk = "read"
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true }
+ai = "offered"
+ai_description = "Makes random version 4 or time-ordered version 7 UUIDs, one per line."
+timeout_ms = 2000
+state = "planned"
+
+[[action.operations.input]]
+name = "version"
+label = "Version"
+accepts = { kind = "choice", options = [
+  { value = "4", title = "4, random" },
+  { value = "7", title = "7, sorted by time" },
+] }
+default = "4"
+
+[[action.operations.input]]
+name = "count"
+label = "How many"
+accepts = { kind = "integer", min = 1, max = 10000 }
+default = 1
+
+[[action.operations.input]]
+name = "uppercase"
+label = "Capital letters"
+accepts = { kind = "flag" }
+default = false
+
+[[action.operations.input]]
+name = "hyphens"
+label = "Hyphens"
+accepts = { kind = "flag" }
+default = true
+
+[[action]]
+number = 16
+id = "hash-text-or-a-file"
+title = "Hash text or a file"
+does = "Shows the SHA-256, SHA-512, SHA-1, or MD5 hash"
+keywords = ["checksum", "sha256", "sha512", "sha1", "md5", "digest", "verify a download"]
+kind = "useful"
+group = "developer"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "hash-text"
+title = "Hash this text"
+risk = "read"
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "clipboard", optional = true },
+]
+output = { text = true, values = ["bytes", "matches"] }
+ai = "offered"
+ai_description = "Returns the SHA-256, SHA-512, SHA-1 or MD5 hash of a text."
+timeout_ms = 5000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "text"
+label = "Text"
+accepts = { kind = "text", lines = true }
+fill_from = ["selection", "clipboard"]
+
+[[action.operations.input]]
+name = "algorithm"
+label = "Hash"
+accepts = { kind = "choice", options = [
+  { value = "sha-256", title = "SHA-256" },
+  { value = "sha-512", title = "SHA-512" },
+  { value = "sha-1", title = "SHA-1, unsafe for security" },
+  { value = "md5", title = "MD5, unsafe for security" },
+] }
+default = "sha-256"
+
+[[action.operations.input]]
+name = "line_endings"
+label = "Line endings"
+accepts = { kind = "choice", options = [
+  { value = "as-is", title = "As they are" },
+  { value = "lf", title = "LF" },
+  { value = "crlf", title = "CR LF" },
+] }
+default = "as-is"
+
+[[action.operations.input]]
+name = "compare"
+label = "Compare with"
+about = "A hash to check the result against"
+accepts = { kind = "text", longest = 1000 }
+optional = true
+
+[[action.operations]]
+id = "hash-file"
+title = "Hash a file"
+risk = "read"
+reads = ["files"]
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "clipboard", optional = true },
+  { permission = "automation-finder", optional = true },
+  { permission = "files-and-folders", optional = true },
+]
+output = { text = true, values = ["bytes", "matches"] }
+ai = "always-asks"
+ai_description = "Returns the SHA-256, SHA-512, SHA-1 or MD5 hash of one file."
+timeout_ms = 1800000
+state = "planned"
+
+[[action.operations.input]]
+name = "file"
+label = "File"
+accepts = { kind = "files", most = 1 }
+fill_from = ["selected-files", "clipboard"]
+
+[[action.operations.input]]
+name = "algorithm"
+label = "Hash"
+accepts = { kind = "choice", options = [
+  { value = "sha-256", title = "SHA-256" },
+  { value = "sha-512", title = "SHA-512" },
+  { value = "sha-1", title = "SHA-1, unsafe for security" },
+  { value = "md5", title = "MD5, unsafe for security" },
+] }
+default = "sha-256"
+
+[[action.operations.input]]
+name = "compare"
+label = "Compare with"
+about = "A hash to check the result against"
+accepts = { kind = "text", longest = 1000 }
+optional = true
+
+[[action]]
+number = 17
+id = "convert-a-timestamp"
+title = "Convert a timestamp"
+does = "Turns Unix seconds or milliseconds into a date, and back"
+keywords = ["unix time", "epoch", "date", "milliseconds", "utc"]
+kind = "useful"
+group = "developer"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "convert"
+risk = "read"
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "clipboard", optional = true },
+]
+output = { text = true, values = ["seconds", "milliseconds", "local", "utc"] }
+ai = "offered"
+ai_description = "Turns a Unix time into a date, or a date into a Unix time."
+timeout_ms = 1000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "time"
+label = "Unix time or date"
+about = "A number such as 1700000000, or a date such as 2026-12-23 09:00:00"
+accepts = { kind = "text", longest = 200 }
+fill_from = ["selection", "clipboard"]
+
+[[action.operations.input]]
+name = "unit"
+label = "Unit"
+about = "Empty means that the size of the number decides"
+accepts = { kind = "choice", options = [
+  { value = "seconds", title = "Seconds" },
+  { value = "milliseconds", title = "Milliseconds" },
+  { value = "microseconds", title = "Microseconds" },
+  { value = "nanoseconds", title = "Nanoseconds" },
+] }
+optional = true
+
+[[action.operations.input]]
+name = "zone"
+label = "Time zone"
+about = "An IANA name such as Europe/London. Empty means the zone of this computer"
+accepts = { kind = "text", longest = 64 }
+optional = true
+
+[[action]]
+number = 18
+id = "test-a-regular-expression"
+title = "Test a regular expression"
+does = "Highlights matches and groups as you type"
+keywords = ["regex", "regexp", "pattern", "match", "groups"]
+kind = "useful"
+group = "developer"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "test"
+risk = "read"
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "clipboard", optional = true },
+]
+output = { values = ["matches", "stopped"] }
+ai = "offered"
+ai_description = "Lists every match of a regular expression in a text. No look-around."
+timeout_ms = 1500
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "pattern"
+label = "Pattern"
+accepts = { kind = "text", longest = 10000 }
+
+[[action.operations.input]]
+name = "text"
+label = "Text"
+accepts = { kind = "text", lines = true }
+fill_from = ["selection", "clipboard"]
+
+[[action.operations.input]]
+name = "english_only"
+label = "English letters and digits only"
+accepts = { kind = "flag" }
+default = false
+
+[[action]]
+number = 19
+id = "explain-a-cron-schedule"
+title = "Explain a cron schedule"
+does = "Gives plain words and the next five runs, in the time zone you choose"
+keywords = ["crontab", "timetable", "cron job", "next runs"]
+kind = "useful"
+group = "developer"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "explain"
+risk = "read"
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "clipboard", optional = true },
+]
+output = { text = true, values = ["runs"] }
+ai = "offered"
+ai_description = "Explains a cron schedule with five fields and lists its next five runs."
+timeout_ms = 5000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "schedule"
+label = "Schedule"
+about = "Five fields such as 30 4 * * 1, or a word such as @daily"
+accepts = { kind = "text", longest = 1000 }
+fill_from = ["selection", "clipboard"]
+
+[[action.operations.input]]
+name = "zone"
+label = "Time zone"
+about = "An IANA name such as Europe/London. Empty means the zone of this computer"
+accepts = { kind = "text", longest = 64 }
+optional = true
+
+[[action]]
+number = 20
+id = "convert-a-color"
+title = "Convert a color"
+does = "Shows hex, RGB, HSL, and OKLCH, with transparency kept"
+keywords = ["hex", "rgb", "hsl", "oklch", "css"]
+kind = "useful"
+group = "developer"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "convert"
+risk = "read"
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "clipboard", optional = true },
+]
+output = { values = ["hex", "rgb", "hsl", "oklch", "in_srgb"] }
+ai = "offered"
+ai_description = "Shows a color as hex, RGB, HSL and OKLCH."
+timeout_ms = 1000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "color"
+label = "Color"
+about = "Such as #3B82F6, rgb(59 130 246) or tomato"
+accepts = { kind = "text", longest = 200 }
+fill_from = ["selection", "clipboard"]
+
+[[action]]
+number = 21
+id = "check-color-contrast"
+title = "Check color contrast"
+does = "Shows the ratio and WCAG 2.2 results for text, large text, and interface parts"
+keywords = ["wcag", "accessibility", "ratio", "readable", "aa", "aaa"]
+kind = "useful"
+group = "developer"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "check"
+risk = "read"
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "clipboard", optional = true },
+]
+output = { text = true, values = ["ratio", "text_aa", "text_aaa", "large_text_aa", "large_text_aaa", "interface_aa"] }
+ai = "offered"
+ai_description = "Returns the WCAG 2.2 contrast ratio of two colors and what it passes."
+timeout_ms = 1000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "text_color"
+label = "Text color"
+about = "Such as #3B82F6, rgb(59 130 246) or tomato"
+accepts = { kind = "text", longest = 200 }
+fill_from = ["selection", "clipboard"]
+
+[[action.operations.input]]
+name = "background"
+label = "Background"
+about = "Such as #3B82F6, rgb(59 130 246) or tomato"
+accepts = { kind = "text", longest = 200 }
+
+[[action.operations.input]]
+name = "behind"
+label = "Color behind the background"
+about = "Needed when the background is partly transparent"
+accepts = { kind = "text", longest = 200 }
+optional = true
+
+[[action]]
+number = 22
+id = "convert-number-bases"
+title = "Convert number bases"
+does = "Converts whole numbers between binary, octal, decimal, and hexadecimal"
+keywords = ["binary", "octal", "decimal", "hexadecimal", "hex", "twos complement"]
+kind = "useful"
+group = "developer"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "convert"
+risk = "read"
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "clipboard", optional = true },
+]
+output = { values = ["binary", "octal", "decimal", "hexadecimal"] }
+ai = "offered"
+ai_description = "Converts a whole number between binary, octal, decimal and hexadecimal."
+timeout_ms = 5000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "number"
+label = "Number"
+about = "Digits, with 0b, 0o or 0x in front if they are not decimal"
+accepts = { kind = "text", longest = 100000 }
+fill_from = ["selection", "clipboard"]
+
+[[action.operations.input]]
+name = "base"
+label = "Written in"
+about = "Empty means that the start of the number decides"
+accepts = { kind = "choice", options = [
+  { value = "2", title = "Binary" },
+  { value = "8", title = "Octal" },
+  { value = "10", title = "Decimal" },
+  { value = "16", title = "Hexadecimal" },
+] }
+optional = true
+
+[[action.operations.input]]
+name = "bits"
+label = "Two's complement"
+accepts = { kind = "choice", options = [
+  { value = "8", title = "8 bits" },
+  { value = "16", title = "16 bits" },
+  { value = "32", title = "32 bits" },
+  { value = "64", title = "64 bits" },
+] }
+optional = true
+
+[[action]]
+number = 23
+id = "look-up-an-http-status-code"
+title = "Look up an HTTP status code"
+does = "Explains a code or name, with the usual cause for errors"
+keywords = ["http error", "404", "500", "not found", "response code", "rest api"]
+kind = "useful"
+group = "developer"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+credits = ["Codes and names from the IANA HTTP Status Code Registry"]
+
+[[action.operations]]
+id = "look-up"
+risk = "read"
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "clipboard", optional = true },
+]
+output = { text = true, values = ["codes"] }
+ai = "offered"
+ai_description = "Explains an HTTP status code, found by its number or by words of its name."
+timeout_ms = 1000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "query"
+label = "Code or name"
+about = "Such as 422, 50 or timeout"
+accepts = { kind = "text", longest = 800 }
+fill_from = ["selection", "clipboard"]
+
+# The port is a text, because people paste :3000 and localhost:3000.
+[[action]]
+number = 24
+id = "find-what-is-using-a-port"
+title = "Find what is using a port"
+does = "Shows the app and process, with a button to stop that process"
+keywords = [
+  "localhost", "listening", "address already in use", "eaddrinuse", "kill port", "process",
+]
+kind = "useful"
+group = "developer"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "find"
+risk = "read"
+reads = ["processes"]
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "clipboard", optional = true },
+]
+output = { text = true, values = ["processes"] }
+ai = "always-asks"
+ai_description = "Lists the programs that listen on one port of this computer."
+timeout_ms = 15000
+state = "planned"
+
+[[action.operations.input]]
+name = "port"
+label = "Port"
+about = "Such as 3000 or localhost:3000"
+accepts = { kind = "text", longest = 100 }
+fill_from = ["selection", "clipboard"]
+
+[[action.operations]]
+id = "stop"
+title = "Stop this process"
+risk = "destroy"
+reads = ["processes"]
+ai = "always-asks"
+ai_description = "Stops one program that listens on a port. Work in it can be lost."
+timeout_ms = 15000
+state = "planned"
+
+[[action.operations.input]]
+name = "port"
+label = "Port"
+about = "The port it was found on"
+accepts = { kind = "text", longest = 100 }
+
+[[action.operations.input]]
+name = "process"
+label = "Process"
+about = "The number of the process, from the list of what uses the port"
+accepts = { kind = "integer", min = 1, max = 4294967295 }
+
+[[action.operations]]
+id = "force-stop"
+title = "Force it to stop"
+risk = "destroy"
+reads = ["processes"]
+timeout_ms = 15000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "port"
+label = "Port"
+about = "The port it was found on"
+accepts = { kind = "text", longest = 100 }
+
+[[action.operations.input]]
+name = "process"
+label = "Process"
+about = "The number of the process, from the list of what uses the port"
+accepts = { kind = "integer", min = 1, max = 4294967295 }
+
+[[action]]
+number = 25
+id = "convert-json-yaml-or-toml"
+title = "Convert JSON, YAML, or TOML"
+does = "Turns any of the three into another and lists anything left out or changed"
+keywords = ["yml", "config", "transform", "json to yaml", "yaml to json"]
+kind = "useful"
+group = "developer"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "convert"
+risk = "read"
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "clipboard", optional = true },
+]
+output = { text = true, values = ["changes"] }
+ai = "offered"
+ai_description = "Converts JSON, YAML or TOML into another of the three. Drops comments."
+timeout_ms = 5000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "text"
+label = "Text"
+accepts = { kind = "text", lines = true }
+fill_from = ["selection", "clipboard"]
+
+[[action.operations.input]]
+name = "from"
+label = "From"
+about = "Empty means that the text decides"
+accepts = { kind = "choice", options = [
+  { value = "json", title = "JSON" },
+  { value = "yaml", title = "YAML" },
+  { value = "toml", title = "TOML" },
+] }
+optional = true
+
+[[action.operations.input]]
+name = "to"
+label = "To"
+accepts = { kind = "choice", options = [
+  { value = "json", title = "JSON" },
+  { value = "yaml", title = "YAML" },
+  { value = "toml", title = "TOML" },
+] }
+default = "json"
+
+[[action.operations.input]]
+name = "document"
+label = "Which document"
+about = "Only for YAML with several documents"
+accepts = { kind = "integer", min = 1, max = 1000 }
+optional = true
+
+[[action]]
+number = 26
+id = "keep-the-computer-awake"
+title = "Keep the computer awake"
+does = "Works for a set time or until you stop it, with the screen on or off"
+keywords = ["stay awake", "no sleep", "prevent sleep", "keep screen on"]
+kind = "useful"
+group = "system"
+view = "form"
+reach = "computer"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "start"
+risk = "change"
+ai = "always-asks"
+ai_description = "Keeps this computer awake for a set time. Always give the time."
+timeout_ms = 10000
+state = "planned"
+
+[[action.operations.input]]
+name = "duration"
+label = "How long"
+about = "Such as 45m or 2 hours. Empty means until the person stops it, which only a person can choose"
+accepts = { kind = "text", longest = 100 }
+optional = true
+
+[[action.operations.input]]
+name = "keep_screen_on"
+label = "Keep the screen on too"
+about = "This can also stop the screen from locking by itself"
+accepts = { kind = "flag" }
+default = false
+
+[[action.operations]]
+id = "stop"
+title = "Let it sleep again"
+risk = "change"
+ai = "always-asks"
+ai_description = "Lets this computer sleep again."
+timeout_ms = 10000
+state = "planned"
+
+[[action]]
+number = 27
+id = "lock-the-screen"
+title = "Lock the screen"
+does = "Locks right away and checks that it worked"
+keywords = ["lock computer", "away", "leave", "secure"]
+kind = "useful"
+group = "system"
+view = "none"
+reach = "computer"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "lock"
+risk = "change"
+ai = "always-asks"
+ai_description = "Locks the screen of this computer."
+timeout_ms = 5000
+state = "planned"
+launcher = "hides-first"
+
+# The answer of the system can come only after the computer woke up. The time limit counts
+# time awake.
+[[action]]
+number = 28
+id = "put-the-computer-to-sleep"
+title = "Put the computer to sleep"
+does = "Sleeps after a 3-second countdown you can cancel"
+keywords = ["suspend", "standby", "nap"]
+kind = "useful"
+group = "system"
+view = "own"
+reach = "computer"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "sleep"
+risk = "change"
+ai = "always-asks"
+ai_description = "Puts this computer to sleep after a countdown of three seconds."
+timeout_ms = 60000
+state = "planned"
+
+[[action]]
+number = 29
+id = "turn-dark-mode-on-or-off"
+title = "Turn dark mode on or off"
+does = "Switches apps and the system between light and dark together"
+keywords = ["night mode", "light mode", "theme", "appearance"]
+kind = "useful"
+group = "system"
+view = "none"
+reach = "computer"
+undo = true
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "switch"
+risk = "change"
+permissions = [{ permission = "automation-system-events" }]
+ai = "always-asks"
+ai_description = "Turns dark mode on or off for the system and its apps."
+timeout_ms = 15000
+state = "planned"
+
+[[action.operations.input]]
+name = "mode"
+label = "Dark mode"
+accepts = { kind = "choice", options = [
+  { value = "toggle", title = "Switch" },
+  { value = "on", title = "On" },
+  { value = "off", title = "Off" },
+] }
+default = "toggle"
+
+[[action.operations]]
+id = "undo-switch"
+title = "Bring back the earlier mode"
+risk = "change"
+permissions = [{ permission = "automation-system-events" }]
+timeout_ms = 15000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "apps"
+label = "Apps"
+accepts = { kind = "choice", options = [
+  { value = "light", title = "Light" },
+  { value = "dark", title = "Dark" },
+  { value = "not-set", title = "Not set" },
+] }
+
+[[action.operations.input]]
+name = "system"
+label = "System"
+accepts = { kind = "choice", options = [
+  { value = "light", title = "Light" },
+  { value = "dark", title = "Dark" },
+  { value = "not-set", title = "Not set" },
+] }
+
+[[action]]
+number = 30
+id = "set-the-volume-or-mute"
+title = "Set the volume or mute"
+does = "Sets the current sound output from 0 to 100, or mutes and unmutes it"
+keywords = ["sound", "louder", "quieter", "silence", "speaker"]
+kind = "useful"
+group = "system"
+view = "form"
+reach = "computer"
+undo = true
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "set"
+title = "Set the volume"
+risk = "change"
+reads = ["computer", "saved"]
+ai = "always-asks"
+ai_description = "Sets the volume of the current sound output from 0 to 100."
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations.input]]
+name = "volume"
+label = "Volume"
+accepts = { kind = "integer", min = 0, max = 100 }
+
+[[action.operations]]
+id = "mute"
+title = "Mute"
+risk = "change"
+reads = ["computer", "saved"]
+ai = "always-asks"
+ai_description = "Mutes the current sound output."
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations]]
+id = "unmute"
+title = "Unmute"
+risk = "change"
+reads = ["computer", "saved"]
+ai = "always-asks"
+ai_description = "Turns the sound of the current output back on."
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations]]
+id = "undo-volume"
+title = "Bring back the earlier volume"
+risk = "change"
+reads = ["computer", "saved"]
+timeout_ms = 5000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "device"
+label = "Device"
+accepts = { kind = "text", longest = 1000 }
+
+[[action.operations.input]]
+name = "volume"
+label = "Volume"
+accepts = { kind = "integer", min = 0, max = 100 }
+
+[[action.operations.input]]
+name = "muted"
+label = "Muted"
+accepts = { kind = "flag" }
+default = false
+
+[[action]]
+number = 31
+id = "restart-shut-down-or-log-out"
+title = "Restart, shut down, or log out"
+does = "Asks open apps to close first, so they can still ask to save"
+keywords = ["reboot", "power off", "turn off", "sign out", "log off"]
+kind = "useful"
+group = "system"
+view = "none"
+reach = "computer"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "restart"
+title = "Restart"
+risk = "destroy"
+reads = ["apps"]
+permissions = [{ permission = "automation-login-window" }]
+ai = "always-asks"
+ai_description = "Asks the open apps to close and restarts this computer."
+timeout_ms = 60000
+state = "planned"
+
+[[action.operations]]
+id = "shut-down"
+title = "Shut down"
+risk = "destroy"
+reads = ["apps"]
+permissions = [{ permission = "automation-login-window" }]
+ai = "always-asks"
+ai_description = "Asks the open apps to close and shuts this computer down."
+timeout_ms = 60000
+state = "planned"
+
+[[action.operations]]
+id = "log-out"
+title = "Log out"
+risk = "destroy"
+reads = ["apps"]
+permissions = [{ permission = "automation-login-window" }]
+ai = "always-asks"
+ai_description = "Asks the open apps to close and logs the person out."
+timeout_ms = 60000
+state = "planned"
+
+# Switching mutes if any default microphone is live. A model has to say which of the two
+# it wants.
+[[action]]
+number = 32
+id = "mute-or-unmute-the-microphone"
+title = "Mute or unmute the microphone"
+does = "Acts on the default microphone, not others an app may be using"
+keywords = ["silence", "call", "meeting", "mute mic", "unmute mic"]
+kind = "useful"
+group = "system"
+view = "none"
+reach = "computer"
+undo = true
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "switch"
+risk = "change"
+reads = ["computer", "apps", "saved"]
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations]]
+id = "mute"
+title = "Mute the microphone"
+risk = "change"
+reads = ["computer", "apps", "saved"]
+ai = "always-asks"
+ai_description = "Mutes every default microphone. Apps can still use another microphone."
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations]]
+id = "unmute"
+title = "Unmute the microphone"
+risk = "change"
+reads = ["computer", "apps", "saved"]
+ai = "always-asks"
+ai_description = "Turns the default microphones back on, so apps can hear the person."
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations]]
+id = "undo-mute"
+title = "Bring back the earlier state"
+risk = "change"
+reads = ["computer", "apps", "saved"]
+timeout_ms = 5000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "microphones"
+label = "Microphones"
+about = "Each microphone with the level and the mute it had before"
+accepts = { kind = "texts", most = 100 }
+
+[[action]]
+number = 33
+id = "empty-the-trash-or-recycle-bin"
+title = { macos = "Empty the Trash", windows = "Empty the Recycle Bin" }
+does = "Shows the item count first, then permanently deletes everything in it"
+keywords = ["trash", "recycle bin", "delete", "free up space", "bin"]
+kind = "useful"
+group = "system"
+view = "none"
+reach = "computer"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "empty"
+risk = "destroy"
+reads = ["file-names"]
+permissions = [{ permission = "automation-finder" }]
+output = { values = ["deleted", "left"] }
+ai = "always-asks"
+ai_description = "Permanently deletes everything in the Trash or Recycle Bin, on every drive."
+timeout_ms = 120000
+state = "planned"
+
+[[action]]
+number = 34
+id = "eject-external-drives"
+title = "Eject external drives"
+does = "Ejects one drive or all, and names the app blocking it if the system can"
+keywords = ["usb", "unplug", "unmount", "stick", "safely remove", "disk"]
+kind = "useful"
+group = "system"
+view = "own"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "list"
+risk = "read"
+reads = ["computer"]
+output = { values = ["drives"] }
+ai = "offered"
+ai_description = "Lists the external drives and the volumes on them."
+timeout_ms = 10000
+state = "planned"
+
+[[action.operations]]
+id = "eject"
+title = "Eject this drive"
+risk = "change"
+reads = ["computer"]
+ai = "always-asks"
+ai_description = "Ejects one external drive with all its volumes, so that it can be unplugged."
+timeout_ms = 60000
+state = "planned"
+
+[[action.operations.input]]
+name = "drive"
+label = "Drive"
+about = "The name of the drive, from the list of external drives"
+accepts = { kind = "text", longest = 1000 }
+
+[[action.operations]]
+id = "eject-all"
+title = "Eject all drives"
+risk = "change"
+reads = ["computer"]
+ai = "always-asks"
+ai_description = "Ejects every external drive that is surely external."
+timeout_ms = 180000
+state = "planned"
+
+# Force quit appears only after an app stayed open. It is not offered to a model, because
+# the app may be waiting for the person to save.
+[[action]]
+number = 35
+id = "quit-an-app"
+title = "Quit an app"
+does = "Asks an app to close normally, and offers force quit if it stays open"
+keywords = ["close", "exit", "force quit", "not responding", "frozen", "end task"]
+kind = "useful"
+group = "system"
+view = "own"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "list"
+risk = "read"
+reads = ["apps"]
+output = { values = ["apps"] }
+ai = "offered"
+ai_description = "Lists the apps that are open."
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations]]
+id = "quit"
+title = "Quit this app"
+risk = "change"
+reads = ["apps"]
+ai = "always-asks"
+ai_description = "Asks one app to close normally. It can still ask the person to save."
+timeout_ms = 30000
+state = "planned"
+
+[[action.operations.input]]
+name = "app"
+label = "App"
+about = "The name of an app that is open"
+accepts = { kind = "text", longest = 1000 }
+
+[[action.operations]]
+id = "force-quit"
+title = "Force quit"
+risk = "destroy"
+reads = ["apps"]
+timeout_ms = 30000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "app"
+label = "App"
+about = "The name of an app that is open"
+accepts = { kind = "text", longest = 1000 }
+
+[[action]]
+number = 36
+id = "quit-all-other-apps"
+title = "Quit all other apps"
+does = "Asks every app except the one you were just using to close normally"
+keywords = ["close everything", "close all", "clean up", "focus"]
+kind = "useful"
+group = "system"
+view = "none"
+reach = "computer"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "quit-all"
+risk = "destroy"
+reads = ["apps"]
+output = { values = ["closed", "still_open"] }
+ai = "always-asks"
+ai_description = "Asks every open app except the one in front to close normally."
+timeout_ms = 60000
+state = "planned"
+
+[[action.operations.input]]
+name = "keep"
+label = "App to keep open"
+about = "Empty means the app that was in front"
+accepts = { kind = "text", longest = 1000 }
+optional = true
+
+[[action]]
+number = 37
+id = "show-computer-details"
+title = "Show computer details"
+does = "Shows the processor, memory, storage, battery, and system version"
+keywords = [
+  "about this computer", "specs", "processor", "memory", "storage", "battery", "ram", "version",
+]
+kind = "useful"
+group = "system"
+view = "result"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "show"
+risk = "read"
+reads = ["computer"]
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true }
+ai = "always-asks"
+ai_description = "Returns the processor, memory, storage, battery and system version."
+timeout_ms = 10000
+state = "planned"
+
+[[action]]
+number = 38
+id = "show-the-busiest-apps"
+title = "Show the busiest apps"
+does = "Lists the apps using the most processor time and memory"
+keywords = ["slow", "cpu", "memory", "ram", "activity", "busy", "performance"]
+kind = "useful"
+group = "system"
+view = "result"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "show"
+risk = "read"
+reads = ["processes", "apps"]
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true }
+ai = "always-asks"
+ai_description = "Lists the apps that use the most processor time and memory right now."
+timeout_ms = 10000
+state = "planned"
+
+[[action]]
+number = 39
+id = "show-network-details"
+title = "Show network details"
+does = "Shows this computer's local addresses, router, and DNS servers"
+keywords = ["ip address", "router", "dns", "wifi", "gateway", "lan"]
+kind = "useful"
+group = "system"
+view = "result"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "show"
+risk = "read"
+reads = ["network"]
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true }
+ai = "always-asks"
+ai_description = "Returns the local addresses, router and DNS servers of this computer."
+timeout_ms = 10000
+state = "planned"
+
+[[action]]
+number = 40
+id = "restart-finder-or-file-explorer"
+title = { macos = "Restart Finder", windows = "Restart File Explorer" }
+does = "Closes and reopens it when it stops responding"
+keywords = ["frozen", "not responding", "taskbar", "desktop", "relaunch", "stuck"]
+kind = "useful"
+group = "system"
+view = "none"
+reach = "computer"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "restart"
+risk = "destroy"
+reads = ["apps"]
+ai = "always-asks"
+ai_description = "Closes and reopens Finder or File Explorer. Copies in progress may stop."
+timeout_ms = 60000
+state = "planned"
+
+[[action]]
+number = 41
+id = "create-a-file-here"
+title = "Create a file here"
+does = "Adds an empty file you name to the front Finder or File Explorer folder"
+keywords = ["new file", "touch", "empty file", "text file"]
+kind = "useful"
+group = "files"
+view = "form"
+reach = "computer"
+undo = true
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "create"
+risk = "change"
+reads = ["apps", "file-names"]
+permissions = [
+  { permission = "automation-finder", optional = true },
+  { permission = "files-and-folders", optional = true },
+]
+ai = "always-asks"
+ai_description = "Creates an empty text file in a folder. Never overwrites."
+timeout_ms = 10000
+state = "planned"
+
+[[action.operations.input]]
+name = "name"
+label = "Name"
+about = "With its ending, such as notes.txt"
+accepts = { kind = "text", longest = 255 }
+
+[[action.operations.input]]
+name = "folder"
+label = "Folder"
+about = "Empty means the folder that is open in front"
+accepts = { kind = "files", folders = true, most = 1 }
+optional = true
+
+[[action.operations]]
+id = "undo-create"
+title = "Remove the new file"
+risk = "change"
+reads = ["file-names"]
+permissions = [{ permission = "files-and-folders", optional = true }]
+timeout_ms = 10000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "file"
+label = "File"
+accepts = { kind = "text" }
+
+[[action]]
+number = 42
+id = "remove-hidden-photo-details"
+title = "Remove hidden photo details"
+does = "Saves copies of photos without the location, camera, and date stored inside"
+keywords = ["exif", "metadata", "gps", "privacy", "strip", "location"]
+kind = "useful"
+group = "files"
+view = "form"
+reach = "computer"
+undo = true
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "clean"
+risk = "change"
+reads = ["files"]
+permissions = [
+  { permission = "automation-finder", optional = true },
+  { permission = "files-and-folders", optional = true },
+]
+output = { values = ["saved", "skipped"] }
+ai = "always-asks"
+ai_description = "Saves copies of photos without location, camera and date. Keeps the originals."
+timeout_ms = 1800000
+state = "planned"
+
+[[action.operations.input]]
+name = "files"
+label = "Photos"
+accepts = { kind = "files", most = 1000 }
+fill_from = ["selected-files"]
+
+[[action.operations]]
+id = "undo-clean"
+title = "Remove the new files"
+risk = "change"
+reads = ["file-names"]
+permissions = [{ permission = "files-and-folders", optional = true }]
+timeout_ms = 60000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "files"
+label = "Files"
+accepts = { kind = "files", most = 1000 }
+
+[[action]]
+number = 43
+id = "rename-several-files"
+title = "Rename several files"
+does = "Renames by pattern, number, or find and replace, with a full preview"
+keywords = ["batch rename", "bulk rename", "number files", "rename files"]
+kind = "useful"
+group = "files"
+view = "form"
+reach = "here"
+undo = true
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "preview"
+title = "Show the new names"
+risk = "read"
+reads = ["file-names"]
+permissions = [
+  { permission = "automation-finder", optional = true },
+  { permission = "files-and-folders", optional = true },
+]
+output = { values = ["names", "problems"] }
+ai = "offered"
+ai_description = "Shows the new names that a rename would give, and what stands in its way."
+timeout_ms = 10000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "files"
+label = "Files"
+about = "In the order in which they get their numbers"
+accepts = { kind = "files", folders = true, most = 10000 }
+fill_from = ["selected-files"]
+
+[[action.operations.input]]
+name = "mode"
+label = "Rename by"
+accepts = { kind = "choice", options = [
+  { value = "pattern", title = "Pattern and number" },
+  { value = "replace", title = "Find and replace" },
+] }
+default = "pattern"
+
+[[action.operations.input]]
+name = "pattern"
+label = "Pattern"
+about = "{name} is the old name and {n} the number"
+accepts = { kind = "text", longest = 1000 }
+default = "{name} {n}"
+
+[[action.operations.input]]
+name = "start"
+label = "First number"
+accepts = { kind = "integer", min = 0, max = 1000000 }
+default = 1
+
+[[action.operations.input]]
+name = "find"
+label = "Find"
+about = "Only for find and replace"
+accepts = { kind = "text", longest = 1000 }
+default = ""
+
+[[action.operations.input]]
+name = "replacement"
+label = "Replace with"
+accepts = { kind = "text", longest = 1000 }
+default = ""
+
+[[action.operations.input]]
+name = "expression"
+label = "Regular expression"
+accepts = { kind = "flag" }
+default = false
+
+[[action.operations.input]]
+name = "match_case"
+label = "Match capitals"
+accepts = { kind = "flag" }
+default = true
+
+[[action.operations.input]]
+name = "with_ending"
+label = "Change the ending too"
+about = "The ending is the part after the last period, such as jpg"
+accepts = { kind = "flag" }
+default = false
+
+[[action.operations]]
+id = "rename"
+title = "Rename the files"
+risk = "change"
+reads = ["file-names", "saved"]
+permissions = [
+  { permission = "automation-finder", optional = true },
+  { permission = "files-and-folders", optional = true },
+]
+output = { values = ["renamed"] }
+ai = "always-asks"
+ai_description = "Renames files by a pattern, a number or find and replace. Never overwrites."
+timeout_ms = 300000
+state = "planned"
+
+[[action.operations.input]]
+name = "files"
+label = "Files"
+about = "In the order in which they get their numbers"
+accepts = { kind = "files", folders = true, most = 10000 }
+fill_from = ["selected-files"]
+
+[[action.operations.input]]
+name = "mode"
+label = "Rename by"
+accepts = { kind = "choice", options = [
+  { value = "pattern", title = "Pattern and number" },
+  { value = "replace", title = "Find and replace" },
+] }
+default = "pattern"
+
+[[action.operations.input]]
+name = "pattern"
+label = "Pattern"
+about = "{name} is the old name and {n} the number"
+accepts = { kind = "text", longest = 1000 }
+default = "{name} {n}"
+
+[[action.operations.input]]
+name = "start"
+label = "First number"
+accepts = { kind = "integer", min = 0, max = 1000000 }
+default = 1
+
+[[action.operations.input]]
+name = "find"
+label = "Find"
+about = "Only for find and replace"
+accepts = { kind = "text", longest = 1000 }
+default = ""
+
+[[action.operations.input]]
+name = "replacement"
+label = "Replace with"
+accepts = { kind = "text", longest = 1000 }
+default = ""
+
+[[action.operations.input]]
+name = "expression"
+label = "Regular expression"
+accepts = { kind = "flag" }
+default = false
+
+[[action.operations.input]]
+name = "match_case"
+label = "Match capitals"
+accepts = { kind = "flag" }
+default = true
+
+[[action.operations.input]]
+name = "with_ending"
+label = "Change the ending too"
+about = "The ending is the part after the last period, such as jpg"
+accepts = { kind = "flag" }
+default = false
+
+[[action.operations]]
+id = "undo-rename"
+title = "Bring back the old names"
+risk = "change"
+reads = ["file-names", "saved"]
+permissions = [{ permission = "files-and-folders", optional = true }]
+timeout_ms = 300000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "batch"
+label = "Rename"
+about = "The saved list of old and new names"
+accepts = { kind = "text", longest = 100 }
+
+[[action]]
+number = 44
+id = "compress-files"
+title = "Compress files"
+does = "Puts the selected files and folders in one zip next to the originals"
+keywords = ["zip", "archive", "pack", "shrink"]
+kind = "useful"
+group = "files"
+view = "form"
+reach = "computer"
+undo = true
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "compress"
+risk = "change"
+reads = ["files"]
+permissions = [
+  { permission = "automation-finder", optional = true },
+  { permission = "files-and-folders", optional = true },
+]
+output = { values = ["file", "skipped"] }
+ai = "always-asks"
+ai_description = "Puts files and folders into one new zip file. Never overwrites."
+timeout_ms = 1800000
+state = "planned"
+
+[[action.operations.input]]
+name = "files"
+label = "Files and folders"
+accepts = { kind = "files", folders = true, most = 1000 }
+fill_from = ["selected-files"]
+
+[[action.operations.input]]
+name = "folder"
+label = "Save in"
+about = "Needed when the files are in different folders. Empty means next to them"
+accepts = { kind = "files", folders = true, most = 1 }
+optional = true
+
+[[action.operations]]
+id = "undo-compress"
+title = "Remove the new files"
+risk = "change"
+reads = ["file-names"]
+permissions = [{ permission = "files-and-folders", optional = true }]
+timeout_ms = 60000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "files"
+label = "Files"
+accepts = { kind = "files", most = 1000 }
+
+[[action]]
+number = 45
+id = "resize-images"
+title = "Resize images"
+does = "Sets the width, height, or percent, keeps proportions, and saves copies"
+keywords = ["scale", "smaller", "shrink", "dimensions", "photo size", "pixels"]
+kind = "useful"
+group = "files"
+view = "form"
+reach = "computer"
+undo = true
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "resize"
+risk = "change"
+reads = ["files"]
+permissions = [
+  { permission = "automation-finder", optional = true },
+  { permission = "files-and-folders", optional = true },
+]
+output = { values = ["saved", "skipped"] }
+ai = "always-asks"
+ai_description = "Saves resized copies of images in the same proportions."
+timeout_ms = 1800000
+state = "planned"
+
+[[action.operations.input]]
+name = "files"
+label = "Images"
+accepts = { kind = "files", most = 1000 }
+fill_from = ["selected-files"]
+
+[[action.operations.input]]
+name = "width"
+label = "Width in pixels"
+accepts = { kind = "integer", min = 1, max = 65535 }
+optional = true
+
+[[action.operations.input]]
+name = "height"
+label = "Height in pixels"
+accepts = { kind = "integer", min = 1, max = 65535 }
+optional = true
+
+[[action.operations.input]]
+name = "percent"
+label = "Percent"
+about = "Instead of a width or a height"
+accepts = { kind = "integer", min = 1, max = 1000 }
+optional = true
+
+[[action.operations]]
+id = "undo-resize"
+title = "Remove the new files"
+risk = "change"
+reads = ["file-names"]
+permissions = [{ permission = "files-and-folders", optional = true }]
+timeout_ms = 60000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "files"
+label = "Files"
+accepts = { kind = "files", most = 1000 }
+
+[[action]]
+number = 46
+id = "convert-images"
+title = "Convert images"
+does = "Saves copies as PNG, JPEG, or WebP"
+keywords = ["png", "jpg", "jpeg", "webp", "image format", "save as"]
+kind = "useful"
+group = "files"
+view = "form"
+reach = "computer"
+undo = true
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "convert"
+risk = "change"
+reads = ["files"]
+permissions = [
+  { permission = "automation-finder", optional = true },
+  { permission = "files-and-folders", optional = true },
+]
+output = { values = ["saved", "skipped"] }
+ai = "always-asks"
+ai_description = "Saves copies of images as PNG, JPEG or WebP. Keeps the originals."
+timeout_ms = 1800000
+state = "planned"
+
+[[action.operations.input]]
+name = "files"
+label = "Images"
+accepts = { kind = "files", most = 1000 }
+fill_from = ["selected-files"]
+
+[[action.operations.input]]
+name = "format"
+label = "Format"
+accepts = { kind = "choice", options = [
+  { value = "png", title = "PNG" },
+  { value = "jpeg", title = "JPEG" },
+  { value = "webp", title = "WebP" },
+] }
+default = "jpeg"
+
+[[action.operations.input]]
+name = "quality"
+label = "Quality"
+about = "For JPEG and WebP"
+accepts = { kind = "integer", min = 1, max = 100 }
+default = 90
+
+[[action.operations]]
+id = "undo-convert"
+title = "Remove the new files"
+risk = "change"
+reads = ["file-names"]
+permissions = [{ permission = "files-and-folders", optional = true }]
+timeout_ms = 60000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "files"
+label = "Files"
+accepts = { kind = "files", most = 1000 }
+
+[[action]]
+number = 47
+id = "merge-pdfs"
+title = "Merge PDFs"
+does = "Joins the selected PDFs into a new file, in the order you set"
+keywords = ["combine", "join", "append", "one pdf"]
+kind = "useful"
+group = "files"
+view = "form"
+reach = "computer"
+undo = true
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "merge"
+risk = "change"
+reads = ["files"]
+permissions = [
+  { permission = "automation-finder", optional = true },
+  { permission = "files-and-folders", optional = true },
+]
+output = { values = ["file", "pages"] }
+ai = "always-asks"
+ai_description = "Joins PDFs into one new PDF, in the order given. Keeps the originals."
+timeout_ms = 600000
+state = "planned"
+
+[[action.operations.input]]
+name = "files"
+label = "PDFs"
+about = "In the order they get in the new file. One can be there twice"
+accepts = { kind = "files", most = 100 }
+fill_from = ["selected-files"]
+
+[[action.operations]]
+id = "undo-merge"
+title = "Remove the new files"
+risk = "change"
+reads = ["file-names"]
+permissions = [{ permission = "files-and-folders", optional = true }]
+timeout_ms = 60000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "files"
+label = "Files"
+accepts = { kind = "files", most = 1000 }
+
+[[action]]
+number = 48
+id = "find-large-files"
+title = "Find large files"
+does = "Lists the largest files in a folder you choose, with the disk space they use"
+keywords = ["disk space", "biggest files", "free up space", "storage", "size"]
+kind = "useful"
+group = "files"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "find"
+risk = "read"
+reads = ["file-names"]
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "files-and-folders", optional = true },
+]
+output = { text = true, values = ["files", "not_read"] }
+ai = "always-asks"
+ai_description = "Lists the largest files in a folder and the space they use on the disk."
+timeout_ms = 3600000
+state = "planned"
+
+[[action.operations.input]]
+name = "folder"
+label = "Folder"
+accepts = { kind = "files", folders = true, most = 1 }
+
+[[action.operations.input]]
+name = "most"
+label = "How many"
+accepts = { kind = "integer", min = 1, max = 1000 }
+default = 100
+
+[[action]]
+number = 49
+id = "find-duplicate-files"
+title = "Find duplicate files"
+does = "Compares contents, not names, and always keeps at least one copy"
+keywords = ["duplicates", "same files", "copies", "disk space", "clean up"]
+kind = "useful"
+group = "files"
+view = "form"
+reach = "here"
+undo = true
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "find"
+risk = "read"
+reads = ["files"]
+permissions = [{ permission = "files-and-folders", optional = true }]
+output = { values = ["groups", "not_checked"] }
+ai = "always-asks"
+ai_description = "Lists files in a folder that have the same contents."
+timeout_ms = 3600000
+state = "planned"
+
+[[action.operations.input]]
+name = "folder"
+label = "Folder"
+accepts = { kind = "files", folders = true, most = 1 }
+
+[[action.operations]]
+id = "remove"
+title = { macos = "Move copies to the Trash", windows = "Move copies to the Recycle Bin" }
+risk = "change"
+reads = ["files"]
+permissions = [{ permission = "files-and-folders", optional = true }]
+output = { values = ["moved", "refused"] }
+ai = "always-asks"
+ai_description = "Moves extra copies to the Trash or Recycle Bin. One of each always stays."
+timeout_ms = 600000
+state = "planned"
+
+[[action.operations.input]]
+name = "copies"
+label = "Copies to move"
+accepts = { kind = "files", most = 10000 }
+
+[[action.operations.input]]
+name = "kept"
+label = "Files that stay"
+about = "One file with the same contents for each copy that goes"
+accepts = { kind = "files", most = 10000 }
+
+[[action.operations]]
+id = "undo-remove"
+title = "Put the copies back"
+risk = "change"
+reads = ["file-names"]
+permissions = [{ permission = "files-and-folders", optional = true }]
+timeout_ms = 600000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "files"
+label = "Files"
+about = "Where they are now"
+accepts = { kind = "files", most = 10000 }
+
+[[action.operations.input]]
+name = "places"
+label = "Where they were"
+about = "In the same order"
+accepts = { kind = "files", most = 10000 }
+
+[[action]]
+number = 50
+id = "open-a-terminal-here"
+title = "Open a terminal here"
+does = "Opens your terminal at the front Finder or File Explorer folder"
+keywords = ["command line", "shell", "console", "prompt"]
+kind = "useful"
+group = "files"
+view = "none"
+reach = "computer"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "open"
+risk = "change"
+reads = ["apps", "file-names"]
+permissions = [
+  { permission = "automation-finder", optional = true },
+  { permission = "files-and-folders", optional = true },
+]
+ai = "always-asks"
+ai_description = "Opens the terminal of this computer in one folder."
+timeout_ms = 15000
+state = "planned"
+
+[[action.operations.input]]
+name = "folder"
+label = "Folder"
+accepts = { kind = "files", folders = true, most = 1 }
+fill_from = ["front-folder"]
+
+[[action]]
+number = 51
+id = "start-a-timer"
+title = "Start a timer"
+does = "Accepts \"10m\" or \"1h 30m\", and several can run at once"
+keywords = ["countdown", "alarm", "minutes", "egg timer", "alert"]
+kind = "useful"
+group = "time"
+view = "form"
+reach = "computer"
+undo = true
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "start"
+title = "Start"
+risk = "change"
+reads = ["saved"]
+permissions = [{ permission = "notifications", optional = true }]
+ai = "always-asks"
+ai_description = "Starts a timer that alerts when it ends. Several can run at once."
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations.input]]
+name = "duration"
+label = "How long"
+about = "Such as 10m or 1h 30m. A number alone means minutes"
+accepts = { kind = "text", longest = 100 }
+
+[[action.operations.input]]
+name = "name"
+label = "Name"
+accepts = { kind = "text", longest = 200 }
+optional = true
+
+[[action.operations]]
+id = "list"
+title = "Show my timers"
+risk = "read"
+reads = ["saved"]
+output = { values = ["timers"] }
+ai = "offered"
+ai_description = "Lists the running timers and the time that is left."
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations]]
+id = "stop"
+title = "Stop this timer"
+risk = "change"
+reads = ["saved"]
+ai = "always-asks"
+ai_description = "Stops one timer before it ends."
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations.input]]
+name = "timer"
+label = "Timer"
+about = "Its id from the list of timers"
+accepts = { kind = "text", longest = 100 }
+
+[[action.operations]]
+id = "undo-stop"
+title = "Start it again"
+risk = "change"
+reads = ["saved"]
+timeout_ms = 5000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "id"
+label = "Timer"
+accepts = { kind = "text", longest = 100 }
+
+[[action.operations.input]]
+name = "before"
+label = "As it was"
+about = "The saved state from before the change. Empty if there was none"
+accepts = { kind = "text", lines = true }
+optional = true
+
+[[action]]
+number = 52
+id = "start-a-stopwatch"
+title = "Start a stopwatch"
+does = "Shows laps and a total, and keeps running while the launcher is hidden"
+keywords = ["laps", "split", "measure", "elapsed time"]
+kind = "useful"
+group = "time"
+view = "own"
+reach = "computer"
+undo = true
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "start"
+title = "Start"
+risk = "change"
+reads = ["saved"]
+ai = "always-asks"
+ai_description = "Starts the stopwatch of the person, or goes on where it stopped."
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations]]
+id = "lap"
+title = "Lap"
+risk = "change"
+reads = ["saved"]
+ai = "always-asks"
+ai_description = "Notes a lap on the running stopwatch."
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations]]
+id = "stop"
+title = "Stop"
+risk = "change"
+reads = ["saved"]
+ai = "always-asks"
+ai_description = "Stops the stopwatch and keeps its time."
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations]]
+id = "show"
+title = "Show the stopwatch"
+risk = "read"
+reads = ["saved"]
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true, values = ["total", "laps"] }
+ai = "offered"
+ai_description = "Returns the total and the laps of the stopwatch."
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations]]
+id = "reset"
+title = "Reset"
+risk = "change"
+reads = ["saved"]
+ai = "always-asks"
+ai_description = "Sets the stopwatch back to zero and removes its laps."
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations]]
+id = "undo-reset"
+title = "Bring back the laps"
+risk = "change"
+reads = ["saved"]
+timeout_ms = 5000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "id"
+label = "Stopwatch"
+accepts = { kind = "text", longest = 100 }
+
+[[action.operations.input]]
+name = "before"
+label = "As it was"
+about = "The saved state from before the change. Empty if there was none"
+accepts = { kind = "text", lines = true }
+optional = true
+
+[[action]]
+number = 53
+id = "alternate-work-and-breaks"
+title = "Alternate work and breaks"
+does = "Runs work and break timers, with the lengths and rounds you choose"
+keywords = ["focus session", "concentrate", "rounds", "intervals", "productivity"]
+kind = "useful"
+group = "time"
+view = "form"
+reach = "computer"
+undo = true
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "start"
+title = "Start"
+risk = "change"
+reads = ["saved"]
+permissions = [{ permission = "notifications", optional = true }]
+ai = "always-asks"
+ai_description = "Starts work and break timers for some rounds, with an alert at each change."
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations.input]]
+name = "work"
+label = "Minutes of work"
+accepts = { kind = "integer", min = 1, max = 480 }
+default = 25
+
+[[action.operations.input]]
+name = "break"
+label = "Minutes of break"
+accepts = { kind = "integer", min = 1, max = 480 }
+default = 5
+
+[[action.operations.input]]
+name = "rounds"
+label = "Rounds"
+accepts = { kind = "integer", min = 1, max = 99 }
+default = 4
+
+[[action.operations]]
+id = "show"
+title = "Show this session"
+risk = "read"
+reads = ["saved"]
+output = { values = ["phase", "round", "left"] }
+ai = "offered"
+ai_description = "Returns the phase of the work session, its round and the time that is left."
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations]]
+id = "pause"
+title = "Pause"
+risk = "change"
+reads = ["saved"]
+ai = "always-asks"
+ai_description = "Pauses the work session. Every later phase moves."
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations]]
+id = "resume"
+title = "Go on"
+risk = "change"
+reads = ["saved"]
+permissions = [{ permission = "notifications", optional = true }]
+ai = "always-asks"
+ai_description = "Goes on with a paused work session."
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations]]
+id = "end"
+title = "End this session"
+risk = "change"
+reads = ["saved"]
+output = { values = ["worked"] }
+ai = "always-asks"
+ai_description = "Ends the work session early and returns the time worked."
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations]]
+id = "undo-end"
+title = "Go on with it"
+risk = "change"
+reads = ["saved"]
+timeout_ms = 5000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "id"
+label = "Session"
+accepts = { kind = "text", longest = 100 }
+
+[[action.operations.input]]
+name = "before"
+label = "As it was"
+about = "The saved state from before the change. Empty if there was none"
+accepts = { kind = "text", lines = true }
+optional = true
+
+[[action]]
+number = 54
+id = "set-a-reminder"
+title = "Set a reminder"
+does = "Accepts \"tomorrow 9am\" and shows the exact date and time before saving"
+keywords = ["remind me", "alert", "tomorrow", "later", "appointment", "alarm"]
+kind = "useful"
+group = "time"
+view = "form"
+reach = "computer"
+undo = true
+platforms = ["macos", "windows"]
+
+# Asks with the exact date and time as its question, so that nobody saves a wrong day.
+[[action.operations]]
+id = "set"
+title = "Save this reminder"
+risk = "change"
+reads = ["saved"]
+permissions = [{ permission = "notifications", optional = true }]
+ai = "always-asks"
+ai_description = "Saves a reminder that alerts at a date and time while Sneck runs."
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations.input]]
+name = "reminder"
+label = "What and when"
+about = "Such as tomorrow 9am call the bank"
+accepts = { kind = "text", longest = 2000 }
+
+[[action.operations]]
+id = "list"
+title = "Show my reminders"
+risk = "read"
+reads = ["saved"]
+output = { values = ["reminders"] }
+ai = "always-asks"
+ai_description = "Lists the reminders that are still to come."
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations]]
+id = "remove"
+title = "Remove this reminder"
+risk = "change"
+reads = ["saved"]
+ai = "always-asks"
+ai_description = "Removes one reminder."
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations.input]]
+name = "id"
+label = "Reminder"
+about = "Its id from the list of reminders"
+accepts = { kind = "text", longest = 100 }
+
+[[action.operations]]
+id = "undo-remove"
+title = "Bring back the reminder"
+risk = "change"
+reads = ["saved"]
+timeout_ms = 5000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "id"
+label = "Reminder"
+accepts = { kind = "text", longest = 100 }
+
+[[action.operations.input]]
+name = "before"
+label = "As it was"
+about = "The saved state from before the change. Empty if there was none"
+accepts = { kind = "text", lines = true }
+optional = true
+
+[[action]]
+number = 55
+id = "convert-time-zones"
+title = "Convert time zones"
+does = "Shows a time in one city as the local time in others"
+keywords = ["world clock", "time difference", "utc", "gmt", "est", "city", "abroad"]
+kind = "useful"
+group = "time"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+credits = ["City names and time zones come from GeoNames (geonames.org), CC BY 4.0, with changes."]
+
+[[action.operations]]
+id = "convert"
+risk = "read"
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true, values = ["times"] }
+ai = "offered"
+ai_description = "Shows a time in one city as the local time in other cities."
+timeout_ms = 2000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "time"
+label = "Time"
+about = "Such as 9am or 14:30. Empty means now"
+accepts = { kind = "text", longest = 100 }
+optional = true
+
+[[action.operations.input]]
+name = "date"
+label = "Date"
+about = "Such as 2026-12-23. Empty means today in the first city"
+accepts = { kind = "text", longest = 100 }
+optional = true
+
+[[action.operations.input]]
+name = "from"
+label = "From"
+about = "A city such as Portland, Oregon, or a zone such as UTC. Empty means here"
+accepts = { kind = "text", longest = 200 }
+optional = true
+
+[[action.operations.input]]
+name = "to"
+label = "To"
+about = "Cities or time zones"
+accepts = { kind = "texts", most = 20 }
+
+[[action]]
+number = 56
+id = "count-days-between-dates"
+title = "Count days between dates"
+does = "Counts calendar days and weekdays, or the time left until one date"
+keywords = ["date difference", "weekdays", "how long until", "countdown", "deadline", "duration"]
+kind = "useful"
+group = "time"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "count"
+risk = "read"
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true, values = ["days", "weekdays"] }
+ai = "offered"
+ai_description = "Counts the calendar days and weekdays between two dates."
+timeout_ms = 1000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "first"
+label = "First date"
+about = "Such as 2026-12-23, December 23 or today"
+accepts = { kind = "text", longest = 100 }
+
+[[action.operations.input]]
+name = "last"
+label = "Last date"
+about = "Such as 2026-12-23, December 23 or today"
+accepts = { kind = "text", longest = 100 }
+
+[[action.operations.input]]
+name = "include_last"
+label = "Count the last date too"
+accepts = { kind = "flag" }
+default = false
+
+[[action.operations]]
+id = "time-left"
+title = "Show the time left"
+risk = "read"
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true }
+ai = "offered"
+ai_description = "Returns the time that is left until a date, or how long ago it was."
+timeout_ms = 1000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "until"
+label = "Until"
+about = "A date, with a time if it matters"
+accepts = { kind = "text", longest = 100 }
+
+[[action]]
+number = 57
+id = "open-my-to-do-list"
+title = "Open my to-do list"
+does = "Add, check off, edit, or remove tasks"
+keywords = ["todo", "tasks", "checklist", "add a to-do", "shopping list", "reminder"]
+kind = "useful"
+group = "time"
+view = "own"
+reach = "here"
+undo = true
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "list"
+title = "Show my to-do list"
+risk = "read"
+reads = ["saved"]
+output = { values = ["open", "done"] }
+ai = "always-asks"
+ai_description = "Lists the tasks on the to-do list, with the ones that are done."
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations]]
+id = "add"
+title = "Add a task"
+risk = "change"
+reads = ["saved"]
+ai = "always-asks"
+ai_description = "Adds a task to the to-do list. Sets no reminder."
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations.input]]
+name = "task"
+label = "Task"
+accepts = { kind = "text", lines = true }
+
+[[action.operations.input]]
+name = "one_per_line"
+label = "Each line is a task of its own"
+accepts = { kind = "flag" }
+default = false
+
+[[action.operations]]
+id = "check-off"
+title = "Check off"
+risk = "change"
+reads = ["saved"]
+ai = "always-asks"
+ai_description = "Marks a task as done, or as open again."
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations.input]]
+name = "id"
+label = "Task"
+about = "Its id from the list of tasks"
+accepts = { kind = "text", longest = 100 }
+
+[[action.operations.input]]
+name = "done"
+label = "Done"
+accepts = { kind = "flag" }
+default = true
+
+[[action.operations]]
+id = "edit"
+title = "Edit this task"
+risk = "change"
+reads = ["saved"]
+ai = "always-asks"
+ai_description = "Changes the words of a task."
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations.input]]
+name = "id"
+label = "Task"
+about = "Its id from the list of tasks"
+accepts = { kind = "text", longest = 100 }
+
+[[action.operations.input]]
+name = "task"
+label = "New words"
+accepts = { kind = "text", lines = true }
+
+[[action.operations]]
+id = "remove"
+title = "Remove this task"
+risk = "change"
+reads = ["saved"]
+ai = "always-asks"
+ai_description = "Removes a task from the to-do list."
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations.input]]
+name = "id"
+label = "Task"
+about = "Its id from the list of tasks"
+accepts = { kind = "text", longest = 100 }
+
+[[action.operations]]
+id = "undo-edit"
+title = "Undo the last edit"
+risk = "change"
+reads = ["saved"]
+timeout_ms = 5000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "id"
+label = "Task"
+accepts = { kind = "text", longest = 100 }
+
+[[action.operations.input]]
+name = "before"
+label = "As it was"
+about = "The saved state from before the change. Empty if there was none"
+accepts = { kind = "text", lines = true }
+optional = true
+
+# The file is no input. It is set only in Settings, so neither a model nor an extension
+# can write anywhere else.
+[[action]]
+number = 58
+id = "capture-a-note"
+title = "Capture a note"
+does = "Adds a bullet to the end of a Markdown file you choose"
+keywords = ["jot down", "quick note", "markdown", "journal", "idea", "write down"]
+kind = "useful"
+group = "time"
+view = "form"
+reach = "computer"
+undo = true
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "add"
+title = "Add this note"
+risk = "change"
+reads = ["saved", "files"]
+permissions = [{ permission = "files-and-folders", optional = true }]
+ai = "always-asks"
+ai_description = "Adds a note to the end of the notes file of the person, as one bullet."
+timeout_ms = 10000
+state = "planned"
+
+[[action.operations.input]]
+name = "note"
+label = "Note"
+about = "Line breaks become spaces, so a note is always one bullet"
+accepts = { kind = "text", lines = true }
+
+[[action.operations]]
+id = "undo-add"
+title = "Remove the note"
+risk = "change"
+reads = ["saved", "files"]
+permissions = [{ permission = "files-and-folders", optional = true }]
+timeout_ms = 10000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "added"
+label = "What was added"
+accepts = { kind = "text", lines = true }
+
+[[action]]
+number = 59
+id = "track-time-on-a-task"
+title = "Track time on a task"
+does = "Times one task at a time, with daily totals and a one-key interruption count"
+keywords = ["time tracking", "hours", "billable", "timesheet", "interruptions", "log time"]
+kind = "useful"
+group = "time"
+view = "own"
+reach = "computer"
+undo = true
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "start"
+title = "Start timing"
+risk = "change"
+reads = ["saved"]
+ai = "always-asks"
+ai_description = "Starts timing a task and stops the one before it."
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations.input]]
+name = "task"
+label = "Task"
+about = "What the person works on, up to 200 characters"
+accepts = { kind = "text", longest = 800 }
+
+[[action.operations]]
+id = "stop"
+title = "Stop timing"
+risk = "change"
+reads = ["saved"]
+ai = "always-asks"
+ai_description = "Stops timing the current task and saves the time."
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations]]
+id = "count-interruption"
+title = "Count an interruption"
+risk = "change"
+reads = ["saved"]
+ai = "always-asks"
+ai_description = "Counts one interruption of the current task."
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations]]
+id = "totals"
+title = "Show daily totals"
+risk = "read"
+reads = ["saved"]
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true, values = ["days"] }
+ai = "always-asks"
+ai_description = "Returns the time and the interruptions of each task for each day."
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations.input]]
+name = "from"
+label = "From"
+about = "A date. Empty means the start of this week"
+accepts = { kind = "text", longest = 100 }
+optional = true
+
+[[action.operations.input]]
+name = "to"
+label = "To"
+about = "A date. Empty means today"
+accepts = { kind = "text", longest = 100 }
+optional = true
+
+[[action.operations]]
+id = "export"
+title = "Export as CSV"
+risk = "change"
+reads = ["saved", "file-names"]
+permissions = [{ permission = "files-and-folders", optional = true }]
+ai = "always-asks"
+ai_description = "Saves the tracked time as a new CSV file. Never overwrites."
+timeout_ms = 15000
+state = "planned"
+
+[[action.operations.input]]
+name = "folder"
+label = "Folder"
+accepts = { kind = "files", folders = true, most = 1 }
+
+[[action.operations.input]]
+name = "name"
+label = "Name"
+accepts = { kind = "text", longest = 255 }
+default = "tracked time.csv"
+
+[[action.operations]]
+id = "settle"
+title = "Settle this time"
+risk = "change"
+reads = ["saved"]
+timeout_ms = 5000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "stretch"
+label = "Stretch of work"
+accepts = { kind = "text", longest = 100 }
+
+[[action.operations.input]]
+name = "counts"
+label = "Count it"
+about = "Whether time asleep, after a crash or over 10 hours belongs to the task"
+accepts = { kind = "flag" }
+default = false
+
+[[action.operations]]
+id = "undo-change"
+title = "Undo the last change"
+risk = "change"
+reads = ["saved"]
+timeout_ms = 5000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "id"
+label = "Stretch of work"
+accepts = { kind = "text", longest = 100 }
+
+[[action.operations.input]]
+name = "before"
+label = "As it was"
+about = "The saved state from before the change. Empty if there was none"
+accepts = { kind = "text", lines = true }
+optional = true
+
+[[action.operations]]
+id = "undo-export"
+title = "Remove the saved file"
+risk = "change"
+reads = ["file-names"]
+permissions = [{ permission = "files-and-folders", optional = true }]
+timeout_ms = 10000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "file"
+label = "File"
+accepts = { kind = "text" }
+
+[[action]]
+number = 60
+id = "show-a-month-calendar"
+title = "Show a month calendar"
+does = "Shows any month, with ISO 8601 week numbers"
+keywords = ["week number", "iso week", "date", "days", "year"]
+kind = "useful"
+group = "time"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "show"
+risk = "read"
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true }
+ai = "offered"
+ai_description = "Shows the calendar of one month with ISO 8601 week numbers."
+timeout_ms = 1000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "month"
+label = "Month"
+about = "Such as January 2027. Empty means this month"
+accepts = { kind = "text", longest = 100 }
+optional = true
+
+[[action]]
+number = 61
+id = "convert-units"
+title = "Convert units"
+does = "Covers length, weight, temperature, volume, area, speed, and data size"
+keywords = [
+  "metric", "imperial", "inches", "cm", "kg", "pounds", "miles", "celsius", "fahrenheit",
+  "gallons", "gb", "feet",
+]
+kind = "useful"
+group = "everyday"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "convert"
+risk = "read"
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true }
+ai = "offered"
+ai_description = "Converts length, weight, temperature, volume, area, speed or data size."
+timeout_ms = 1000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "amount"
+label = "Amount"
+about = "A number with its unit, such as 5 ft 11 in or 20 °C"
+accepts = { kind = "text", longest = 200 }
+
+[[action.operations.input]]
+name = "to"
+label = "To"
+about = "The unit to convert to. Say US or UK for gallons, pints and fluid ounces"
+accepts = { kind = "text", longest = 100 }
+
+[[action]]
+number = 62
+id = "convert-currency"
+title = "Convert currency"
+does = "Uses the latest European Central Bank rates and shows their date"
+keywords = ["money", "exchange rate", "usd", "eur", "dollars", "euros", "foreign"]
+kind = "useful"
+group = "everyday"
+view = "form"
+reach = "outside"
+platforms = ["macos", "windows"]
+credits = ["Calculated from European Central Bank rates"]
+
+# Uses the saved rates while the person types. Only Enter fetches new ones, and no amount
+# is ever sent.
+[[action.operations]]
+id = "convert"
+risk = "read"
+sends_to = [{ host = "www.ecb.europa.eu" }]
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true, values = ["date", "saved"] }
+ai = "always-asks"
+ai_description = "Converts an amount between two currencies. For information, not payments."
+timeout_ms = 15000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "amount"
+label = "Amount"
+accepts = { kind = "decimal" }
+
+[[action.operations.input]]
+name = "from"
+label = "From"
+about = "A currency code such as USD"
+accepts = { kind = "text", longest = 3 }
+
+[[action.operations.input]]
+name = "to"
+label = "To"
+about = "A currency code such as INR"
+accepts = { kind = "text", longest = 3 }
+
+[[action]]
+number = 63
+id = "split-a-bill"
+title = "Split a bill"
+does = "Works out the tip and shares that add up to the exact total"
+keywords = ["tip", "share", "restaurant", "gratuity", "divide", "check"]
+kind = "useful"
+group = "everyday"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "split"
+risk = "read"
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true, values = ["tip", "total", "shares"] }
+ai = "offered"
+ai_description = "Splits a bill with a tip into shares that add up to the exact total."
+timeout_ms = 1000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "bill"
+label = "Bill"
+accepts = { kind = "decimal" }
+
+[[action.operations.input]]
+name = "people"
+label = "People"
+accepts = { kind = "integer", min = 1, max = 1000 }
+default = 2
+
+[[action.operations.input]]
+name = "tip"
+label = "Tip"
+about = "A percentage such as 18%, or an amount such as 5.00"
+accepts = { kind = "text", longest = 40 }
+default = "0%"
+
+[[action.operations.input]]
+name = "before_tax"
+label = "Amount before tax"
+about = "Set it to work out the tip without the tax"
+accepts = { kind = "decimal" }
+optional = true
+
+[[action.operations.input]]
+name = "currency"
+label = "Currency"
+about = "A currency code such as JPY. Empty means the currency of this region"
+accepts = { kind = "text", longest = 3 }
+optional = true
+
+[[action]]
+number = 64
+id = "read-text-aloud"
+title = "Read text aloud"
+does = "Speaks your text with a voice on this computer. Pause or stop anytime"
+keywords = ["speak", "voice", "say", "listen", "text to speech", "narrate"]
+kind = "useful"
+group = "everyday"
+view = "own"
+reach = "here"
+platforms = ["macos", "windows"]
+
+# The time limit is a day, because a long text takes as long as it takes. The person can
+# stop it anytime.
+[[action.operations]]
+id = "speak"
+title = "Read it aloud"
+risk = "read"
+reads = ["computer"]
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "clipboard", optional = true },
+]
+ai = "always-asks"
+ai_description = "Reads a text aloud with a voice of this computer."
+timeout_ms = 86400000
+state = "planned"
+
+[[action.operations.input]]
+name = "text"
+label = "Text"
+accepts = { kind = "text", lines = true }
+fill_from = ["selection", "clipboard"]
+
+[[action.operations.input]]
+name = "voice"
+label = "Voice"
+about = "Empty means the usual voice of the system"
+accepts = { kind = "text", longest = 1000 }
+optional = true
+
+[[action.operations]]
+id = "pause"
+title = "Pause"
+risk = "read"
+timeout_ms = 5000
+state = "planned"
+unlisted = true
+
+[[action.operations]]
+id = "resume"
+title = "Go on"
+risk = "read"
+timeout_ms = 5000
+state = "planned"
+unlisted = true
+
+[[action.operations]]
+id = "stop"
+title = "Stop"
+risk = "read"
+timeout_ms = 5000
+state = "planned"
+unlisted = true
+
+[[action]]
+number = 65
+id = "make-a-qr-code"
+title = "Make a QR code"
+does = "Turns text or a link into a code you can save as PNG or SVG"
+keywords = ["barcode", "link to phone", "scan", "2d code", "share a link"]
+kind = "useful"
+group = "everyday"
+view = "form"
+reach = "here"
+undo = true
+platforms = ["macos", "windows"]
+credits = ["QR Code is a registered trademark of DENSO WAVE INCORPORATED"]
+
+[[action.operations]]
+id = "show"
+risk = "read"
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "clipboard", optional = true },
+]
+output = { values = ["bytes", "bytes_left"] }
+ai = "offered"
+ai_description = "Shows a text or a link as a QR code on the screen of the person."
+timeout_ms = 2000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "text"
+label = "Text or link"
+accepts = { kind = "text", lines = true }
+fill_from = ["selection", "clipboard"]
+
+[[action.operations]]
+id = "save"
+title = "Save as a file"
+risk = "change"
+reads = ["file-names"]
+permissions = [{ permission = "files-and-folders", optional = true }]
+ai = "always-asks"
+ai_description = "Saves a text or a link as a QR code in a new PNG or SVG file."
+timeout_ms = 15000
+state = "planned"
+
+[[action.operations.input]]
+name = "text"
+label = "Text or link"
+accepts = { kind = "text", lines = true }
+
+[[action.operations.input]]
+name = "format"
+label = "Format"
+accepts = { kind = "choice", options = [
+  { value = "png", title = "PNG" },
+  { value = "svg", title = "SVG" },
+] }
+default = "png"
+
+[[action.operations.input]]
+name = "folder"
+label = "Folder"
+accepts = { kind = "files", folders = true, most = 1 }
+
+[[action.operations.input]]
+name = "name"
+label = "Name"
+about = "Without its ending"
+accepts = { kind = "text", longest = 255 }
+default = "QR code"
+
+[[action.operations]]
+id = "undo-save"
+title = "Remove the saved file"
+risk = "change"
+reads = ["file-names"]
+permissions = [{ permission = "files-and-folders", optional = true }]
+timeout_ms = 10000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "file"
+label = "File"
+accepts = { kind = "text" }
+
+[[action]]
+number = 66
+id = "read-a-qr-code-on-the-screen"
+title = "Read a QR code on the screen"
+does = "Shows the contents of each code and never opens links by itself"
+keywords = ["scan", "barcode", "decode", "wifi code", "camera"]
+kind = "useful"
+group = "everyday"
+view = "result"
+reach = "here"
+platforms = ["macos", "windows"]
+credits = ["QR Code is a registered trademark of DENSO WAVE INCORPORATED"]
+
+[[action.operations]]
+id = "read"
+risk = "read"
+reads = ["screen"]
+permissions = [
+  { permission = "screen-recording" }, { permission = "accessibility", optional = true },
+]
+output = { text = true, values = ["codes"] }
+ai = "always-asks"
+ai_description = "Reads every QR code that is visible on the screen. Opens nothing."
+timeout_ms = 30000
+state = "planned"
+launcher = "hides-first"
+
+[[action.operations]]
+id = "read-area"
+title = "Read a smaller area"
+risk = "read"
+reads = ["screen"]
+permissions = [
+  { permission = "screen-recording" }, { permission = "accessibility", optional = true },
+]
+output = { text = true, values = ["codes"] }
+timeout_ms = 600000
+state = "planned"
+launcher = "hides-first"
+
+[[action.operations]]
+id = "open"
+title = "Open this link"
+risk = "change"
+sends_to = [{ host = { of_input = "link" }, inputs = ["link"] }]
+timeout_ms = 5000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "link"
+label = "Link"
+accepts = { kind = "text", longest = 8000 }
+
+[[action]]
+number = 67
+id = "pick-a-color-from-the-screen"
+title = "Pick a color from the screen"
+does = "Shows the color you click in your preferred format, ready to copy"
+keywords = ["eyedropper", "color picker", "hex", "magnifier", "pixel"]
+kind = "useful"
+group = "everyday"
+view = "result"
+reach = "here"
+platforms = ["macos", "windows"]
+
+# The time limit leaves the person time to choose. Esc cancels.
+[[action.operations]]
+id = "pick"
+risk = "read"
+reads = ["screen"]
+permissions = [
+  { permission = "screen-recording" }, { permission = "accessibility", optional = true },
+]
+output = { text = true, values = ["in_srgb"] }
+timeout_ms = 600000
+state = "planned"
+launcher = "hides-first"
+
+[[action.operations.input]]
+name = "format"
+label = "Format"
+accepts = { kind = "choice", options = [
+  { value = "hex", title = "Hex" },
+  { value = "rgb", title = "RGB" },
+  { value = "hsl", title = "HSL" },
+  { value = "oklch", title = "OKLCH" },
+] }
+default = "hex"
+
+[[action]]
+number = 68
+id = "copy-text-from-the-screen"
+title = "Copy text from the screen"
+does = "Drag over an area, check the text it finds, then copy it"
+keywords = ["ocr", "text recognition", "screenshot", "image to text", "grab text"]
+kind = "useful"
+group = "everyday"
+view = "result"
+reach = "here"
+platforms = ["macos", "windows"]
+
+# The time limit leaves the person time to choose. Esc cancels.
+[[action.operations]]
+id = "read"
+risk = "read"
+reads = ["screen"]
+permissions = [
+  { permission = "screen-recording" }, { permission = "accessibility", optional = true },
+]
+output = { text = true }
+timeout_ms = 600000
+state = "planned"
+launcher = "hides-first"
+
+[[action]]
+number = 69
+id = "generate-a-password"
+title = "Generate a password"
+does = "Makes random characters or words and shows their strength"
+keywords = ["passphrase", "random", "secure", "strong", "secret"]
+kind = "useful"
+group = "everyday"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+credits = [
+  "The words are from the long word list of the Electronic Frontier Foundation (eff.org/dice), under the Creative Commons Attribution 4.0 license. The dice numbers were removed.",
+]
+
+[[action.operations]]
+id = "generate"
+risk = "read"
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true, values = ["bits"], secret = true }
+ai = "offered"
+ai_description = "Makes a random password for the person. The answer never contains it."
+timeout_ms = 2000
+state = "planned"
+
+[[action.operations.input]]
+name = "kind"
+label = "Made of"
+accepts = { kind = "choice", options = [
+  { value = "characters", title = "Characters" },
+  { value = "words", title = "Words" },
+] }
+default = "characters"
+
+[[action.operations.input]]
+name = "length"
+label = "Characters"
+accepts = { kind = "integer", min = 4, max = 128 }
+default = 20
+
+[[action.operations.input]]
+name = "capitals"
+label = "Capital letters"
+accepts = { kind = "flag" }
+default = true
+
+[[action.operations.input]]
+name = "digits"
+label = "Digits"
+accepts = { kind = "flag" }
+default = true
+
+[[action.operations.input]]
+name = "symbols"
+label = "Symbols"
+accepts = { kind = "flag" }
+default = true
+
+[[action.operations.input]]
+name = "each_kind"
+label = "At least one of each"
+accepts = { kind = "flag" }
+default = false
+
+[[action.operations.input]]
+name = "skip_lookalikes"
+label = "Leave out O, 0, I, l and 1"
+accepts = { kind = "flag" }
+default = false
+
+[[action.operations.input]]
+name = "words"
+label = "Words"
+accepts = { kind = "integer", min = 3, max = 20 }
+default = 6
+
+[[action.operations.input]]
+name = "separator"
+label = "Between words"
+accepts = { kind = "choice", options = [
+  { value = "hyphen", title = "Hyphen" },
+  { value = "space", title = "Space" },
+  { value = "period", title = "Period" },
+  { value = "underscore", title = "Underscore" },
+] }
+default = "hyphen"
+
+[[action]]
+number = 70
+id = "check-the-weather"
+title = "Check the weather"
+does = "Shows a current estimate and a 7-day forecast for a place you type"
+keywords = ["forecast", "rain", "temperature", "sun", "snow", "wind"]
+kind = "useful"
+group = "everyday"
+view = "form"
+reach = "outside"
+platforms = ["macos", "windows"]
+credits = ["Weather data by Open-Meteo.com, CC BY 4.0", "Places: GeoNames"]
+
+# Sends only on Enter. The second host gets the position of the place, so the place counts
+# as sent there too.
+[[action.operations]]
+id = "look-up"
+title = "Show the weather"
+risk = "read"
+reads = ["saved"]
+sends_to = [
+  { host = "geocoding-api.open-meteo.com", inputs = ["place"] },
+  { host = "api.open-meteo.com", inputs = ["place", "unit"] },
+]
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true, values = ["places"] }
+ai = "always-asks"
+ai_description = "Returns the current estimate and a 7-day forecast for a place."
+timeout_ms = 30000
+state = "planned"
+
+[[action.operations.input]]
+name = "place"
+label = "Place"
+about = "A town or city, such as Springfield, Illinois"
+accepts = { kind = "text", longest = 400 }
+
+[[action.operations.input]]
+name = "unit"
+label = "Temperature"
+about = "Empty means the usual one of this region"
+accepts = { kind = "choice", options = [
+  { value = "celsius", title = "°C" },
+  { value = "fahrenheit", title = "°F" },
+] }
+optional = true
+
+[[action.operations]]
+id = "forecast"
+title = "Show this place"
+risk = "read"
+reads = ["saved"]
+sends_to = [{ host = "api.open-meteo.com", inputs = ["latitude", "longitude", "unit"] }]
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true }
+timeout_ms = 30000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "place"
+label = "Place"
+accepts = { kind = "text", longest = 400 }
+
+[[action.operations.input]]
+name = "latitude"
+label = "Latitude"
+accepts = { kind = "decimal" }
+
+[[action.operations.input]]
+name = "longitude"
+label = "Longitude"
+accepts = { kind = "decimal" }
+
+[[action.operations.input]]
+name = "unit"
+label = "Temperature"
+about = "Empty means the usual one of this region"
+accepts = { kind = "choice", options = [
+  { value = "celsius", title = "°C" },
+  { value = "fahrenheit", title = "°F" },
+] }
+optional = true
+
+[[action]]
+number = 71
+id = "flip-a-coin"
+title = "Flip a coin"
+does = "Heads or tails, with a running count that proves nothing"
+keywords = ["heads or tails", "toss", "decide", "random"]
+kind = "funny"
+group = "games"
+view = "result"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "flip"
+risk = "read"
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true }
+ai = "offered"
+ai_description = "Flips a coin and returns Heads or Tails."
+timeout_ms = 1000
+state = "planned"
+
+[[action]]
+number = 72
+id = "roll-dice"
+title = "Roll dice"
+does = "Accepts \"3d6+2\" and shows each die"
+keywords = ["die", "d20", "d6", "random number", "tabletop"]
+kind = "funny"
+group = "games"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "roll"
+risk = "read"
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true, values = ["dice", "total"] }
+ai = "offered"
+ai_description = "Rolls dice such as 3d6+2 at random and returns each die and the total."
+timeout_ms = 1000
+state = "planned"
+
+[[action.operations.input]]
+name = "dice"
+label = "Dice"
+about = "Such as 3d6+2, d20 or 2d%"
+accepts = { kind = "text", longest = 100 }
+default = "1d6"
+
+[[action]]
+number = 73
+id = "ask-the-oracle"
+title = "Ask the oracle"
+does = "Answers yes-or-no questions with unearned confidence"
+keywords = ["fortune", "yes or no", "prediction", "future", "crystal ball"]
+kind = "funny"
+group = "games"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "ask"
+risk = "read"
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true }
+ai = "offered"
+ai_description = "Returns a random, made-up reply for fun. Never repeat it as fact."
+timeout_ms = 1000
+state = "planned"
+
+[[action.operations.input]]
+name = "question"
+label = "Question"
+accepts = { kind = "text", longest = 4000 }
+
+[[action]]
+number = 74
+id = "pick-for-me"
+title = "Pick for me"
+does = "Chooses from a list you type or save, with one regret-fueled retry"
+keywords = ["choose", "decide", "random", "raffle", "what to eat", "draw"]
+kind = "funny"
+group = "games"
+view = "form"
+reach = "here"
+undo = true
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "pick"
+title = "Pick"
+risk = "read"
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true }
+ai = "offered"
+ai_description = "Picks one item at random from a list you supply. Saved lists stay untouched."
+timeout_ms = 1000
+state = "planned"
+
+[[action.operations.input]]
+name = "items"
+label = "Things to pick from"
+about = "Up to 1,000, one on each line, or separated by commas"
+accepts = { kind = "text", lines = true, longest = 1000000 }
+
+[[action.operations]]
+id = "retry"
+title = "Regret it and pick again"
+risk = "read"
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true }
+timeout_ms = 1000
+state = "planned"
+unlisted = true
+
+[[action.operations]]
+id = "show-lists"
+title = "Show my saved lists"
+risk = "read"
+reads = ["saved"]
+timeout_ms = 5000
+state = "planned"
+
+# A change, because the list keeps its last picks.
+[[action.operations]]
+id = "pick-saved"
+title = "Pick from this list"
+risk = "change"
+reads = ["saved"]
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true }
+timeout_ms = 5000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "list"
+label = "List"
+about = "The id of a saved list"
+accepts = { kind = "text", longest = 100 }
+
+[[action.operations.input]]
+name = "again"
+label = "Leave out the pick before"
+accepts = { kind = "flag" }
+default = false
+
+[[action.operations]]
+id = "save-list"
+title = "Save this list"
+risk = "change"
+reads = ["saved"]
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations.input]]
+name = "name"
+label = "Name"
+accepts = { kind = "text", longest = 240 }
+
+[[action.operations.input]]
+name = "items"
+label = "Things to pick from"
+accepts = { kind = "text", lines = true, longest = 1000000 }
+
+[[action.operations.input]]
+name = "list"
+label = "Saved list"
+about = "The id of the list that this replaces. Empty makes a new one"
+accepts = { kind = "text", longest = 100 }
+optional = true
+
+[[action.operations]]
+id = "delete-list"
+title = "Delete this list"
+risk = "change"
+reads = ["saved"]
+timeout_ms = 5000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "list"
+label = "List"
+about = "The id of a saved list"
+accepts = { kind = "text", longest = 100 }
+
+[[action.operations]]
+id = "undo-list"
+title = "Bring back the list"
+risk = "change"
+reads = ["saved"]
+timeout_ms = 5000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "id"
+label = "List"
+accepts = { kind = "text", longest = 100 }
+
+[[action.operations.input]]
+name = "before"
+label = "As it was"
+about = "The saved state from before the change. Empty if there was none"
+accepts = { kind = "text", lines = true }
+optional = true
+
+[[action]]
+number = 75
+id = "play-rock-paper-scissors"
+title = "Play rock, paper, scissors"
+does = "Plays best of three, picks before you do, and never peeks"
+keywords = ["rps", "hand game", "best of three"]
+kind = "funny"
+group = "games"
+view = "own"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "play"
+risk = "read"
+timeout_ms = 1000
+state = "planned"
+
+[[action.operations]]
+id = "choose"
+title = "Choose"
+risk = "read"
+timeout_ms = 1000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "choice"
+label = "Your choice"
+accepts = { kind = "choice", options = [
+  { value = "rock", title = "Rock" },
+  { value = "paper", title = "Paper" },
+  { value = "scissors", title = "Scissors" },
+] }
+
+[[action]]
+number = 76
+id = "look-after-a-desk-plant"
+title = "Look after a desk plant"
+does = "A small drawn plant that grows when watered and sulks when forgotten"
+keywords = ["water", "grow", "seed", "gardening", "pet"]
+kind = "funny"
+group = "games"
+view = "own"
+reach = "here"
+undo = true
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "look"
+title = "Look at the plant"
+risk = "read"
+reads = ["saved"]
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations]]
+id = "water"
+title = "Water it"
+risk = "change"
+reads = ["saved"]
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations]]
+id = "undo-water"
+title = "Undo the watering"
+risk = "change"
+reads = ["saved"]
+timeout_ms = 5000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "before"
+label = "As it was"
+accepts = { kind = "text", lines = true }
+
+# The guess is a text, because a wrong one gets an answer from the game and does not
+# count.
+[[action]]
+number = 77
+id = "guess-the-number"
+title = "Guess the number"
+does = "Picks from 1 to 100, with higher or lower hints that get more judgmental"
+keywords = ["higher or lower", "number game", "1 to 100"]
+kind = "funny"
+group = "games"
+view = "own"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "start"
+title = "Start a game"
+risk = "read"
+timeout_ms = 1000
+state = "planned"
+
+[[action.operations]]
+id = "guess"
+title = "Guess"
+risk = "read"
+timeout_ms = 1000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "number"
+label = "Your guess"
+accepts = { kind = "text", longest = 100 }
+
+[[action.operations]]
+id = "give-up"
+title = "Give up"
+risk = "read"
+timeout_ms = 1000
+state = "planned"
+unlisted = true
+
+[[action]]
+number = 78
+id = "test-my-reaction-time"
+title = "Test my reaction time"
+does = "Times five tries in milliseconds, and your screen shares the blame"
+keywords = ["reflex", "speed", "milliseconds", "fast"]
+kind = "funny"
+group = "games"
+view = "own"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "start"
+title = "Start"
+risk = "read"
+timeout_ms = 1000
+state = "planned"
+
+[[action.operations]]
+id = "press"
+title = "Press"
+risk = "read"
+timeout_ms = 1000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "result"
+label = "What happened"
+about = "The times of the signal, the press and the frames, from the drawing"
+accepts = { kind = "text", longest = 100000 }
+
+[[action]]
+number = 79
+id = "test-my-typing-speed"
+title = "Test my typing speed"
+does = "Type dignified nonsense for 30 seconds to get words per minute and accuracy"
+keywords = ["wpm", "words per minute", "keyboard", "touch typing"]
+kind = "funny"
+group = "games"
+view = "own"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "start"
+title = "Start"
+risk = "read"
+timeout_ms = 1000
+state = "planned"
+
+[[action.operations]]
+id = "finish"
+title = "Finish"
+risk = "read"
+timeout_ms = 1000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "result"
+label = "What was typed"
+about = "Each key and its time, from the field"
+accepts = { kind = "text", longest = 1000000 }
+
+[[action]]
+number = 80
+id = "settle-an-argument"
+title = "Settle an argument"
+does = "Takes two names and issues a formal ruling at random, with no appeals"
+keywords = ["judge", "dispute", "decide", "verdict", "referee"]
+kind = "funny"
+group = "games"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "rule"
+title = "Issue the ruling"
+risk = "read"
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true }
+ai = "offered"
+ai_description = "Picks one of two names at random and words it as a mock ruling. Weighs no facts."
+timeout_ms = 1000
+state = "planned"
+
+[[action.operations.input]]
+name = "first"
+label = "One side"
+accepts = { kind = "text", longest = 240 }
+
+[[action.operations.input]]
+name = "second"
+label = "The other side"
+accepts = { kind = "text", longest = 240 }
+
+[[action]]
+number = 81
+id = "invent-a-meeting-excuse"
+title = "Invent a meeting excuse"
+does = "Choose believable, doubtful, or outrageous"
+keywords = ["skip a meeting", "apology", "decline", "cannot attend", "running late"]
+kind = "funny"
+group = "office"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "invent"
+title = "Invent one"
+risk = "read"
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true }
+ai = "offered"
+ai_description = "Returns a made-up excuse for missing a meeting, for fun."
+timeout_ms = 1000
+state = "planned"
+
+[[action.operations.input]]
+name = "level"
+label = "How it sounds"
+accepts = { kind = "choice", options = [
+  { value = "believable", title = "Believable" },
+  { value = "doubtful", title = "Doubtful" },
+  { value = "outrageous", title = "Outrageous" },
+] }
+default = "believable"
+
+[[action]]
+number = 82
+id = "give-myself-a-promotion"
+title = "Give myself a promotion"
+does = "Each press makes your job title longer and grander, until it collapses"
+keywords = ["job title", "career", "senior", "boss"]
+kind = "funny"
+group = "office"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "promote"
+title = "Promote"
+risk = "read"
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true }
+timeout_ms = 1000
+state = "planned"
+
+[[action.operations.input]]
+name = "title"
+label = "Your title"
+about = "Empty means Assistant"
+accepts = { kind = "text", longest = 240 }
+optional = true
+
+[[action]]
+number = 83
+id = "translate-to-office-speak"
+title = "Translate to office speak"
+does = "Swaps blunt phrases for office ones. \"No\" becomes a paragraph about capacity"
+keywords = ["jargon", "corporate", "buzzwords", "business english", "polite"]
+kind = "funny"
+group = "office"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "translate"
+risk = "read"
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "clipboard", optional = true },
+]
+output = { text = true }
+ai = "offered"
+ai_description = "Swaps blunt English phrases for office ones, for fun."
+timeout_ms = 2000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "text"
+label = "Text"
+accepts = { kind = "text", lines = true }
+fill_from = ["selection", "clipboard"]
+
+[[action]]
+number = 84
+id = "price-this-meeting"
+title = "Price this meeting"
+does = "Enter people and their average hourly rate, then watch the cost climb"
+keywords = ["meeting cost", "money", "salary", "expensive"]
+kind = "funny"
+group = "office"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+# For a model it only calculates. The meter belongs to the person and is kept in memory.
+[[action.operations]]
+id = "start"
+title = "Start the meter"
+risk = "read"
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true, values = ["per_minute"] }
+ai = "offered"
+ai_description = "Returns what a meeting costs per minute. Starts no meter."
+timeout_ms = 1000
+state = "planned"
+
+[[action.operations.input]]
+name = "people"
+label = "People"
+accepts = { kind = "integer", min = 1, max = 10000 }
+
+[[action.operations.input]]
+name = "rate"
+label = "Average rate per hour"
+about = "Such as 75 or 37.50"
+accepts = { kind = "text", longest = 40 }
+
+[[action.operations.input]]
+name = "currency"
+label = "Currency"
+about = "A currency code such as EUR. Empty means the currency of this region"
+accepts = { kind = "text", longest = 3 }
+optional = true
+
+[[action.operations]]
+id = "show"
+title = "Show the meter"
+risk = "read"
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true }
+timeout_ms = 1000
+state = "planned"
+
+[[action.operations]]
+id = "stop"
+title = "Stop the meter"
+risk = "read"
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true }
+timeout_ms = 1000
+state = "planned"
+
+[[action]]
+number = 85
+id = "estimate-a-project-honestly"
+title = "Estimate a project honestly"
+does = "Multiplies your estimate by pi and rounds up to a whole number"
+keywords = ["estimation", "deadline", "planning", "pi", "how long"]
+kind = "funny"
+group = "office"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "estimate"
+risk = "read"
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true }
+ai = "offered"
+ai_description = "Multiplies an estimate by pi and rounds up, as a joke with real arithmetic."
+timeout_ms = 1000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "estimate"
+label = "Your estimate"
+about = "Such as 3 days or 1h 30m"
+accepts = { kind = "text", longest = 100 }
+
+[[action]]
+number = 86
+id = "assign-blame"
+title = "Assign blame"
+does = "Picks a culprit, such as time zones, caching, or the printer"
+keywords = ["culprit", "whose fault", "scapegoat", "excuse", "who did it"]
+kind = "funny"
+group = "office"
+view = "result"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "assign"
+risk = "read"
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true }
+ai = "offered"
+ai_description = "Names a random culprit that is never a person, for fun."
+timeout_ms = 1000
+state = "planned"
+
+[[action]]
+number = 87
+id = "write-an-honest-commit-message"
+title = "Write an honest commit message"
+does = "Offers confessions like \"Remove the clever part\". It does not read your code"
+keywords = ["confession", "changelog", "version control", "repository"]
+kind = "funny"
+group = "office"
+view = "result"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "write"
+risk = "read"
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true }
+ai = "offered"
+ai_description = "Returns a random joke commit message. Knows nothing about the code."
+timeout_ms = 1000
+state = "planned"
+
+[[action]]
+number = 88
+id = "play-meeting-bingo"
+title = "Play meeting bingo"
+does = "Deals a five-by-five card of office phrases to mark as you hear them"
+keywords = ["buzzword", "card", "office", "conference call"]
+kind = "funny"
+group = "office"
+view = "own"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "show"
+title = "Show my card"
+risk = "read"
+timeout_ms = 1000
+state = "planned"
+
+[[action.operations]]
+id = "deal"
+title = "Deal a new card"
+risk = "read"
+timeout_ms = 1000
+state = "planned"
+
+[[action.operations]]
+id = "mark"
+title = "Mark this square"
+risk = "read"
+timeout_ms = 1000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "row"
+label = "Row"
+accepts = { kind = "integer", min = 1, max = 5 }
+
+[[action.operations.input]]
+name = "column"
+label = "Column"
+accepts = { kind = "integer", min = 1, max = 5 }
+
+[[action]]
+number = 89
+id = "look-busy"
+title = "Look busy"
+does = "Shows a very serious progress screen that measures nothing"
+keywords = ["progress bar", "pretend to work", "loading", "fake work", "boss"]
+kind = "funny"
+group = "office"
+view = "own"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "show"
+risk = "read"
+timeout_ms = 1000
+state = "planned"
+
+[[action]]
+number = 90
+id = "resign-from-something-small"
+title = "Resign from something small"
+does = "Writes a formal letter to a printer, a spreadsheet, or anything you type"
+keywords = ["resignation letter", "quit", "formal letter", "farewell"]
+kind = "funny"
+group = "office"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "write"
+risk = "read"
+permissions = [{ permission = "accessibility", optional = true }]
+output = { text = true }
+ai = "offered"
+ai_description = "Writes a formal joke letter of resignation from an object."
+timeout_ms = 1000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "object"
+label = "Resign from"
+about = "Such as the office kettle"
+accepts = { kind = "text", longest = 320 }
+optional = true
+
+[[action.operations.input]]
+name = "name"
+label = "Your name"
+about = "Empty leaves out the signature"
+accepts = { kind = "text", longest = 240 }
+optional = true
+
+[[action]]
+number = 91
+id = "make-text-sarcastic"
+title = "Make text sarcastic"
+does = "Alternates small and capital letters, lIkE tHiS"
+keywords = ["mocking text", "alternating caps", "mixed case", "mock"]
+kind = "funny"
+group = "silly"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "convert"
+risk = "read"
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "clipboard", optional = true },
+]
+output = { text = true }
+ai = "offered"
+ai_description = "Alternates small and capital letters in a text."
+timeout_ms = 2000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "text"
+label = "Text"
+accepts = { kind = "text", lines = true }
+fill_from = ["selection", "clipboard"]
+
+[[action]]
+number = 92
+id = "flip-text-upside-down"
+title = "Flip text upside down"
+does = "Swaps in look-alike letters and reverses them, so it reads upside down"
+keywords = ["mirror", "reverse", "rotate", "upside-down letters"]
+kind = "funny"
+group = "silly"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+credits = ["Look-alike letters from the Unicode Character Database"]
+
+[[action.operations]]
+id = "flip"
+risk = "read"
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "clipboard", optional = true },
+]
+output = { text = true, values = ["not_flipped"] }
+ai = "offered"
+ai_description = "Turns a text upside down with look-alike letters."
+timeout_ms = 2000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "text"
+label = "Text"
+accepts = { kind = "text", lines = true }
+fill_from = ["selection", "clipboard"]
+
+[[action]]
+number = 93
+id = "rewrite-as-a-pirate"
+title = "Rewrite as a pirate"
+does = "Swaps everyday words for pirate ones, such as friend for matey"
+keywords = ["ahoy", "matey", "arr", "translate", "sea"]
+kind = "funny"
+group = "silly"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "rewrite"
+risk = "read"
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "clipboard", optional = true },
+]
+output = { text = true }
+ai = "offered"
+ai_description = "Swaps everyday English words for pirate ones, for fun."
+timeout_ms = 2000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "text"
+label = "Text"
+accepts = { kind = "text", lines = true }
+fill_from = ["selection", "clipboard"]
+
+[[action]]
+number = 94
+id = "translate-to-or-from-morse-code"
+title = "Translate to or from Morse code"
+does = "Uses International Morse code, with optional beeps"
+keywords = ["dots and dashes", "sos", "telegraph", "beep", "signal"]
+kind = "funny"
+group = "silly"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "translate"
+risk = "read"
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "clipboard", optional = true },
+]
+output = { text = true, values = ["no_code"] }
+ai = "offered"
+ai_description = "Translates a text to International Morse code, or Morse code to text."
+timeout_ms = 2000
+state = "planned"
+as_you_type = true
+
+[[action.operations.input]]
+name = "text"
+label = "Text"
+accepts = { kind = "text", lines = true }
+fill_from = ["selection", "clipboard"]
+
+[[action.operations.input]]
+name = "direction"
+label = "Direction"
+about = "Empty means that the text decides"
+accepts = { kind = "choice", options = [
+  { value = "to-morse", title = "Text to Morse code" },
+  { value = "to-text", title = "Morse code to text" },
+] }
+optional = true
+
+[[action.operations]]
+id = "beep"
+title = "Play beeps"
+risk = "read"
+reads = ["computer"]
+ai = "always-asks"
+ai_description = "Plays a text as Morse code beeps on this computer, up to 60 seconds."
+timeout_ms = 70000
+state = "planned"
+
+[[action.operations.input]]
+name = "text"
+label = "Text"
+accepts = { kind = "text", lines = true }
+
+[[action.operations.input]]
+name = "direction"
+label = "Direction"
+about = "Empty means that the text decides"
+accepts = { kind = "choice", options = [
+  { value = "to-morse", title = "Text to Morse code" },
+  { value = "to-text", title = "Morse code to text" },
+] }
+optional = true
+
+[[action]]
+number = 95
+id = "curse-this-text"
+title = "Curse this text"
+does = "Adds stacked accents until it looks haunted"
+keywords = ["glitch text", "creepy", "haunted", "accents", "spooky", "corrupted"]
+kind = "funny"
+group = "silly"
+view = "form"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "curse"
+risk = "read"
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "clipboard", optional = true },
+]
+output = { text = true }
+ai = "offered"
+ai_description = "Adds stacked accents to a text until it looks haunted."
+timeout_ms = 2000
+state = "planned"
+
+[[action.operations.input]]
+name = "text"
+label = "Text"
+accepts = { kind = "text", lines = true }
+fill_from = ["selection", "clipboard"]
+
+[[action.operations.input]]
+name = "strength"
+label = "Strength"
+accepts = { kind = "choice", options = [
+  { value = "drafty", title = "Drafty, up to 2 accents a letter" },
+  { value = "creaking", title = "Creaking, up to 4 accents a letter" },
+  { value = "condemned", title = "Condemned, up to 8 accents a letter" },
+] }
+default = "creaking"
+
+[[action]]
+number = 96
+id = "ask-the-rubber-duck"
+title = "Ask the rubber duck"
+does = "The duck asks debugging questions until you solve it. It takes the credit"
+keywords = ["debug", "stuck", "problem", "talk it through", "bug"]
+kind = "funny"
+group = "silly"
+view = "own"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "ask"
+title = "Talk to the duck"
+risk = "read"
+timeout_ms = 1000
+state = "planned"
+
+[[action.operations]]
+id = "answer"
+title = "Next question"
+risk = "read"
+timeout_ms = 1000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "answer"
+label = "Your answer"
+accepts = { kind = "text", lines = true }
+default = ""
+
+[[action.operations]]
+id = "solved"
+title = "Solved it"
+risk = "read"
+timeout_ms = 1000
+state = "planned"
+unlisted = true
+
+[[action]]
+number = 97
+id = "hold-a-tiny-parade"
+title = "Hold a tiny parade"
+does = "Sends small marching shapes across the screen for three seconds"
+keywords = ["celebrate", "confetti", "party", "hooray", "congratulations"]
+kind = "funny"
+group = "silly"
+view = "overlay"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "march"
+risk = "read"
+ai = "always-asks"
+ai_description = "Plays a three-second parade on the screen. For celebrating something."
+timeout_ms = 5000
+state = "planned"
+launcher = "hides-first"
+
+[[action]]
+number = 98
+id = "race-a-glacier"
+title = "Race a glacier"
+does = "A small glacier crosses the screen in one hour. Finish your task first"
+keywords = ["ice", "slow", "one hour", "countdown", "motivation"]
+kind = "funny"
+group = "silly"
+view = "overlay"
+reach = "here"
+platforms = ["macos", "windows"]
+
+# The glacier goes on after this has ended. Running it again stops it.
+[[action.operations]]
+id = "race"
+risk = "read"
+timeout_ms = 5000
+state = "planned"
+launcher = "hides-first"
+
+[[action]]
+number = 99
+id = "play-a-tiny-trombone"
+title = "Play a tiny trombone"
+does = "Plays a short, sad tune for minor disasters"
+keywords = ["sad trombone", "fail", "sound effect", "oh no", "disappointed", "music"]
+kind = "funny"
+group = "silly"
+view = "none"
+reach = "here"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "play"
+risk = "read"
+reads = ["computer"]
+ai = "always-asks"
+ai_description = "Plays a short, sad tune for a minor disaster on this computer."
+timeout_ms = 10000
+state = "planned"
+
+[[action]]
+number = 100
+id = "do-nothing"
+title = "Do nothing"
+does = "Does nothing, then reports that it worked"
+keywords = ["idle", "rest", "break", "pause"]
+kind = "funny"
+group = "silly"
+view = "result"
+reach = "none"
+platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "do"
+title = "Do nothing"
+risk = "read"
+ai = "offered"
+ai_description = "Does nothing and reports that it worked."
+timeout_ms = 1000
+state = "planned"
