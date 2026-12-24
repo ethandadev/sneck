@@ -1,5 +1,5 @@
 import { ArrowLeft } from "lucide-react";
-import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { type MouseEvent, type ReactNode, useLayoutEffect, useRef } from "react";
 import { Line } from "./Bar";
 import { Button } from "./Button";
 
@@ -14,15 +14,24 @@ export function Frame({
   cover?: ReactNode;
   children: ReactNode;
 }) {
+  const body = useRef<HTMLDivElement>(null);
   const last = useRef<HTMLElement>(undefined);
   const isCovered = Boolean(cover);
+  const wasCovered = useRef(isCovered);
   useLayoutEffect(() => {
-    if (!isCovered) last.current?.focus({ preventScroll: true });
+    if (wasCovered.current && !isCovered) {
+      // It could have been covered from the start, or what had the keyboard is
+      // gone by now.
+      const back = last.current?.isConnected ? last.current : whereToType(body.current);
+      back?.focus({ preventScroll: true });
+    }
+    wasCovered.current = isCovered;
   }, [isCovered]);
   return (
     <div className="window">
       <div className="outside" aria-hidden />
       <div
+        ref={body}
         className="window-body"
         inert={isCovered || undefined}
         onFocus={(event) => {
@@ -35,6 +44,18 @@ export function Frame({
       <Line dashed={dashed} />
     </div>
   );
+}
+
+function whereToType(body: HTMLElement | null): HTMLElement | null | undefined {
+  return (
+    body?.querySelector<HTMLElement>("input, textarea") ??
+    body?.querySelector<HTMLElement>("[role='listbox'], [tabindex='0']")
+  );
+}
+
+/** The keyboard stays where the person types, unless a field was pressed. */
+function keepFocus(event: MouseEvent): void {
+  if (!(event.target instanceof HTMLInputElement)) event.preventDefault();
 }
 
 /** The first line of a page, and under it the sentence that says what Enter
@@ -63,11 +84,19 @@ export function Head({
           </Button>
         )}
         {children}
-        {end && <div className="head-end">{end}</div>}
+        {end && (
+          <div className="head-end" onMouseDown={keepFocus}>
+            {end}
+          </div>
+        )}
       </div>
       <div className="head-sentence">
         <div className="sentence">{sentence}</div>
-        {more}
+        {more && (
+          <div className="head-more" onMouseDown={keepFocus}>
+            {more}
+          </div>
+        )}
       </div>
     </header>
   );

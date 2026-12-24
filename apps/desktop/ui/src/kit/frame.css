@@ -61,7 +61,7 @@
 }
 
 /* Its words stand on the same line as the sentence. */
-.head-sentence .button {
+.head-more {
   flex: none;
   margin-block: calc((var(--sneck-size-small-line) - var(--sneck-control-small)) / 2);
 }

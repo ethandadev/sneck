@@ -1,5 +1,5 @@
 import { ChevronRight, Search } from "lucide-react";
-import { type CSSProperties, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useKeys } from "../keys/desk";
 import { matches } from "../keys/press";
 import { ReachSign } from "../kit/Bar";
@@ -31,6 +31,14 @@ export function Panel({
   const [chosen, setChosen] = useState<number>();
   const [moved, setMoved] = useState(0);
   const list = useRef<RowsHandle>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const [before] = useState(() => document.activeElement);
+  useLayoutEffect(() => {
+    field.current?.focus();
+    return () => {
+      if (before instanceof HTMLElement) before.focus({ preventScroll: true });
+    };
+  }, [before]);
   const open = path.at(-1);
   const menu = open === undefined ? undefined : model.nodes.get(open);
   const parent = menu?.kind === "panel-menu" ? menu : panel;
@@ -122,9 +130,8 @@ export function Panel({
         <Icon of={Search} />
         <span className="unseen">Find an action</span>
         <input
-          key={path.length}
+          ref={field}
           className="menu-field"
-          autoFocus
           role="combobox"
           aria-expanded
           aria-controls={id}

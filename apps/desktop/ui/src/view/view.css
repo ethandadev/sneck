@@ -631,6 +631,12 @@
   box-shadow: var(--sneck-shadow-middle);
 }
 
+.panel-behind {
+  position: absolute;
+  z-index: var(--sneck-layer-menu);
+  inset: 0;
+}
+
 /* As high as the whole menu, also while fewer actions fit what is typed. */
 .panel-lines {
   display: flex;

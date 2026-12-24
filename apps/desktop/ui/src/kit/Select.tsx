@@ -74,8 +74,13 @@ export function Select({
   }, [found, text]);
   const at = lines.findIndex((line) => "option" in line && line.option.value === active);
 
+  // Where the keyboard was. Beside a search field it stays with that field.
+  const before = useRef<HTMLElement>(null);
   const open = () => {
     if (ids["aria-disabled"] || loading) return;
+    const focused = document.activeElement;
+    before.current = focused instanceof HTMLElement ? focused : null;
+    button.current?.focus();
     setText("");
     setActive(value[0] ?? options[0]?.value);
     setMoved((count) => count + 1);
@@ -84,7 +89,9 @@ export function Select({
   const close = () => {
     setIsOpen(false);
     if (text !== "") search?.onType?.("");
-    button.current?.focus();
+    const back = before.current?.isConnected ? before.current : button.current;
+    back?.focus();
+    if (back !== button.current) onLeave?.();
   };
   const choose = (option: Option) => {
     onChoose(option.value);

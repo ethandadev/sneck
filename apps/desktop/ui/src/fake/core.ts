@@ -84,6 +84,7 @@ export class FakeCore implements Link {
   #greeted = false;
   #next = 1;
   readonly #ready: (() => void)[] = [];
+  readonly #said = new Map<NoticeName, unknown>();
 
   constructor(window: Window) {
     this.window = window;
@@ -112,7 +113,13 @@ export class FakeCore implements Link {
   }
 
   notify<M extends NoticeName>(method: M, params: InterfaceNotices[M]["params"]): void {
+    this.#said.set(method, params);
     this.#deliver({ jsonrpc: "2.0", method, params });
+  }
+
+  /** The last thing of this kind that the window was told. */
+  last<M extends NoticeName>(method: M): InterfaceNotices[M]["params"] {
+    return this.#said.get(method) as InterfaceNotices[M]["params"];
   }
 
   /** Asks the window something, as the launcher does. */

@@ -208,6 +208,112 @@ test.describe("the approval card", () => {
   });
 });
 
+test("the same card shown again starts anew and can be answered", async ({ browser }) => {
+  const { page } = await open(browser, "approval", "destroys");
+  await page.locator(".card-facts").focus();
+  await page.keyboard.press("End");
+  const run = button(page, /^Hold to destroy 214 items, then/);
+  await expect(run).not.toHaveAttribute("aria-disabled");
+  await page.evaluate(() => fake.notify("approval.show", fake.last("approval.show")));
+  // The end has to be on the screen again, and nothing counts at first.
+  await expect(run).toHaveAttribute("aria-disabled", "true");
+  await expect.poll(() => sent(page, "approval.shown")).toHaveLength(2);
+  await page.waitForTimeout(800);
+  await button(page, /^Skip this step/).click();
+  await expect.poll(() => sent(page, "approval.answer")).toHaveLength(1);
+});
+
+test.describe("a view", () => {
+  test("a path that was typed is not lost, however the field is left", async ({ browser }) => {
+    const { page } = await open(browser, "launcher", "view/form");
+    const field = page.getByLabel("Photos");
+    await field.fill("photo.png");
+    await expect(page.getByText(/^Use the full path/)).toHaveCount(0);
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(page.getByText(/^Use the full path/)).toBeVisible();
+    await field.fill("/Users/Shared/photo.png");
+    // Running the form with it still in the field says what to do.
+    await page.keyboard.press("Meta+Enter");
+    await expect(page.getByText("Press Add to use this path")).toBeVisible();
+    await expect(field).toBeFocused();
+    expect(await sent(page, "view.used")).toEqual([]);
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(page.locator(".picked-path")).toHaveText("/Users/Shared/photo.png");
+    await expect(field).toHaveValue("");
+    await page.keyboard.press("Meta+Enter");
+    await expect.poll(() => sent(page, "view.used")).toHaveLength(1);
+    expect((await sent(page, "view.used"))[0]?.params).toMatchObject({
+      event: { value: { values: { photos: ["/Users/Shared/photo.png"] } } },
+    });
+  });
+
+  test("the open actions stay with their item, whatever the pointer passes", async ({
+    browser,
+  }) => {
+    const { page } = await open(browser, "launcher", "view/list");
+    const before = await selected(page).first().getAttribute("id");
+    await button(page, /^More actions/).click();
+    await expect(page.locator(".panel")).toBeVisible();
+    await page.mouse.move(120, 300);
+    await page.mouse.move(120, 200);
+    await expect(page.locator(".panel")).toBeVisible();
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(page.locator(".panel")).toBeHidden();
+    expect(await selected(page).getAttribute("id")).toBe(before);
+    await expect(page.locator(".search-field")).toBeFocused();
+    expect(await sent(page, "view.used")).toEqual([]);
+  });
+
+  test("the open actions close when their item is gone", async ({ browser }) => {
+    const { page } = await open(browser, "launcher", "view/list");
+    await page.keyboard.press("Meta+k");
+    await expect(page.locator(".panel")).toBeVisible();
+    await page.evaluate(() => {
+      const { update } = fake.last("view.changed");
+      const nodes = update.changes.flatMap((one) => (one.change === "put" ? [one.node] : []));
+      const today = nodes.find((node) => node.kind === "section" && node.title === "Today");
+      if (!today) throw new Error("no section");
+      const children = today.children.slice(1);
+      const changes = [{ change: "children" as const, id: today.id, children }];
+      fake.notify("view.changed", { update: { ...update, revision: 2, changes }, effects: {} });
+      // Too soon to be meant for the item that is there now.
+      const init = { key: "Enter", bubbles: true, cancelable: true };
+      document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", init));
+    });
+    await expect(page.locator(".panel")).toBeHidden();
+    await expect(selected(page)).toHaveAccessibleName(/^Sample ticket 2/);
+    await expect(page.locator(".search-field")).toBeFocused();
+    await settle(page);
+    expect(await sent(page, "view.used")).toEqual([]);
+  });
+});
+
+test("the keyboard comes back to where it was after a panel, a menu and a question", async ({
+  browser,
+}) => {
+  for (const [scene, opens] of [
+    ["view/list", "Meta+k"],
+    ["view/list", "Alt+ArrowDown"],
+    ["view/list", "Control+x"],
+    ["view/grid", "Meta+k"],
+    ["view/detail", "Meta+k"],
+    ["view/form", "Meta+k"],
+    ["view/alert", undefined],
+  ] as const) {
+    const { page } = await open(browser, "launcher", scene);
+    const before = opens ? await page.evaluate(() => document.activeElement?.className) : "search-field";
+    if (opens) await page.keyboard.press(opens);
+    await expect(page.locator(".panel, .popup, [role=alertdialog]")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".panel, .popup, [role=alertdialog]")).toBeHidden();
+    const after = await page.evaluate(() => document.activeElement?.className);
+    expect(after, `${scene} ${opens}`).toBe(before);
+  }
+});
+
 test.describe("undo", () => {
   test("the offer stays for 8 seconds, and longer under a pointer", async ({ browser }) => {
     const { page } = await open(browser, "strip", "usual", { size: { width: 360, height: 300 } });
@@ -220,6 +326,20 @@ test.describe("undo", () => {
     await page.waitForTimeout(5000);
     await expect(undo).toBeVisible();
     await expect(undo).toBeHidden({ timeout: 6000 });
+  });
+
+  test("the offer stays while the keyboard is in it, also when the pointer leaves", async ({
+    browser,
+  }) => {
+    const { page } = await open(browser, "strip", "usual", { size: { width: 360, height: 300 } });
+    const undo = button(page, /^Undo$/);
+    await undo.focus();
+    await page.mouse.move(100, 20);
+    await page.mouse.move(100, 280);
+    await page.waitForTimeout(9000);
+    await expect(undo).toBeVisible();
+    await undo.blur();
+    await expect(undo).toBeHidden({ timeout: 9000 });
   });
 
   test("takes it back and says so", async ({ browser }) => {

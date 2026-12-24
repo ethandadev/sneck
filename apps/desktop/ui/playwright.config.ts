@@ -15,7 +15,8 @@ export default defineConfig({
   webServer: {
     command: "pnpm build:fake && pnpm preview:fake",
     url: "http://localhost:5174/samples.html",
-    reuseExistingServer: true,
+    // One that is already there could serve the pages of another copy.
+    reuseExistingServer: false,
   },
   projects: [
     {

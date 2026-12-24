@@ -181,6 +181,14 @@ function Page({ onLeave, onUndo, onAskPermission, onReopen, note, cover }: ViewP
           onLeave={onLeave}
           onAskPermission={onAskPermission}
         />
+        {/* What lies under the panel neither reacts nor scrolls. */}
+        {panel && panelIn && (
+          <div
+            className="panel-behind"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => setPanelIn(undefined)}
+          />
+        )}
         {panel && panelIn && (
           <Panel
             panel={panel}

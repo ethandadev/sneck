@@ -102,6 +102,12 @@ test.describe("with the system set to", () => {
         expect(await problemsOn(page)).toEqual([]);
       });
     }
+    test(`reduced motion, ${window} ${scene}`, async ({ browser }) => {
+      const { page } = await open(browser, window, scene, { calm: true });
+      if (window === "launcher") await page.keyboard.press("ArrowDown");
+      await shoot(page, `calm-${window}-${scene}`);
+      expect(await problemsOn(page)).toEqual([]);
+    });
     test(`Windows, ${window} ${scene}`, async ({ browser }) => {
       const { page } = await open(browser, window, scene, { system: "windows" });
       await shoot(page, `windows-${window}-${scene}`);
