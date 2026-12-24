@@ -8,6 +8,8 @@ use std::fmt;
 
 use unicode_segmentation::UnicodeSegmentation;
 
+use super::a022_convert_number_bases::is_hidden;
+
 /// In bytes. Far more than any color needs.
 const LONGEST: usize = 500;
 
@@ -156,16 +158,17 @@ pub fn convert_color(text: &str) -> Result<ColorFormats, ColorError> {
     read_color(text).map(|color| color.formats())
 }
 
-/// Reads one color. Space around it is ignored.
+/// Reads one color. Hidden characters around it are ignored.
 pub fn read_color(text: &str) -> Result<Color, ColorError> {
-    let trimmed = text.trim();
+    let text = text.trim_end_matches(is_hidden);
+    let trimmed = text.trim_start_matches(is_hidden);
     if trimmed.is_empty() {
         return Err(ColorError::Empty);
     }
     if text.len() > LONGEST {
         return Err(ColorError::NotAColor);
     }
-    let start = text.len() - text.trim_start().len();
+    let start = text.len() - trimmed.len();
     if let Some(digits) = trimmed.strip_prefix('#') {
         return read_hex(text, digits, start + 1);
     }

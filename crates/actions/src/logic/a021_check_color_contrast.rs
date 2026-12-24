@@ -8,6 +8,7 @@ use std::fmt;
 use super::a020_convert_a_color::{
     CloseMatch, Color, ColorError, hex_text, read_color, to_byte, to_linear,
 };
+use super::a022_convert_number_bases::is_hidden;
 
 /// Shown next to the result for large text.
 pub const LARGE_TEXT: &str = "Large text is at least 18 point, or 14 point if it is bold";
@@ -128,7 +129,7 @@ pub fn check_contrast(
 
     let background = if background.alpha() < 1.0 {
         let behind = behind
-            .filter(|behind| !behind.trim().is_empty())
+            .filter(|behind| !behind.chars().all(is_hidden))
             .ok_or(ContrastError::BehindMissing)?;
         let behind = read(Part::BehindBackground, behind)?;
         if behind.alpha() < 1.0 {
@@ -351,7 +352,7 @@ mod tests {
             Err(ContrastError::BehindMissing)
         );
         assert_eq!(
-            check_contrast("#000", white, Some(" ")),
+            check_contrast("#000", white, Some(" \u{feff}")),
             Err(ContrastError::BehindMissing)
         );
         assert_eq!(

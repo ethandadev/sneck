@@ -176,13 +176,50 @@ fn switch(try_base: Option<Base>) -> String {
     try_base.map_or_else(String::new, |base| format!(". Switch to {base} to read it"))
 }
 
-/// A line break or another control character is written as an escape.
 fn quoted(digit: &str) -> String {
-    if digit.contains(char::is_control) {
-        format!("{digit:?}")
-    } else {
-        format!("\"{digit}\"")
+    format!("\"{}\"", with_codes(digit))
+}
+
+/// Writes characters that cannot be seen by their code, such as `<U+200B>`, so a
+/// message can show them. Spaces stay.
+pub(super) fn with_codes(text: &str) -> String {
+    let mut shown = String::with_capacity(text.len());
+    for character in text.chars() {
+        if character != ' ' && is_hidden(character) {
+            shown.push_str(&format!("<U+{:04X}>", u32::from(character)));
+        } else {
+            shown.push(character);
+        }
     }
+    shown
+}
+
+/// Whether nothing is drawn for a character: white space, controls, and what
+/// Unicode calls `Default_Ignorable_Code_Point`. Some of those change the
+/// direction of the text after them.
+pub(super) fn is_hidden(character: char) -> bool {
+    character.is_whitespace()
+        || character.is_control()
+        || matches!(
+            character,
+            '\u{ad}'
+                | '\u{34f}'
+                | '\u{61c}'
+                | '\u{115f}'..='\u{1160}'
+                | '\u{17b4}'..='\u{17b5}'
+                | '\u{180b}'..='\u{180f}'
+                | '\u{200b}'..='\u{200f}'
+                | '\u{202a}'..='\u{202e}'
+                | '\u{2060}'..='\u{206f}'
+                | '\u{3164}'
+                | '\u{fe00}'..='\u{fe0f}'
+                | '\u{feff}'
+                | '\u{ffa0}'
+                | '\u{fff0}'..='\u{fff8}'
+                | '\u{1bca0}'..='\u{1bca3}'
+                | '\u{1d173}'..='\u{1d17a}'
+                | '\u{e0000}'..='\u{e0fff}'
+        )
 }
 
 fn does_not_fit(width: Width) -> String {
@@ -197,9 +234,11 @@ fn does_not_fit(width: Width) -> String {
 }
 
 /// Reads a whole number and writes it in every base. Without `base`, a prefix
-/// decides, and a number without one is decimal.
+/// decides, and a number without one is decimal. Hidden characters around it are
+/// ignored.
 pub fn convert_number(text: &str, base: Option<Base>) -> Result<Conversion, NumberError> {
-    let trimmed = text.trim();
+    let text = text.trim_end_matches(is_hidden);
+    let trimmed = text.trim_start_matches(is_hidden);
     if trimmed.is_empty() {
         return Err(NumberError::Empty);
     }
@@ -229,7 +268,7 @@ pub fn convert_number(text: &str, base: Option<Base>) -> Result<Conversion, Numb
     }
 
     let assumed = base.is_none() && prefixed.is_none();
-    let before = &text[..text.trim_end().len() - body.len()];
+    let before = &text[..text.len() - body.len()];
     let digits = read_digits(body, before.graphemes(true).count(), read_as, assumed)?;
 
     let value =
@@ -503,10 +542,6 @@ mod tests {
             error("1e\u{301}2").to_string(),
             "\"e\u{301}\" at character 2 does not fit in decimal"
         );
-        assert_eq!(
-            error("1\n2").to_string(),
-            "\"\\n\" at character 2 does not fit in decimal"
-        );
         assert!(matches!(
             error("--5"),
             NumberError::WrongDigit { position: 2, .. }
@@ -524,6 +559,47 @@ mod tests {
         }
         assert_eq!(error(""), NumberError::Empty);
         assert_eq!(error(" \n"), NumberError::Empty);
+    }
+
+    #[test]
+    fn a_character_that_cannot_be_seen_is_named_by_its_code() {
+        for (text, code, position) in [
+            ("12\u{200b}34", "<U+200B>", 3),
+            ("12\u{202e}34", "<U+202E>", 3),
+            ("1\u{feff}2", "<U+FEFF>", 2),
+            ("1\n2", "<U+000A>", 2),
+            ("1\r\n2", "<U+000D><U+000A>", 2),
+            // This one joins the digit before it.
+            ("12\u{200d}3", "2<U+200D>", 2),
+        ] {
+            assert_eq!(
+                error(text).to_string(),
+                format!("\"{code}\" at character {position} does not fit in decimal")
+            );
+        }
+    }
+
+    #[test]
+    fn hidden_characters_around_a_number_are_ignored() {
+        for text in ["\u{feff}1234", "\u{200e}1234\u{202c}", " \u{200b} 1234\0\n"] {
+            assert_eq!(decimal(text), "1234", "{text:?}");
+        }
+        assert_eq!(error("\u{feff}"), NumberError::Empty);
+        assert!(matches!(
+            error("\u{feff}12x4\u{200b}"),
+            NumberError::WrongDigit { position: 4, .. }
+        ));
+    }
+
+    #[test]
+    fn hidden_characters_are_those_of_unicode() {
+        let unicode =
+            regex::Regex::new(r"[\p{White_Space}\p{Cc}\p{Default_Ignorable_Code_Point}]").unwrap();
+        for character in '\0'..=char::MAX {
+            let expected = unicode.is_match(character.encode_utf8(&mut [0; 4]));
+            assert_eq!(is_hidden(character), expected, "{character:?}");
+        }
+        assert_eq!(with_codes("a b\u{a0}c\u{e0001}"), "a b<U+00A0>c<U+E0001>");
     }
 
     #[test]

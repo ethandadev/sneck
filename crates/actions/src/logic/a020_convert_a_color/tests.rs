@@ -78,6 +78,20 @@ fn hex_has_four_lengths_and_an_optional_sign() {
 }
 
 #[test]
+fn hidden_characters_around_a_color_are_ignored() {
+    for text in [
+        "\u{feff}#123",
+        "\u{200e}112233\u{200b}",
+        "\u{2068}rgb(17 34 51)\u{2069}\n",
+    ] {
+        assert_eq!(hex(text), "#112233", "{text:?}");
+    }
+    assert_eq!(error("\u{feff}"), ColorError::Empty);
+    assert_eq!(error("\u{feff}#12g"), ColorError::HexDigit { position: 5 });
+    assert_eq!(error("#1\u{200b}23"), ColorError::HexDigit { position: 3 });
+}
+
+#[test]
 fn both_ways_of_writing_a_function() {
     for text in [
         "rgb(59 130 246 / 50%)",
