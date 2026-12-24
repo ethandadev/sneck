@@ -845,7 +845,7 @@ export type CloseWindow = { clears_search: boolean, next_open: NextOpen, };
 /**
  * One kind of record in the database.
  */
-export type Collection = "journal" | "chats" | "clipboard" | "extension-data" | "network-log" | "search-history" | "plant" | "rates" | "reminders" | "rename-undo" | "saved-lists" | "timers" | "to-dos" | "tracked-time" | "volume-undo" | "weather-places";
+export type Collection = "journal" | "chats" | "clipboard" | "extension-data" | "network-log" | "search-history" | "plant" | "rates" | "reminders" | "rename-undo" | "saved-lists" | "timers" | "to-dos" | "tracked-time" | "volume-undo" | "weather" | "weather-places";
 
 /**
  * A color as `#RRGGBB`, or as `#RRGGBBAA` with how opaque it is.

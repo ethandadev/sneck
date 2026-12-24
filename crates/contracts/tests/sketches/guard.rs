@@ -41,6 +41,8 @@ enum Need {
     Copies,
     /// Any call that was looked at again.
     Shows,
+    /// The same, but only if a person started it or if it may change something.
+    Keeps,
     /// At least this risk, and a call that names all of this.
     Acts(Risk, Vec<Thing>),
     Launcher,
@@ -86,7 +88,7 @@ fn destroys(things: impl Into<Vec<Thing>>) -> Need {
     Acts(Risk::Destroy, things.into())
 }
 
-use Need::{Acts, Copies, Interrupts, Launcher, Nothing, Reads, Shows};
+use Need::{Acts, Copies, Interrupts, Keeps, Launcher, Nothing, Reads, Shows};
 use ReadSource as From;
 use Thing::{Exact, Id, Kind};
 
@@ -516,6 +518,7 @@ impl Setup {
                 reads(From::Selection) && pressed && (is_open || for_the_input)
             }
             Shows => is_open,
+            Keeps => is_open && (self.caller == Caller::Person || self.risk > Risk::Read),
             Acts(risk, things) => {
                 let named = |thing: &Thing| self.targets.iter().any(|one| thing.fits(one));
                 is_open && self.risk >= *risk && things.iter().all(named)
@@ -703,7 +706,7 @@ fn change(collection: Collection, expected: Option<u64>, body: Option<Json>) -> 
 fn every_collection_is_read_and_changed_only_as_its_kind_allows() {
     use Collection::{
         Chats, Clipboard, ExtensionData, Journal, NetworkLog, Rates, RenameUndo, SearchHistory,
-        Timers, VolumeUndo, WeatherPlaces,
+        Timers, VolumeUndo, Weather, WeatherPlaces,
     };
     let id = RecordId::fixed("r1");
     for one in Collection::ALL.iter().copied() {
@@ -722,12 +725,13 @@ fn every_collection_is_read_and_changed_only_as_its_kind_allows() {
         });
 
         let record = Target::new(TargetKind::Record, format!("{one:?}/r1"), "");
-        let kept = !matches!(one, Rates | RenameUndo | Timers | VolumeUndo);
+        let kept = !matches!(one, Rates | RenameUndo | Timers | VolumeUndo | Weather);
         for (expected, body) in [
             (None, Some(Json(1.into()))),
             (Some(0), Some(Json(1.into()))),
             (Some(3), Some(Json(1.into()))),
             (None, None),
+            (Some(0), None),
             (Some(3), None),
         ] {
             let named = match expected {
@@ -736,10 +740,13 @@ fn every_collection_is_read_and_changed_only_as_its_kind_allows() {
                 Some(version) => vec![Exact(record.clone().fact("version", version))],
                 None => vec![Id(record.clone())],
             };
+            let is_new = expected == Some(0);
             let need = match (one, &body) {
                 _ if launchers => Launcher,
-                (Rates | SearchHistory | WeatherPlaces, Some(_)) => Shows,
-                (Clipboard | SearchHistory, None) => destroys(named),
+                (Rates | Weather, Some(_)) => Shows,
+                (SearchHistory | WeatherPlaces, Some(_)) if is_new => Keeps,
+                (Clipboard, Some(_)) if is_new => changes(named),
+                (Clipboard | SearchHistory, _) => destroys(named),
                 _ => changes(named),
             };
             let name = format!("{one:?} at {expected:?} becomes {body:?}");
@@ -987,6 +994,46 @@ fn a_running_call_goes_on_with_what_it_made() {
             assert!(step(platform, &file), "{number}");
             assert!(steps[3](platform, &made), "{number}");
         });
+    }
+}
+
+/// The person saw where the file goes and not what it is called there, so a yes
+/// to make or to rename one is none to open it.
+#[test]
+fn what_a_call_made_opens_only_if_the_call_names_it() {
+    const MADE: &str = "/tmp/run.command";
+    let file = things().file;
+    let made = FileInfo {
+        path: MADE.to_owned(),
+        ..file.clone()
+    };
+    type Step = fn(&dyn Platform, &FileInfo) -> bool;
+    let steps: [Step; 3] = [
+        |platform, _| wait_for(platform.files().create(MADE, b"")).is_ok(),
+        |platform, file| wait_for(platform.files().rename(file, "run.command")).is_ok(),
+        |platform, file| wait_for(platform.trash().put_back(file, MADE)).is_ok(),
+    ];
+    let folder = Target::new(TargetKind::Folder, "/tmp", "tmp");
+    let vague = vec![file.target(), folder];
+    let mut exact = vague.clone();
+    exact.push(path(MADE).target());
+    for step in steps {
+        let mut services = Fake::on(System::Macos);
+        services.files = Box::new(Moves(made.clone()));
+        services.trash = Box::new(Moves(made.clone()));
+        for (targets, opens) in [(vague.clone(), false), (exact.clone(), true)] {
+            Setup {
+                risk: Risk::Change,
+                ..Setup::open(targets)
+            }
+            .look(&services, |context| {
+                let platform = context.platform();
+                assert!(step(platform, &file));
+                let what = OpenTarget::Path(MADE.to_owned());
+                assert_eq!(platform.apps().open(&what, None).passed(), opens);
+                assert_eq!(platform.file_manager().reveal(MADE).passed(), opens);
+            });
+        }
     }
 }
 

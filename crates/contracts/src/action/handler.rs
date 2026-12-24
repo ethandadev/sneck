@@ -231,7 +231,9 @@ impl ScreenSink for Missing {
 pub enum Caller {
     Person,
     /// A model's step. Nothing of the person's own state may change through it,
-    /// such as the count of a coin.
+    /// such as the count of a coin or the places for the weather, unless its call
+    /// says so. What was downloaded, such as rates, is nobody's state, so it may
+    /// be kept for the next time.
     Assistant {
         conversation: ConversationId,
         tool_call: ToolCallId,

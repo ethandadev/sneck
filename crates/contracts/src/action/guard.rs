@@ -45,9 +45,9 @@ pub(super) struct Running {
     pub call: CheckedCall,
     /// Set by `recheck`. Until then this call may only look.
     pub opened: Arc<AtomicBool>,
-    /// The files that it made, moved or changed so far. It may go on with them,
-    /// although the person never saw them, because each came out of one that it
-    /// may touch.
+    /// The files that it made, moved or changed so far. It may write to them,
+    /// rename them and put them in the trash, although the person never saw them,
+    /// because each came out of one that it may touch. It may not open them.
     pub made: Mutex<Vec<Target>>,
 }
 
@@ -64,8 +64,12 @@ enum Need<'a> {
     /// `prepare` may do, when a person pressed Enter, because many apps tell
     /// nothing about a selection otherwise.
     Copies,
-    /// Shows or plays something, which risk `read` may do too.
+    /// Shows or plays something, or keeps what was downloaded, which risk `read`
+    /// may do too.
     Shows,
+    /// Adds what the person did or picked, for the next time. Risk `read` may do
+    /// that too, but not for a model.
+    Keeps,
     /// Changes or destroys, as the risk says, and the call names all of this.
     Acts(Risk, Vec<Thing<'a>>),
     /// Belongs to the launcher itself. No operation has a use for it.
@@ -74,7 +78,7 @@ enum Need<'a> {
 
 /// Something that a method acts on, and how the call has to name it.
 enum Thing<'a> {
-    /// By this target, with the same facts.
+    /// By this target, with the same facts, or as a file that the call made.
     Same(Target),
     /// By this id, for a method that knows no facts.
     Named(TargetKind, String),
@@ -87,7 +91,8 @@ enum Thing<'a> {
     Opened(&'a str),
     /// By the full path that it will have, or by the folder it goes into.
     New(&'a str),
-    /// A file that is named, and gets this name in the same folder.
+    /// A file that is named or that the call made, and gets this name in the
+    /// same folder.
     Renamed(&'a FileInfo, &'a str),
     /// Not at all, because the system does not say what it is.
     Unknown,
@@ -143,13 +148,14 @@ impl Running {
     }
 
     fn names(&self, thing: &Thing) -> bool {
-        let made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
-        let any = |fits: &dyn Fn(&Target) -> bool| self.call.targets.iter().chain(&*made).any(fits);
+        let any = |fits: &dyn Fn(&Target) -> bool| self.call.targets.iter().any(fits);
         let named = |kind, id: &str| any(&|target| target.kind == kind && target.id == id);
         let same = |thing: &Target| {
-            any(&|target| {
+            let is_it = |target: &Target| {
                 (target.kind, &target.id, &target.facts) == (thing.kind, &thing.id, &thing.facts)
-            })
+            };
+            let made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
+            any(&is_it) || made.iter().any(is_it)
         };
         match thing {
             Same(target) => same(target),
@@ -212,6 +218,9 @@ impl Guard<'_> {
                     && (for_the_input || self.open().is_some())
             }
             Need::Shows => self.open().is_some(),
+            Need::Keeps => self
+                .open()
+                .is_some_and(|open| self.caller == Caller::Person || open.call.risk > Risk::Read),
             Need::Acts(risk, things) => self.open().is_some_and(|running| {
                 running.call.risk >= *risk && things.iter().all(|thing| running.names(thing))
             }),
@@ -232,6 +241,7 @@ impl Guard<'_> {
             Need::Interrupts(source) => format!("interrupt the person to read {source:?}"),
             Need::Copies => "copy in another app".to_owned(),
             Need::Shows => "show anything".to_owned(),
+            Need::Keeps => "add this to what is saved".to_owned(),
             Need::Acts(Risk::Destroy, _) => "destroy what its call does not name".to_owned(),
             Need::Acts(..) => "change what its call does not name".to_owned(),
             Need::Launcher => "do what is left to the launcher".to_owned(),
@@ -571,12 +581,11 @@ fn to_change(change: &RecordChange) -> Need<'static> {
             | Collection::NetworkLog,
             _,
         ) => Need::Launcher,
-        // What an operation of risk `read` may keep for the next time.
-        (Collection::Rates | Collection::SearchHistory | Collection::WeatherPlaces, Some(_)) => {
-            Need::Shows
-        }
-        // Nothing brings these back.
-        (Collection::Clipboard | Collection::SearchHistory, None) => Need::destroys(record),
+        (Collection::Rates | Collection::Weather, Some(_)) => Need::Shows,
+        (Collection::SearchHistory | Collection::WeatherPlaces, Some(_)) if is_new => Need::Keeps,
+        (Collection::Clipboard, Some(_)) if is_new => Need::changes(record),
+        // Nothing brings back what was there.
+        (Collection::Clipboard | Collection::SearchHistory, _) => Need::destroys(record),
         _ => Need::changes(record),
     }
 }

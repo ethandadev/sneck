@@ -141,6 +141,8 @@ pub enum Collection {
     TrackedTime,
     /// The volume and microphone state before Sneck changed it.
     VolumeUndo,
+    /// The last forecast for each place.
+    Weather,
     WeatherPlaces,
 }
 
@@ -177,6 +179,7 @@ impl Collection {
         Self::ToDos,
         Self::TrackedTime,
         Self::VolumeUndo,
+        Self::Weather,
         Self::WeatherPlaces,
     ];
 
@@ -197,6 +200,7 @@ impl Collection {
             Self::ToDos => (true, Keep::UntilDeleted),
             Self::TrackedTime => (true, Keep::UntilDeleted),
             Self::VolumeUndo => (false, Keep::WhileUseful),
+            Self::Weather => (false, Keep::WhileUseful),
             Self::WeatherPlaces => (true, Keep::UntilDeleted),
         };
         CollectionRules { syncs, keep }
