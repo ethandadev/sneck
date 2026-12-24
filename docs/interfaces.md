@@ -45,7 +45,7 @@ A handler gets everything through `Context`: the platform, the clock, chance, sa
 | Shows or plays something | After `recheck` |
 | Changes something | After `recheck`, with risk `change` or `destroy`, and the call has exactly this thing as a target, with the same facts |
 | Destroys something | The same with risk `destroy` |
-| Sends something | After `recheck`, to a host in `sends`, if `OutboundRequest::stays_with_its_host` agrees. The client asks that too. |
+| Sends something | After `recheck`, to a host in `sends`, if `OutboundRequest::stays_with_its_host` agrees with the path and the headers. The client asks that too. |
 | Belongs to the launcher | Never |
 
 - **Targets.** The types in `capability` make their own targets, for example `RunningApp::target`, `FileInfo::target` and `Themes::target`. Use those, because the guard compares with them. `AppInfo::target` is for opening an app or opening something with it. A new file is named by its full path, or by the folder it goes into. A file that comes back from the trash is named by its full path, next to its own target. A method that does not say what it acts on, such as `Lock::lock`, needs any target of the kind `computer`, and `Clipboard::write` needs one of the kind `clipboard`.
@@ -79,6 +79,8 @@ An operation that opens links has the kinds other than `web` in `opens`, and the
 Web and mail links are ASCII only, so that no letter hides or only looks like another one. Whoever makes a link out of something typed percent-encodes everything else before, and writes a host with other letters in its `xn--` form. A link of another app may still have hidden letters in it, so the interface shows those as codes.
 
 A file can stand for something else too, such as a `.url`, `.webloc` or `.lnk` file. Nobody sees where it leads before it opens. `is_link_file` knows them by their endings, and every `FileKind::Link` counts too, because it can lead to one of them. A call that opens one reaches `unseen`, also if its entry says less, so the row of such a file says `unseen` before the person presses Enter. For a model `Operation::check` refuses the call before there is a card, and the sentence says why. What a link in a folder leads to can be opened by its own path. The list is not complete, and a program or a script does what it wants anyway once it is open.
+
+A quick link can have `{text}` where the typed words go. `LinkKind::of_template` checks one before anybody has typed something, for the form and for `offer.quick-link`, and `LinkKind::of` checks the finished link when it opens.
 
 ## Views
 

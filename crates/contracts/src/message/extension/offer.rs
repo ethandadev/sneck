@@ -22,7 +22,7 @@ const EXTENSION: &[Party] = &[Party::Extension];
 pub struct OfferQuickLink {
     pub title: Option<String>,
     /// With `{text}` where the typed text goes, as in a saved quick link. One
-    /// that `LinkKind::of` refuses is refused, and a path is no link.
+    /// that `LinkKind::of_template` refuses is refused, and a path is no link.
     pub link: String,
     /// The app that opens it.
     pub with: Option<AppId>,

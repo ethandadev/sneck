@@ -1680,7 +1680,7 @@ export type OfInput = { of_input: FieldName, };
 export type OfferQuickLink = { title?: string | null,
 /**
  * With `{text}` where the typed text goes, as in a saved quick link. One
- * that `LinkKind::of` refuses is refused, and a path is no link.
+ * that `LinkKind::of_template` refuses is refused, and a path is no link.
  */
 link: string,
 /**

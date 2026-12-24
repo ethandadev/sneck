@@ -8,7 +8,7 @@ use ts_rs::TS;
 
 use super::SettingsFile::{Shared, ThisComputer};
 use super::{AnySetting, Reading, Setting};
-use crate::capability::{KeyCombo, Modifier};
+use crate::capability::{KeyCombo, Modifier, is_local_path};
 use crate::names::AppId;
 
 pub const ALL: &[&dyn AnySetting] = &[
@@ -77,8 +77,17 @@ pub const HOTKEY_OPEN: Setting<KeyCombo> = Setting {
 pub const LOOK_THEME: Setting<ThemeChoice> =
     Setting::new("look.theme", Shared, || ThemeChoice::System);
 
-/// The Markdown file of action 58, as a full path. Empty until one is chosen.
-pub const NOTES_FILE: Setting<String> = Setting::new("notes.file", ThisComputer, String::new);
+/// The Markdown file of action 58, as a full path on this computer. Empty until
+/// one is chosen.
+pub const NOTES_FILE: Setting<String> = Setting {
+    key: "notes.file",
+    file: ThisComputer,
+    default: String::new,
+    read: |value, default| match value.as_str() {
+        Some(path) if path.is_empty() || is_local_path(path) => Reading::fine(path.to_owned()),
+        _ => Reading::bad(default(), "This is no full path on this computer"),
+    },
+};
 
 /// Off hides all 30 funny actions.
 pub const SEARCH_FUNNY_ACTIONS: Setting<bool> =
