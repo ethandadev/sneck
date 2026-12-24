@@ -551,7 +551,8 @@ fn to_look_at(collection: Collection) -> Need<'static> {
 }
 
 fn to_change(change: &RecordChange) -> Need<'static> {
-    let is_new = change.expected == Some(0) && change.body.is_some();
+    // The store refuses it if there is one after all.
+    let is_new = change.expected == Some(0);
     let mut record = Vec::new();
     if change.collection.rules().keep == Keep::UntilDeleted && !is_new {
         let target = Record::target_of(change.collection, &change.id);

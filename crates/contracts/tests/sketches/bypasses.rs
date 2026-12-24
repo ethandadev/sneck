@@ -812,7 +812,7 @@ state = "ready"
         call.targets = vec![Target::new(TargetKind::Extension, id, "HTTP Cat").fact(name, commit)];
         assert!(check(&call).is_err(), "{id} {name} {commit}");
         let own = tool(json!({})).targets.remove(0);
-        call.targets.push(own);
+        call.targets.insert(0, own);
         assert!(check(&call).is_err(), "one more than its own");
     }
 

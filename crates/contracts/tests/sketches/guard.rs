@@ -945,6 +945,17 @@ impl Trash for Moves {
     }
 }
 
+/// Without an app in front nobody can say where the text would go.
+#[test]
+fn nothing_is_pasted_into_an_unknown_app() {
+    let front = Front::default();
+    let app = things().running.target();
+    let pasted = Setup::open(vec![app]).look(&Fake::on(System::Macos), |context| {
+        context.platform().paste().paste(&front, 1).passed()
+    });
+    assert!(!pasted);
+}
+
 /// A file that was renamed for a moment has to get its last name too, and
 /// nobody saw the name in between.
 #[test]
@@ -1085,10 +1096,10 @@ fn only_what_the_call_says_is_sent() {
     let preparing = Context::new(&operation, &services);
     let quiet = || preparing.call(Input::default());
     let sending = || quiet().send(HostName::fixed("example.com"), Vec::new());
-    let sends = |context: &Context, host| {
+    let sends_path = |context: &Context, host, path: &str| {
         let answer = wait_for(context.services().outbound().send(OutboundRequest {
             host,
-            path: "/".to_owned(),
+            path: path.to_owned(),
             body: None,
             headers: Vec::new(),
             largest_answer: 0,
@@ -1099,6 +1110,7 @@ fn only_what_the_call_says_is_sent() {
             other => panic!("{other:?}"),
         }
     };
+    let sends = |context: &Context, host| sends_path(context, host, "/");
     assert!(!sends(&preparing, HostName::fixed("example.com")));
     for (call, host, sent) in [
         (sending(), "example.com", true),
@@ -1110,6 +1122,8 @@ fn only_what_the_call_says_is_sent() {
         assert!(!sends(&running, HostName::fixed(host)), "before recheck");
         call.recheck(&[]).unwrap();
         assert_eq!(sends(&running, HostName::fixed(host)), sent, "{host}");
+        let elsewhere = sends_path(&running, HostName::fixed(host), "@evil.example/");
+        assert!(!elsewhere, "the path turns {host} into a name");
     }
     let check = |call| operation.check(&Caller::Person, Trigger::Typing, call);
     assert!(check(quiet()).is_ok());
