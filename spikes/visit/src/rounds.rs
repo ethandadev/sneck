@@ -218,26 +218,31 @@ mod tests {
         held: String,
         fault: Option<(u32, Fault)>,
         round: u32,
-        slow: bool,
+        /// How many of the first rounds are too slow.
+        slow: u32,
         pastes: u32,
         unreadable: bool,
     }
 
-    #[derive(Clone, Copy, PartialEq)]
+    /// Each one shows in a single place, so that none can hide behind another.
+    #[derive(Clone, Copy, Debug, PartialEq)]
     enum Fault {
-        HotkeyByOwner,
-        NotShown,
-        TypedElsewhere,
-        OtherWindow,
+        Show(Stop),
+        Type(Stop),
+        /// Nothing is pasted, for this reason.
+        Paste(Sent),
         /// Two of three pastes are left out.
         OtherWindowOften,
-        KeyHeld,
         KeyHeldForGood,
-        NewClipboard,
-        ClipboardBusy,
-        Lost,
+        /// The paste comes too late.
+        Late,
+        /// The paste never comes, and the target cannot be read during the run.
+        LostUnseen,
         Twice,
-        Passed,
+        /// This arrives together with the paste.
+        Extra(char),
+        /// The paste lands before the earlier ones.
+        AtTheStart,
     }
 
     impl Pretend {
@@ -248,8 +253,10 @@ mod tests {
             }
         }
 
-        fn has(&self, fault: Fault) -> bool {
-            self.fault == Some((self.round, fault))
+        /// What goes wrong in this round.
+        fn now(&self) -> Option<Fault> {
+            self.fault
+                .and_then(|(round, fault)| (round == self.round).then_some(fault))
         }
 
         fn has_since(&self, fault: Fault) -> bool {
@@ -260,51 +267,50 @@ mod tests {
     impl Stage for Pretend {
         fn show(&mut self, round: u32) -> Result<Duration, Stop> {
             self.round = round;
-            if self.has(Fault::HotkeyByOwner) {
-                return Err(Stop::Asked);
+            if let Some(Fault::Show(stop)) = self.now() {
+                return Err(stop);
             }
-            if self.has(Fault::NotShown) {
-                return Err(Stop::NotShown);
-            }
-            Ok(Duration::from_millis(if self.slow { 120 } else { 30 }))
+            let too_much = Duration::from_millis(u64::from(round <= self.slow));
+            Ok(SLOWEST_VISIBLE + too_much)
         }
 
         fn type_word(&mut self, _: u32) -> Result<(), Stop> {
-            if self.has(Fault::TypedElsewhere) {
-                self.held.push('l');
-                return Err(Stop::NotTyped);
+            match self.now() {
+                Some(Fault::Type(stop)) => Err(stop),
+                _ => Ok(()),
             }
-            Ok(())
         }
 
         fn paste(&mut self, text: &str) -> Sent {
-            let often = self.has_since(Fault::OtherWindowOften) && !self.round.is_multiple_of(3);
-            if self.has(Fault::OtherWindow) || often {
+            if self.has_since(Fault::OtherWindowOften) && !self.round.is_multiple_of(3) {
                 return Sent::Left;
             }
-            if self.has(Fault::KeyHeld) || self.has_since(Fault::KeyHeldForGood) {
+            if self.has_since(Fault::KeyHeldForGood) {
                 return Sent::KeyHeld;
             }
-            if self.has(Fault::NewClipboard) {
-                return Sent::NewClipboard;
-            }
-            if self.has(Fault::ClipboardBusy) {
-                return Sent::ClipboardBusy;
+            if let Some(Fault::Paste(sent)) = self.now() {
+                return sent;
             }
             self.pastes += 1;
-            if self.has(Fault::Passed) {
-                self.held.push('\u{16}');
-            } else if !self.has(Fault::Lost) {
-                self.held.push_str(text);
-            }
-            if self.has(Fault::Twice) {
-                self.held.push_str(text);
+            match self.now() {
+                Some(Fault::LostUnseen) => {}
+                Some(Fault::Twice) => self.held += &text.repeat(2),
+                Some(Fault::Extra(character)) => {
+                    self.held += text;
+                    self.held.push(character);
+                }
+                Some(Fault::AtTheStart) => self.held.insert_str(0, text),
+                _ => self.held += text,
             }
             Sent::Sent
         }
 
         fn arrived(&mut self, marks: &Marks, round: u32) -> bool {
-            marks.arrived(&self.held, round)
+            match self.now() {
+                Some(Fault::Late) => false,
+                Some(Fault::LostUnseen) => true,
+                _ => marks.arrived(&self.held, round),
+            }
         }
 
         fn text(&mut self) -> Option<String> {
@@ -329,11 +335,11 @@ mod tests {
 
     #[test]
     fn a_paste_that_was_left_out_proves_nothing() {
-        for (fault, fact) in [
-            (Fault::OtherWindow, "left out, other window 1"),
-            (Fault::KeyHeld, "left out, key held 1"),
+        for (sent, fact) in [
+            (Sent::Left, "left out, other window 1"),
+            (Sent::KeyHeld, "left out, key held 1"),
         ] {
-            let (outcome, pastes, stop) = try_with(Pretend::with(7, fault));
+            let (outcome, pastes, stop) = try_with(Pretend::with(7, Fault::Paste(sent)));
             let expected = (Verdict::NotProved, 49, None);
             assert_eq!((outcome.verdict, pastes, stop), expected);
             assert!(outcome.facts().contains(&fact.to_owned()));
@@ -352,35 +358,61 @@ mod tests {
     fn nothing_is_pasted_after_the_first_sign_of_trouble() {
         use Verdict::{Fail, NotProved};
         for (fault, stop, pastes, verdict) in [
-            (Fault::HotkeyByOwner, Stop::Asked, 6, NotProved),
-            (Fault::NotShown, Stop::NotShown, 6, Fail),
-            (Fault::TypedElsewhere, Stop::NotTyped, 6, Fail),
+            (Fault::Show(Stop::Asked), Stop::Asked, 6, NotProved),
+            (Fault::Show(Stop::NotShown), Stop::NotShown, 6, Fail),
+            (Fault::Show(Stop::NoKeyboard), Stop::NoKeyboard, 6, Fail),
+            (Fault::Type(Stop::NotTyped), Stop::NotTyped, 6, Fail),
+            (Fault::Type(Stop::OtherWindow), Stop::OtherWindow, 6, Fail),
             (Fault::KeyHeldForGood, Stop::KeyHeld, 6, NotProved),
-            (Fault::NewClipboard, Stop::NewClipboard, 6, NotProved),
-            (Fault::ClipboardBusy, Stop::ClipboardBusy, 6, NotProved),
-            (Fault::Lost, Stop::Lost, 7, Fail),
-            (Fault::Passed, Stop::Lost, 7, Fail),
+            (
+                Fault::Paste(Sent::NewClipboard),
+                Stop::NewClipboard,
+                6,
+                NotProved,
+            ),
+            (
+                Fault::Paste(Sent::ClipboardBusy),
+                Stop::ClipboardBusy,
+                6,
+                NotProved,
+            ),
+            (Fault::Late, Stop::Lost, 7, Fail),
         ] {
             let (outcome, sent, stopped) = try_with(Pretend::with(7, fault));
-            assert_eq!(outcome.verdict, verdict, "{stop:?}");
+            assert_eq!(outcome.verdict, verdict, "{fault:?}");
             assert_eq!((stopped, sent), (Some(stop), pastes));
         }
     }
 
     #[test]
-    fn a_double_paste_fails_at_the_end() {
-        let (outcome, _, stop) = try_with(Pretend::with(7, Fault::Twice));
-        assert_eq!((outcome.verdict, stop), (Verdict::Fail, None));
-        assert!(outcome.facts().contains(&"repeated 1".to_owned()));
+    fn anything_wrong_in_the_text_at_the_end_fails() {
+        for (fault, fact) in [
+            (Fault::LostUnseen, "missing 1"),
+            (Fault::Twice, "repeated 1"),
+            (Fault::Extra('l'), "stray characters 1"),
+            (Fault::Extra('\u{16}'), "keys passed on 1"),
+            (Fault::AtTheStart, "in order no"),
+        ] {
+            let (outcome, pastes, stop) = try_with(Pretend::with(7, fault));
+            let expected = (Verdict::Fail, 50, None);
+            assert_eq!((outcome.verdict, pastes, stop), expected, "{fault:?}");
+            assert!(outcome.facts().contains(&fact.to_owned()), "{fault:?}");
+        }
     }
 
     #[test]
-    fn a_slow_launcher_fails_and_an_unreadable_target_proves_nothing() {
-        let slow = Pretend {
-            slow: true,
-            ..Pretend::default()
-        };
-        assert_eq!(try_with(slow).0.verdict, Verdict::Fail);
+    fn a_launcher_may_be_slow_in_5_of_100_rounds() {
+        for (slow, verdict) in [(2, Verdict::Pass), (3, Verdict::Fail)] {
+            let stage = Pretend {
+                slow,
+                ..Pretend::default()
+            };
+            assert_eq!(try_with(stage).0.verdict, verdict, "{slow} of 50");
+        }
+    }
+
+    #[test]
+    fn an_unreadable_target_proves_nothing() {
         let unreadable = Pretend {
             unreadable: true,
             ..Pretend::default()

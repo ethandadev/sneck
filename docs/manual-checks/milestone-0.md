@@ -26,7 +26,7 @@ The test app is installed as Sneck, in the place and with the identity of the la
 2. The app opens by itself. Go through the tests in order. Each one says first what it does and what it changes, and you can skip or repeat it. The result keeps every try.
 3. In the test "Update", the app shows a line for Terminal. It installs the second build, which opens by itself and goes on where you were.
 4. The last test locks the screen. Unlock it as usual.
-5. On the last page choose Copy and paste the result into the chat. Then choose Clean up and close the app.
+5. On the last page choose Copy and paste the result into the chat. Then choose Clean up and close the window. That ends the app, so its icon has to leave the Dock. If it stays there, write that in the chat.
 
 ## Windows PC
 
@@ -39,7 +39,7 @@ The test app is installed as Sneck, in the place and with the identity of the la
 
 2. The app opens by itself. Go through the tests in order.
 3. In the last test, "Update", the app shows a line for Terminal. It installs the second build. The app closes and opens again by itself, and your results are still there.
-4. On the last page choose Copy and paste the result into the chat. It should begin with "Sneck visit, build 0.0.2". Then choose Clean up and close the app.
+4. On the last page choose Copy and paste the result into the chat. It should begin with "Sneck visit, build 0.0.2". Then choose Clean up and close the window. That ends the app. Open Task Manager with Ctrl+Shift+Esc and look for Sneck. If it is still there, write that in the chat.
 
 ## What a result means
 
@@ -119,4 +119,5 @@ The last three rows only report and never fail the build, because nobody has see
 - Whether clicks go through on your screens with their real scale settings.
 - Whether text recognition works on your PC without a package identity, and what Smart App Control does with an unsigned app.
 - Whether a notification that comes due during a short sleep appears once.
+- Whether closing the window ends the app. No automatic test covers it, so the last step of each list asks for a look.
 - Whether the clipboard and the keys come back when the app is closed in the middle of a paste test.

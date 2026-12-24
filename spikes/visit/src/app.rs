@@ -283,7 +283,8 @@ pub fn main() -> ExitCode {
             RunEvent::Ready => {}
             // Without the guide nobody can go on or stop a test. The hidden launcher
             // would keep the app alive. When it ends, the system takes the windows and
-            // the hotkey away, and the keeper puts the clipboard back.
+            // the hotkey away, and the keeper puts the clipboard back. No test covers
+            // this line, only the last step of docs/manual-checks/milestone-0.md.
             RunEvent::WindowEvent {
                 label,
                 event: WindowEvent::Destroyed,
