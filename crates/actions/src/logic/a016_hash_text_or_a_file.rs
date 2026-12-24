@@ -10,6 +10,8 @@ use sha1::Sha1;
 use sha2::{Digest, Sha256, Sha512};
 use thiserror::Error;
 
+use super::a014_decode_a_jwt::is_invisible;
+
 /// The most bytes hashed between two looks at whether to stop.
 const PIECE: usize = 256 * 1024;
 
@@ -65,9 +67,10 @@ impl Hashes {
     }
 
     /// Checks a hash that was typed or pasted. Its length says which algorithm it
-    /// is for. An empty field gives `None`.
+    /// is for. Spaces and other invisible characters around it are ignored. An empty
+    /// field gives `None`.
     pub fn compare(&self, expected: &str) -> Option<Comparison> {
-        let expected = expected.trim();
+        let expected = expected.trim_matches(is_invisible);
         if expected.is_empty() {
             return None;
         }

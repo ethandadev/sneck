@@ -361,6 +361,32 @@ fn the_compare_field_ignores_case_and_outside_spaces() {
         compare("d41d8cd98f00b204e9800998ecf8427e"),
         Some(Comparison::Different(Algorithm::Md5))
     );
+    // Marks that come along when a hash is copied from some windows and web pages.
+    for mark in [
+        '\u{200B}', '\u{200E}', '\u{202A}', '\u{202C}', '\u{2066}', '\u{2069}', '\u{FEFF}',
+    ] {
+        for (hash, expected) in [
+            (
+                "900150983cd24fb0d6963f7d28e17f72",
+                Comparison::Same(Algorithm::Md5),
+            ),
+            (
+                "d41d8cd98f00b204e9800998ecf8427e",
+                Comparison::Different(Algorithm::Md5),
+            ),
+        ] {
+            assert_eq!(
+                compare(&format!("{mark} {hash}{mark}\n")),
+                Some(expected),
+                "{mark:?}"
+            );
+        }
+        assert_eq!(compare(&format!("{mark}\n")), None);
+        assert_eq!(
+            compare(&format!("900150983cd24fb0{mark}d6963f7d28e17f72")),
+            Some(Comparison::NotAHash)
+        );
+    }
     for not_a_hash in [
         "abc",
         "900150983cd24fb0d6963f7d28e17f7",
