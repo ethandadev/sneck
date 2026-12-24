@@ -194,7 +194,7 @@ fn pages() -> Vec<Part> {
             preview: text("/tmp/red.png"),
         }),
         Part::Empty(Empty {
-            title: "No colors".to_owned(),
+            title: text("No colors"),
             text: None,
             picture: Some(picture()),
         }),

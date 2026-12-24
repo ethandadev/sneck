@@ -337,6 +337,7 @@ guard! {
         launch(id: &'a AppId) -> Later<'a, ()> = Need::changes([app(id)]);
         open(what: &'a OpenTarget, with: Option<&'a AppId>) -> Later<'a, ()> = Need::opens(what, with);
         usual_for(what: &'a OpenTarget) -> Later<'a, Option<AppInfo>> = Need::Reads(ReadSource::Apps);
+        that_open(what: &'a OpenTarget) -> Later<'a, Vec<AppInfo>> = Need::Reads(ReadSource::Apps);
         quit(app: &'a RunningApp) -> Later<'a, CloseResult> = Need::changes([Same(app.target())]);
         processes(app: &'a RunningApp) -> Later<'a, Vec<ProcessInfo>> = Need::Reads(ReadSource::Apps);
         force_quit(app: &'a RunningApp) -> Later<'a, CloseResult> = Need::destroys([Same(app.target())]);

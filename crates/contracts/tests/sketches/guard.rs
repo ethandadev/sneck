@@ -293,6 +293,7 @@ fn methods() -> impl IntoIterator<Item = (&'static str, fn(&Things) -> Need, Att
         apps.open(&t.path, None) = changes([path(PATH)]);
         apps.open(&t.path, Some(&t.app.id)) = changes([path(PATH), Id(t.app.target())]);
         apps.usual_for(&t.path) = Reads(From::Apps);
+        apps.that_open(&t.path) = Reads(From::Apps);
         apps.quit(&t.running) = changes([Exact(t.running.target())]);
         apps.processes(&t.running) = Reads(From::Apps);
         apps.force_quit(&t.running) = destroys([Exact(t.running.target())]);

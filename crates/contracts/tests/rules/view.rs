@@ -402,7 +402,7 @@ fn any_view() -> impl Strategy<Value = View> {
     let section = prop::collection::vec(any_row.clone(), 0..4)
         .prop_map(|rows| Element::from(Section::default()).children(rows));
     let empty = Just(Element::from(Empty {
-        title: "Nothing".to_owned(),
+        title: Some("Nothing".to_owned()),
         text: None,
         picture: None,
     }));

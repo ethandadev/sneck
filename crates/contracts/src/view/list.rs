@@ -93,7 +93,9 @@ pub struct Accessory {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(optional_fields = nullable)]
 pub struct Empty {
-    pub title: String,
+    /// Without a title and a text the window uses its own words, such as
+    /// "Nothing found" after a search.
+    pub title: Option<String>,
     pub text: Option<String>,
     pub picture: Option<Picture>,
 }

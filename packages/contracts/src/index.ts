@@ -1056,7 +1056,12 @@ leaves: Array<FieldName>, };
 /**
  * What a list or a grid shows when it has nothing.
  */
-export type Empty = { title: string, text?: string | null, picture?: Picture | null, };
+export type Empty = {
+/**
+ * Without a title and a text the window uses its own words, such as
+ * "Nothing found" after a search.
+ */
+title?: string | null, text?: string | null, picture?: Picture | null, };
 
 export type Ended = Record<symbol, never>;
 
@@ -1294,7 +1299,10 @@ export type GridItem = {
  */
 key: string, picture: Picture,
 /**
- * Read aloud, because a picture alone says nothing to a screen reader.
+ * What the picture shows, as the hint of the picture and for a screen reader.
+ * Only what the owner wrote about it. An item without a title and without
+ * these words is read by its place in the grid, and nobody fills the title in
+ * here, because it would be read twice.
  */
 picture_words?: string | null, title?: string | null, subtitle?: string | null, accessory?: Accessory | null,
 /**

@@ -189,7 +189,7 @@ fn pictures() -> Vec<Picture> {
         },
         PictureSource::Asset {
             extension: ExtensionId::fixed("color-names"),
-            path: "icon.png".to_owned(),
+            path: "assets/icon.png".to_owned(),
         },
         PictureSource::File { path: path() },
         PictureSource::FileIcon { path: path() },

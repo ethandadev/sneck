@@ -2436,7 +2436,7 @@ export const pictureSamples: sneck.Picture[] = [
     "source": {
       "extension": "color-names",
       "from": "asset",
-      "path": "icon.png"
+      "path": "assets/icon.png"
     },
     "tint": null
   },

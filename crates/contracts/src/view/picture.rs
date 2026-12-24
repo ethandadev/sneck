@@ -40,7 +40,8 @@ pub enum PictureSource {
     Icon {
         name: String,
     },
-    /// A file that came with the extension, by its path inside the extension.
+    /// A file that came with the extension, by its path from the folder of the
+    /// extension, with forward slashes, such as `assets/icon.png`.
     Asset {
         extension: ExtensionId,
         path: String,

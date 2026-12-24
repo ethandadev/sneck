@@ -89,6 +89,12 @@ pub trait Apps: Send + Sync {
         unsupported_later()
     }
 
+    /// The apps that this computer names for opening it, in the order it gives,
+    /// or none. Any other app can still be named to `open`.
+    fn that_open<'a>(&'a self, _what: &'a OpenTarget) -> Later<'a, Vec<AppInfo>> {
+        unsupported_later()
+    }
+
     /// Asks it to close, so that it can still ask to save.
     fn quit<'a>(&'a self, _app: &'a RunningApp) -> Later<'a, CloseResult> {
         unsupported_later()

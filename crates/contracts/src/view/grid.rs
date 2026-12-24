@@ -53,7 +53,10 @@ pub struct GridItem {
     /// Tells the item apart, so that the selection stays on it when cells move.
     pub key: String,
     pub picture: Picture,
-    /// Read aloud, because a picture alone says nothing to a screen reader.
+    /// What the picture shows, as the hint of the picture and for a screen reader.
+    /// Only what the owner wrote about it. An item without a title and without
+    /// these words is read by its place in the grid, and nobody fills the title in
+    /// here, because it would be read twice.
     pub picture_words: Option<String>,
     pub title: Option<String>,
     pub subtitle: Option<String>,
