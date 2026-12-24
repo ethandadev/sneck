@@ -115,6 +115,7 @@
   gap: var(--sneck-space-1);
   align-items: center;
   min-width: 0;
+  max-width: 100%;
   font-size: var(--sneck-size-small);
   line-height: var(--sneck-size-small-line);
 }

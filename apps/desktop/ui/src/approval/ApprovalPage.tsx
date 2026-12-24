@@ -139,11 +139,6 @@ function Card({ card, approval }: { card: ApprovalCard; approval: Approval }) {
           <Notice tone="plain">This request is over. Nothing was run.</Notice>
         )}
       </div>
-      {!isOver && !approval.isTaken && !explained && (
-        <p id="card-how" className="card-how">
-          Press Down to pick, then Enter.
-        </p>
-      )}
       {!isOver && (
         <Choices
           place="card"
@@ -160,7 +155,13 @@ function Card({ card, approval }: { card: ApprovalCard; approval: Approval }) {
           onLeave={() => void approval.answer("stop")}
         />
       )}
-      <div className="foot" />
+      {isOver || approval.isTaken || explained ? (
+        <div className="foot" />
+      ) : (
+        <p id="card-how" className="card-how">
+          Press Down to pick, then Enter.
+        </p>
+      )}
     </Frame>
   );
 }
