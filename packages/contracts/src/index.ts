@@ -1381,12 +1381,12 @@ label: string, accepts: FieldKind,
  */
 about?: string | null,
 /**
- * Used when nothing was given.
+ * Used when nothing was given, just as it is here.
  */
 default?: Value | null,
 /**
- * May stay empty, and a list without entries is empty. An operation without
- * it and without a default cannot run.
+ * May stay empty, and a list is empty if nothing in it says anything. An
+ * operation without it and without a default cannot run.
  */
 optional: boolean,
 /**

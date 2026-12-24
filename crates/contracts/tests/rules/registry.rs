@@ -68,8 +68,59 @@ fn a_good_entry_has_no_faults() {
 
 #[test]
 fn each_mistake_is_named() {
+    let long = "x".repeat(21);
+    let long_id = format!("id = \"{long}\"");
+    let long_action = format!("id = \"{long}{long}\"");
+    let huge = format!("max = {}", Value::LARGEST_INTEGER + 1);
+    let count = "{ kind = \"integer\", min = 1, max = 6 }\ndefault = 1";
     for (old, new, fault) in [
         ("number = 5", "", "only a core action has no number"),
+        ("[\"macos\", \"windows\"]", "[]", "no platform"),
+        ("id = \"send-a-word\"", &long_action, "over 40"),
+        ("id = \"remove\"", &long_id, "over 20"),
+        ("\"Send a word\"", "\"\"", "title is empty"),
+        ("\"Send a word\"", "\" Send a word\"", "spaces around"),
+        (
+            "\"Sends one word to a dictionary\"",
+            "\"  \"",
+            "does is empty",
+        ),
+        // Only one of the two systems has the mistake.
+        (
+            "\"Send a word\"",
+            "{ macos = \"Send\", windows = \"Send; now\" }",
+            "semicolon",
+        ),
+        (
+            "\"Send a word\"",
+            "{ macos = \"Send; now\", windows = \"Send\" }",
+            "semicolon",
+        ),
+        ("reach = \"outside\"", "reach = \"none\"", "reach is None"),
+        ("\"Looks a word up.\"", "\"  \"", "ai_description belongs"),
+        (
+            "ai = \"offered\"\nai_description = \"Looks a word up.\"",
+            "unlisted = true",
+            "cannot be unlisted",
+        ),
+        ("label = \"Word\"", "label = \" \"", "no label"),
+        (
+            "default = 1",
+            "default = 1\noptional = true",
+            "so it is not optional",
+        ),
+        ("min = 1", "min = 7", "nothing in it"),
+        ("max = 6", &huge, "too large for JavaScript"),
+        (
+            "min = 1",
+            "min = -9007199254740992",
+            "too large for JavaScript",
+        ),
+        (
+            count,
+            "{ kind = \"choice\", options = [] }",
+            "nothing to choose from",
+        ),
         ("\"Send a word\"", "\"Send a word; quickly\"", "semicolon"),
         (
             "\"Send a word\"",
@@ -146,10 +197,66 @@ fn each_mistake_is_named() {
     }
 }
 
+/// The bar has no length only for something that does nothing.
 #[test]
-fn an_unknown_key_in_the_catalog_is_an_error() {
-    let misspelled = ENTRY.replacen("timeout_ms", "timeout", 1);
-    assert!(toml::from_str::<ActionSpec>(&misspelled).is_err());
+fn an_action_without_reach_only_shows_something() {
+    let nothing = ENTRY
+        .replacen("reach = \"outside\"", "reach = \"none\"", 1)
+        .replacen(
+            "sends_to = [{ host = \"example.com\", inputs = [\"word\"] }]",
+            "",
+            1,
+        );
+    assert_eq!(entry(&nothing).faults(), Vec::<String>::new());
+    let changes = nothing.replacen("risk = \"read\"", "risk = \"change\"", 1);
+    let faults = entry(&changes).faults();
+    assert!(
+        faults.iter().any(|text| text.contains("reach is None")),
+        "{faults:?}"
+    );
+
+    let empty = &nothing[..nothing.find("[[operations]]").unwrap()];
+    let faults = entry(&format!("{empty}\noperations = []")).faults();
+    assert_eq!(faults, ["send-a-word: no operation"]);
+}
+
+/// A key that nobody knows would be dropped, and with it what it was meant to
+/// say, such as what the operation reads.
+#[test]
+fn a_misspelled_key_in_the_catalog_is_an_error() {
+    const FULL: &str = "[[operations.input]]\nname = \"kind\"\nlabel = \"Kind\"\n\
+        accepts = { kind = \"choice\", options = [{ value = \"a\", title = \"A\" }] }\n\n\
+        [[operations]]\nid = \"remove\"\n\
+        permissions = [{ permission = \"accessibility\" }]\n\
+        output = { text = true }\n\
+        sends_to = [{ host = { of_input = \"link\" } }]";
+    let full = ENTRY.replacen("[[operations]]\nid = \"remove\"", FULL, 1);
+    entry(&full);
+    let wrong = "wrong = \"x\"";
+    for (old, new) in [
+        ("group = \"text\"", format!("group = \"text\"\n{wrong}")),
+        ("timeout_ms = 1000", format!("timeout_ms = 1000\n{wrong}")),
+        ("label = \"Word\"", format!("label = \"Word\"\n{wrong}")),
+        ("longest = 10", format!("longest = 10, {wrong}")),
+        ("title = \"A\"", format!("title = \"A\", {wrong}")),
+        (
+            "inputs = [\"word\"]",
+            format!("inputs = [\"word\"], {wrong}"),
+        ),
+        (
+            "of_input = \"link\"",
+            format!("of_input = \"link\", {wrong}"),
+        ),
+        (
+            "permission = \"accessibility\"",
+            format!("permission = \"accessibility\", {wrong}"),
+        ),
+        ("text = true", format!("text = true, {wrong}")),
+    ] {
+        assert!(full.contains(old), "{old}");
+        let misspelled = full.replacen(old, &new, 1);
+        assert!(toml::from_str::<ActionSpec>(&misspelled).is_err(), "{old}");
+    }
 }
 
 #[test]
@@ -268,6 +375,7 @@ fn a_list_without_entries_is_nothing_given() {
             Input::default().with("word", "", InputSource::Typed),
             Input::default().with("word", " \n ", InputSource::Typed),
             Input::default().with("word", Vec::<String>::new(), InputSource::Assistant),
+            Input::default().with("word", vec!["", " \t"], InputSource::Assistant),
         ];
         for input in nothing.clone() {
             assert_eq!(operation.accept(input).unwrap_err(), missing, "{list}");
@@ -278,6 +386,125 @@ fn a_list_without_entries_is_nothing_given() {
             assert!(!accepted.has("word") && !accepted.sources.contains_key("word"));
         }
     }
+}
+
+/// `accept` puts a default in without a look at it.
+#[test]
+fn a_default_is_something() {
+    let kind = "{ kind = \"text\", longest = 10 }";
+    for (accepts, default, good) in [
+        ("{ kind = \"text\" }", "\"\"", true),
+        ("{ kind = \"texts\", most = 2 }", "[]", false),
+        ("{ kind = \"texts\", most = 2 }", "[\"\", \" \"]", false),
+        ("{ kind = \"texts\", most = 2 }", "[\"Ada\"]", true),
+        ("{ kind = \"files\", most = 2 }", "[]", false),
+        ("{ kind = \"files\", most = 2 }", "[\"/tmp\"]", true),
+        (
+            "{ kind = \"files\", most = 2 }",
+            "[\"//evil.example/a\"]",
+            false,
+        ),
+        ("{ kind = \"decimal\" }", "\"\"", false),
+        ("{ kind = \"decimal\" }", "\"0.5\"", true),
+    ] {
+        let accepts = format!("{accepts}\ndefault = {default}");
+        let spec = entry(&ENTRY.replacen(kind, &accepts, 1));
+        let faults = spec.faults();
+        assert_eq!(faults.is_empty(), good, "{accepts}: {faults:?}");
+        if !good {
+            assert!(faults[0].contains("the default"), "{faults:?}");
+            continue;
+        }
+        let accepted = spec.operations[0].accept(Input::default()).unwrap();
+        assert_eq!(accepted.sources["word"], InputSource::Default);
+        assert!(accepted.has("word"));
+    }
+}
+
+/// What one field takes. In a list one good entry is no pass for the next one.
+#[test]
+fn each_kind_of_field_takes_only_what_fits() {
+    let long = |length: usize| "x".repeat(length);
+    let path = |length: usize| format!("/{}", long(length - 1));
+    let (longest_path, longest_text) = (32_768 * 3, 4096_usize);
+    let list = |items: &[&str]| Value::from(items.to_vec());
+    let choice = "{ kind = \"choice\", options = [{ value = \"a\", title = \"Apple\" }] }";
+    let (text, texts) = (
+        "{ kind = \"text\", longest = 10 }",
+        "{ kind = \"texts\", most = 2 }",
+    );
+    let files = "{ kind = \"files\", most = 2 }";
+    let count = "{ kind = \"integer\", min = 1, max = 9 }";
+    let flag = "{ kind = \"flag\" }";
+    for (accepts, value, good) in [
+        (text, long(10).into(), true),
+        (text, "\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}".into(), true),
+        (text, long(11).into(), false),
+        // Ten letters and more than ten bytes.
+        (text, "\u{e9}".repeat(10).into(), false),
+        (text, 5_i64.into(), false),
+        (text, list(&["a"]), false),
+        (count, 1_i64.into(), true),
+        (count, 9_i64.into(), true),
+        (count, 0_i64.into(), false),
+        (count, 10_i64.into(), false),
+        (count, Value::Integer(-5), false),
+        (count, "-5".into(), false),
+        (count, true.into(), false),
+        (flag, false.into(), true),
+        (flag, "true".into(), false),
+        (choice, "a".into(), true),
+        (choice, "b".into(), false),
+        (choice, "Apple".into(), false),
+        (choice, 1_i64.into(), false),
+        (files, list(&["/a", "/b"]), true),
+        (files, list(&["/a", "//evil.example/b"]), false),
+        (files, list(&["//evil.example/b", "/a"]), false),
+        (files, list(&["/a", "b"]), false),
+        (files, list(&["/a", "/b", "/c"]), false),
+        (files, "/a".into(), false),
+        (files, vec![path(longest_path)].into(), true),
+        (
+            files,
+            vec!["/a".to_owned(), path(longest_path + 1)].into(),
+            false,
+        ),
+        (texts, list(&["Ada", "Grace"]), true),
+        (texts, list(&["Ada", "Grace", "Alan"]), false),
+        (texts, vec![long(longest_text)].into(), true),
+        (
+            texts,
+            vec!["Ada".to_owned(), long(longest_text + 1)].into(),
+            false,
+        ),
+        (texts, Value::List(vec!["Ada".into(), 5_i64.into()]), false),
+        (texts, 5_i64.into(), false),
+    ] {
+        let accepts = format!("accepts = {accepts}");
+        let spec = entry(&ENTRY.replacen(&format!("accepts = {text}"), &accepts, 1));
+        let input = Input::default().with("word", value.clone(), InputSource::Assistant);
+        let accepted = spec.operations[0].accept(input);
+        let shown: String = format!("{value:?}").chars().take(80).collect();
+        assert_eq!(accepted.is_ok(), good, "{accepts} {shown}");
+        if let Ok(accepted) = accepted {
+            assert_eq!(accepted.values["word"], value);
+        }
+    }
+}
+
+/// A source without a value would name something on the card that is not there.
+#[test]
+fn a_source_without_a_value_is_dropped() {
+    let mut input = Input::default()
+        .with("word", "snail", InputSource::Typed)
+        .with("note", "slow", InputSource::Clipboard);
+    input.values.remove("note");
+    let accepted = send().accept(input).unwrap();
+    let sources: Vec<_> = accepted.sources.keys().map(FieldName::as_str).collect();
+    assert_eq!(sources, ["count", "word"]);
+    // An empty text is something, because the person may mean it.
+    let input = Input::default().with("word", "", InputSource::Typed);
+    assert_eq!(send().accept(input).unwrap().text("word"), Ok(""));
 }
 
 /// The host comes from the link in the input, so the entry names the input.
