@@ -73,10 +73,18 @@ function layoutProblems(): string[] {
     }
   }
   const allPointable = pointable();
-  // Only what is on top at its own center counts. A menu may cover the rest.
+  // What a menu or a page above it hides does not count. Something that lets it
+  // show through does not hide it.
   const seen = texts.filter(({ element, box }) => {
-    const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-    return top !== null && (element.contains(top) || top.contains(element));
+    for (const above of document.elementsFromPoint(
+      box.x + box.width / 2,
+      box.y + box.height / 2,
+    )) {
+      if (above.contains(element) || element.contains(above)) return true;
+      const ground = getComputedStyle(above).backgroundColor;
+      if (ground !== "transparent" && !/[,/] ?0(\.\d+)?\)$/.test(ground)) return false;
+    }
+    return false;
   });
   allPointable();
   for (const [index, one] of seen.entries()) {
