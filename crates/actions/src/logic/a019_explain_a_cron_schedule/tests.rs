@@ -253,11 +253,49 @@ fn a_step_without_a_range_goes_to_the_end() {
     );
     assert_eq!(
         explanation.notes[0].to_string(),
-        "macOS accepts 5/15, but cronie refuses it. 5-59/15 means the same in both"
+        "In the part for the minute, macOS accepts 5/15, but cronie refuses it. 5-59/15 means the same in both"
     );
     assert_eq!(
         explain("0 0 * mar/3 *").notes[0].to_string(),
-        "macOS accepts mar/3, but cronie refuses it. 3-12/3 means the same in both"
+        "In the part for the month, macOS accepts mar/3, but cronie refuses it. 3-12/3 means the same in both"
+    );
+}
+
+#[test]
+fn notes_name_their_part_and_come_once() {
+    let notes = |text: &str| -> Vec<String> {
+        let notes = explain(text).notes;
+        notes.iter().map(CronNote::to_string).collect()
+    };
+    assert_eq!(
+        notes("0/5 0/5 * * *"),
+        [
+            "In the part for the minute, macOS accepts 0/5, but cronie refuses it. 0-59/5 means the same in both",
+            "In the part for the hour, macOS accepts 0/5, but cronie refuses it. 0-23/5 means the same in both",
+        ]
+    );
+    assert_eq!(notes("0,5/15,30,5/15 9 * * *").len(), 1);
+    assert_eq!(notes("5/15,6/15 9 * * *").len(), 2);
+    assert_eq!(notes("0 9 * * fri-sun,sat-sun,fri-sun").len(), 2);
+}
+
+#[test]
+fn a_part_has_a_longest_length() {
+    let every_minute: Vec<String> = (0..60).map(|minute| minute.to_string()).collect();
+    let twice = format!("{0},{0}", every_minute.join(","));
+    assert_eq!(
+        explain(&format!("{twice} * * * *")).reading,
+        explain("* * * * *").reading
+    );
+    assert_eq!(
+        error(&format!("0 {}5/15 * * *", "5/15,".repeat(200_000))),
+        "The part for the hour is too long. List each value only once"
+    );
+    // The command can be as long as it likes.
+    let command = "x".repeat(10_000);
+    assert_eq!(
+        explain(&format!("0 5 * * * {command}")).command,
+        Some(command)
     );
 }
 
@@ -333,6 +371,10 @@ fn the_rest_of_the_line_is_the_command() {
         ("0 5 * * * w", "w"),
         ("0 5 * * * monday", "monday"),
         ("@daily 5", "5"),
+        ("0 5 * * 1-5 # every weekday", "# every weekday"),
+        ("0 5 * * 1-5 #weekday", "#weekday"),
+        ("0 5 * * 1-5 #2", "#2"),
+        ("0 5 * * 1-5 #", "#"),
     ] {
         assert_eq!(explain(text).command.as_deref(), Some(command), "{text}");
     }
@@ -341,6 +383,8 @@ fn the_rest_of_the_line_is_the_command() {
         "0 0 12 1 * ? 2026",
         "0 0 * * * 2026",
         "0 0 0 1 * L",
+        "0 0 0 1 * MON#2",
+        "0 0 0 * * 5#3",
         "0 0 0 1 jan-mar mon,FRI",
     ] {
         assert!(
@@ -461,6 +505,34 @@ fn what_cannot_be_read_is_refused_with_a_reason() {
             "{text}"
         );
     }
+}
+
+#[test]
+fn hidden_characters_are_named_or_ignored() {
+    for (text, start) in [
+        (
+            "3\u{feff}0 4 * * 1",
+            "3<U+FEFF>0 in the part for the minute",
+        ),
+        (
+            "3\u{1b}[31m 4 * * 1",
+            "3<U+001B>[31m in the part for the minute",
+        ),
+        ("30 4\0 * * 1", "4<U+0000> in the part for the hour"),
+        ("@dai\u{202e}ly", "@dai<U+202E>ly is not known"),
+    ] {
+        assert!(error(text).starts_with(start), "{}", error(text));
+    }
+    for text in ["\u{feff}30 4 * * 1", " \u{200e}\u{200b} 30 4 * * 1\n"] {
+        assert_eq!(explain(text), explain("30 4 * * 1"), "{text:?}");
+    }
+    // Nothing is taken from the end, because a command can end with an emoji.
+    let heart = "echo \u{2764}\u{fe0f}";
+    assert_eq!(
+        explain(&format!("30 4 * * 1 {heart}")).command.as_deref(),
+        Some(heart)
+    );
+    assert_eq!(explain_cron("\u{feff}", &now()), Err(CronError::Empty));
 }
 
 #[test]

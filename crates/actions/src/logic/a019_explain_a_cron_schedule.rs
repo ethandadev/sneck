@@ -9,11 +9,16 @@ use jiff::civil::{Date, DateTime};
 use jiff::tz::AmbiguousOffset;
 use jiff::{Timestamp, ToSpan, ZonedDateTime};
 
+use super::a022_convert_number_bases::{is_hidden, with_codes};
+
 const RUNS: usize = 5;
 
 /// The same weekday on 29 February comes back within 40 years, so a schedule
 /// without a run in this time never runs.
 const YEARS: i64 = 50;
+
+/// Of one part, in bytes. A list of all 60 minutes has 169.
+const LONGEST_PART: usize = 500;
 
 /// How many times of day are listed before they are summed up.
 const LISTED_TIMES: usize = 6;
@@ -75,7 +80,11 @@ pub enum CronNote {
     /// The two day parts are combined in two ways, see `other_reading`.
     TwoReadings,
     /// `5/15`, which only some programs accept.
-    StepWithoutRange { written: String, better: String },
+    StepWithoutRange {
+        part: Part,
+        written: String,
+        better: String,
+    },
     /// `fri-sun`, which only some programs understand.
     EndsOnSunday { written: String, better: String },
     /// There are fewer than five runs in the time that is searched.
@@ -102,6 +111,8 @@ pub enum CronError {
     UnknownShortcut { name: String },
     #[error("{}", refusal(*.symbol))]
     Unsupported { symbol: char },
+    #[error("The part for the {part} is too long. List each value only once")]
+    TooLong { part: Part },
     #[error("{text} in the part for the {part} cannot be read. Use forms such as {}", .part.examples())]
     Unreadable { text: String, part: Part },
     #[error("{name} is a name for another part, not for the {part}")]
@@ -249,9 +260,13 @@ impl fmt::Display for CronNote {
             Self::TwoReadings => f.write_str(
                 "Cron programs differ, because one of the day parts starts with *. macOS and cronie need both day parts to match, and others need only one",
             ),
-            Self::StepWithoutRange { written, better } => write!(
+            Self::StepWithoutRange {
+                part,
+                written,
+                better,
+            } => write!(
                 f,
-                "macOS accepts {written}, but cronie refuses it. {better} means the same in both"
+                "In the part for the {part}, macOS accepts {written}, but cronie refuses it. {better} means the same in both"
             ),
             Self::EndsOnSunday { written, better } => write!(
                 f,
@@ -279,7 +294,7 @@ impl Run {
 /// Explains one line of a crontab. The runs are those after `now`, in its time
 /// zone.
 pub fn explain_cron(text: &str, now: &ZonedDateTime) -> Result<CronExplanation, CronError> {
-    let text = text.trim();
+    let text = text.trim_start_matches(is_hidden).trim_end();
     if text.is_empty() {
         return Err(CronError::Empty);
     }
@@ -549,10 +564,12 @@ fn next_word<'a>(rest: &mut &'a str) -> Option<&'a str> {
 }
 
 /// Whether a sixth word is a part of a schedule and not a command. Capital L and
-/// W count as symbols, but `w` is a command.
+/// W count as symbols, but `w` is a command, and # starts a comment of the shell.
 fn looks_like_a_part(word: &str) -> bool {
-    word.split(|character: char| character.is_ascii_digit() || "*,-/?#~".contains(character))
-        .all(|name| {
+    let mut names =
+        word.split(|character: char| character.is_ascii_digit() || "*,-/?#~".contains(character));
+    !word.starts_with('#')
+        && names.all(|name| {
             matches!(name, "" | "L" | "W" | "LW")
                 || Part::Month.named(name).is_some()
                 || Part::Weekday.named(name).is_some()
@@ -560,6 +577,14 @@ fn looks_like_a_part(word: &str) -> bool {
 }
 
 fn read_part(word: &str, part: Part, notes: &mut Vec<CronNote>) -> Result<Allowed, CronError> {
+    if word.len() > LONGEST_PART {
+        return Err(CronError::TooLong { part });
+    }
+    let mut add_note = |note| {
+        if !notes.contains(&note) {
+            notes.push(note);
+        }
+    };
     if let Some(symbol) = word.chars().find(|character| "?#~".contains(*character)) {
         return Err(CronError::Unsupported { symbol });
     }
@@ -582,7 +607,7 @@ fn read_part(word: &str, part: Part, notes: &mut Vec<CronNote>) -> Result<Allowe
             let start = read_value(start, part).ok_or_else(unreadable)??;
             let end = read_value(end, part).ok_or_else(unreadable)??;
             if part == Part::Weekday && end == 0 && start > 0 {
-                notes.push(CronNote::EndsOnSunday {
+                add_note(CronNote::EndsOnSunday {
                     written: shorten(range),
                     better: format!("{start}-7"),
                 });
@@ -593,7 +618,8 @@ fn read_part(word: &str, part: Part, notes: &mut Vec<CronNote>) -> Result<Allowe
         } else {
             let start = read_value(range, part).ok_or_else(unreadable)??;
             if let Some(step) = step {
-                notes.push(CronNote::StepWithoutRange {
+                add_note(CronNote::StepWithoutRange {
+                    part,
                     written: shorten(item),
                     better: format!("{start}-{}/{step}", part.highest()),
                 });
@@ -671,8 +697,8 @@ fn read_number(text: &str) -> Option<u32> {
 /// Keeps a message readable whatever was typed.
 fn shorten(text: &str) -> String {
     match text.char_indices().nth(20) {
-        Some((end, _)) => format!("{}...", &text[..end]),
-        None => text.to_owned(),
+        Some((end, _)) => format!("{}...", with_codes(&text[..end])),
+        None => with_codes(text),
     }
 }
 
