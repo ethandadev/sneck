@@ -7,8 +7,8 @@ use std::sync::LazyLock;
 use regex::Regex;
 use sneck_contracts::action::{
     ActionSpec, AiUse, Caller, Context, Input, LinkKind, Operation, Reach, ReadSource,
-    ResolvedCall, Risk, Screen, SendsHost, SendsTo, Target, TargetKind, Trigger, UncheckedCall,
-    compare,
+    ResolvedCall, Risk, Screen, SendsHost, SendsTo, Services, Target, TargetKind, Trigger,
+    UncheckedCall, compare,
 };
 use sneck_contracts::approval::{ApprovalChoice, ApprovalError};
 use sneck_contracts::capability::{
@@ -123,14 +123,14 @@ impl<T> Verdict for Later<'_, T> {
 }
 
 /// One of everything that a method takes.
-struct Things {
+pub struct Things {
     app: AppInfo,
     running: RunningApp,
     process: ProcessInfo,
     device: DeviceName,
     drive: Drive,
     file: FileInfo,
-    front: Front,
+    pub front: Front,
     window: WindowInfo,
     bitmap: Bitmap,
     keys: KeyCombo,
@@ -150,7 +150,7 @@ const RECT: Rect = Rect {
     height: 1,
 };
 
-fn things() -> Things {
+pub fn things() -> Things {
     let app = AppInfo {
         id: AppId::fixed("com.example.notes"),
         name: "Notes".to_owned(),
@@ -458,7 +458,7 @@ enum Stage {
 
 /// Everything that the guard goes by.
 #[derive(Debug, Clone)]
-struct Setup {
+pub struct Setup {
     risk: Risk,
     declared: Vec<ReadSource>,
     noted: Vec<ReadSource>,
@@ -470,7 +470,7 @@ struct Setup {
 
 impl Setup {
     /// Lets through whatever needs no more than these targets.
-    fn open(targets: Vec<Target>) -> Self {
+    pub fn open(targets: Vec<Target>) -> Self {
         Self {
             risk: Risk::Destroy,
             declared: SOURCES.to_vec(),
@@ -489,7 +489,7 @@ impl Setup {
         Operation::of(&entry, &OperationId::fixed("run")).unwrap()
     }
 
-    fn look<T>(&self, services: &Fake, look: impl FnOnce(&Context) -> T) -> T {
+    pub fn look<T>(&self, services: &dyn Services, look: impl FnOnce(&Context) -> T) -> T {
         let operation = self.operation();
         let context = Context::new(&operation, services)
             .started_by(self.caller.clone(), self.trigger)
@@ -928,7 +928,7 @@ fn with_named<T>(targets: Vec<Target>, attempt: impl FnOnce(&dyn Platform) -> T)
     })
 }
 
-fn seen((kind, id): (TargetKind, &str)) -> Target {
+pub fn seen((kind, id): (TargetKind, &str)) -> Target {
     Target::new(kind, id, id).fact("seen", 1_u32)
 }
 

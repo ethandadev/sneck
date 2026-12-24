@@ -1774,7 +1774,14 @@ opens: Array<LinkKind>, permissions: Array<PermissionNeed>, ai: AiUse,
  * Tells the model what the operation does. The card of an operation without
  * a `prepare` of its own shows it too, so it is for both.
  */
-ai_description?: string | null, timeout_ms: number, state: State,
+ai_description?: string | null,
+/**
+ * How long `prepare` may take, and `execute` too, before it counts as stuck.
+ * At most `LONGEST_TIMEOUT`. While it waits for the person, for the end of
+ * speech or for the computer to wake, no time passes here, so this is only
+ * for the work itself. See `Context::waited`.
+ */
+timeout_ms: number, state: State,
 /**
  * Runs again after each key instead of waiting for Enter. Only for risk
  * `read`, and it stays offline while it does.

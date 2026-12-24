@@ -17,8 +17,8 @@ pub use handler::{
 pub use input::{Choice, FieldKind, FillFrom, Input, InputField, InputSource};
 pub use link::LinkKind;
 pub use operation::{
-    AiUse, LauncherWindow, OfInput, Operation, OperationRef, OperationSpec, OutputSpec,
-    PermissionNeed, Reach, ReadSource, Risk, SendsHost, SendsTo, State,
+    AiUse, LONGEST_TIMEOUT, LauncherWindow, OfInput, Operation, OperationRef, OperationSpec,
+    OutputSpec, PermissionNeed, Reach, ReadSource, Risk, SendsHost, SendsTo, State,
 };
 pub use target::{Change, Difference, Target, TargetKind, compare};
 

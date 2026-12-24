@@ -212,6 +212,11 @@ fn each_mistake_is_named() {
         ),
         ("timeout_ms = 1000", "timeout_ms = 0", "timeout_ms is 0"),
         (
+            "timeout_ms = 1000",
+            "timeout_ms = 3600001",
+            "waiting for the person does not count",
+        ),
+        (
             "group = \"text\"",
             "group = \"text\"\nundo = true",
             "undo needs",

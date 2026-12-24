@@ -1,5 +1,6 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use super::handler::{ScreenSink, Services};
 use super::{
@@ -41,6 +42,45 @@ pub(super) struct Guard<'a> {
     pub front: Front,
     /// Nothing in `prepare`, where nothing may change and nothing may be sent.
     pub running: Option<Running>,
+    pub waited: Mutex<Waited>,
+}
+
+/// The time in methods that take as long as somebody else needs.
+#[derive(Default)]
+pub(super) struct Waited {
+    over: Duration,
+    /// How many of them run right now, and since when at least one does.
+    now: u32,
+    since: Duration,
+}
+
+/// Counts from here until it is dropped, also when nobody asks for the answer
+/// any more.
+struct Wait<'g> {
+    waited: &'g Mutex<Waited>,
+    clock: &'g dyn Clock,
+}
+
+impl<'g> Wait<'g> {
+    fn start(waited: &'g Mutex<Waited>, clock: &'g dyn Clock) -> Self {
+        let mut all = waited.lock().unwrap_or_else(PoisonError::into_inner);
+        if all.now == 0 {
+            all.since = clock.elapsed();
+        }
+        all.now += 1;
+        Self { waited, clock }
+    }
+}
+
+impl Drop for Wait<'_> {
+    fn drop(&mut self) {
+        let mut all = self.waited.lock().unwrap_or_else(PoisonError::into_inner);
+        all.now -= 1;
+        if all.now == 0 {
+            let took = self.clock.elapsed().saturating_sub(all.since);
+            all.over += took;
+        }
+    }
 }
 
 const ELSEWHERE: &str = "touch anything that is not on this computer";
@@ -363,6 +403,31 @@ impl Guard<'_> {
         }
     }
 
+    pub(super) fn waited(&self) -> Duration {
+        let all = self.waited.lock().unwrap_or_else(PoisonError::into_inner);
+        let running = match all.now {
+            0 => Duration::ZERO,
+            _ => self.services.clock().elapsed().saturating_sub(all.since),
+        };
+        all.over + running
+    }
+
+    /// Does not count the time until the answer as time that the work takes, if
+    /// the method `waits` for somebody.
+    fn takes_its_time<'a, T: Send + 'a>(
+        &'a self,
+        answer: Later<'a, T>,
+        waits: bool,
+    ) -> Later<'a, T> {
+        if !waits {
+            return answer;
+        }
+        Box::pin(async move {
+            let _wait = Wait::start(&self.waited, self.services.clock());
+            answer.await
+        })
+    }
+
     /// Lets the running call go on with a file that it just made, or that it
     /// changed and that was `before`.
     fn goes_on_with<'a, T>(
@@ -467,7 +532,7 @@ guard! {
     }
     Clipboard clipboard {
         change() -> Answer<u64> = Need::Nothing;
-        read(may_ask: MayAsk) -> Later<'a, Copied> = Need::reads(ReadSource::Clipboard, may_ask);
+        read(may_ask: MayAsk) -> Later<'a, Copied> = Need::reads(ReadSource::Clipboard, may_ask), takes_its_time(may_ask == MayAsk::Yes);
         write(contents: ClipboardContents, privacy: CopyPrivacy) -> Later<'a, u64> = Need::puts_on_the_clipboard(&contents);
     }
     Computer computer {
@@ -478,9 +543,9 @@ guard! {
         eject(drive: &'a Drive) -> Later<'a, ()> = Need::changes([Same(drive.target())]);
     }
     FileManager file_manager {
-        front_folder(front: &'a Front, may_ask: MayAsk) -> Later<'a, FrontFolder> = Need::reads(ReadSource::FileNames, may_ask);
+        front_folder(front: &'a Front, may_ask: MayAsk) -> Later<'a, FrontFolder> = Need::reads(ReadSource::FileNames, may_ask), takes_its_time(may_ask == MayAsk::Yes);
         desktop() -> Later<'a, String> = Need::Reads(ReadSource::FileNames);
-        selected_files(front: &'a Front, may_ask: MayAsk) -> Later<'a, Vec<String>> = Need::reads(ReadSource::FileNames, may_ask);
+        selected_files(front: &'a Front, may_ask: MayAsk) -> Later<'a, Vec<String>> = Need::reads(ReadSource::FileNames, may_ask), takes_its_time(may_ask == MayAsk::Yes);
         reveal(path: &'a str) -> Later<'a, ()> = Need::changes([Path(path)]);
         restart() -> Later<'a, ()> = Need::destroys([Any(TargetKind::App)]);
     }
@@ -538,7 +603,7 @@ guard! {
         stay_awake(request: AwakeRequest) -> Later<'a, ()> = Need::changes([Any(TargetKind::Computer)]);
         allow_sleep() -> Later<'a, ()> = Need::changes([Any(TargetKind::Computer)]);
         can_sleep() -> Later<'a, bool> = Need::Nothing;
-        sleep() -> Later<'a, SleepStart> = Need::changes([Any(TargetKind::Computer)]);
+        sleep() -> Later<'a, SleepStart> = Need::changes([Any(TargetKind::Computer)]), takes_its_time(true);
         watch(on_event: Box<dyn Fn(PowerEvent) + Send + Sync>) -> Answer<()> = Need::Launcher;
         end_session(how: SessionEnd) -> Later<'a, ()> = Need::destroys([Any(TargetKind::Computer)]);
     }
@@ -552,8 +617,8 @@ guard! {
     }
     ScreenCapture screen_capture {
         all_screens() -> Later<'a, Vec<(Screen, Bitmap)>> = Need::Reads(ReadSource::Screen);
-        pick_area() -> Later<'a, Picked<(Rect, Bitmap)>> = Need::Interrupts(ReadSource::Screen);
-        pick_color() -> Later<'a, Picked<PickedColor>> = Need::Interrupts(ReadSource::Screen);
+        pick_area() -> Later<'a, Picked<(Rect, Bitmap)>> = Need::Interrupts(ReadSource::Screen), takes_its_time(true);
+        pick_color() -> Later<'a, Picked<PickedColor>> = Need::Interrupts(ReadSource::Screen), takes_its_time(true);
     }
     SecretStore secrets {
         get(name: &'a SecretName) -> Later<'a, Option<Secret>> = Need::Launcher;
@@ -561,15 +626,15 @@ guard! {
         delete(name: &'a SecretName) -> Later<'a, ()> = Need::Launcher;
     }
     Selection selection {
-        text(from: &'a Front, may_ask: MayAsk) -> Later<'a, Selected> = Need::reads(ReadSource::Selection, may_ask);
-        text_by_copying(from: &'a Front, may_ask: MayAsk) -> Later<'a, CopiedSelection> = Need::copies(may_ask);
+        text(from: &'a Front, may_ask: MayAsk) -> Later<'a, Selected> = Need::reads(ReadSource::Selection, may_ask), takes_its_time(may_ask == MayAsk::Yes);
+        text_by_copying(from: &'a Front, may_ask: MayAsk) -> Later<'a, CopiedSelection> = Need::copies(may_ask), takes_its_time(may_ask == MayAsk::Yes);
     }
     Sounds sounds {
         play(samples: Vec<f32>) -> Later<'a, ()> = Need::Shows;
     }
     Speech speech {
         voices() -> Later<'a, Vec<Voice>> = Need::Nothing;
-        speak(request: SpeechRequest) -> Later<'a, ()> = Need::Shows;
+        speak(request: SpeechRequest) -> Later<'a, ()> = Need::Shows, takes_its_time(true);
         set_paused(paused: bool) -> Later<'a, ()> = Need::Shows;
         stop() -> Later<'a, ()> = Need::Shows;
     }
