@@ -1,9 +1,13 @@
 //! Action 2: Count words.
 
 use std::fmt;
+use std::net::Ipv4Addr;
 use std::ops::Range;
 
-use icu_segmenter::{GraphemeClusterSegmenter, WordSegmenter, WordSegmenterBorrowed};
+use icu_segmenter::{
+    GraphemeClusterSegmenter, GraphemeClusterSegmenterBorrowed, WordSegmenter,
+    WordSegmenterBorrowed,
+};
 use linkify::{LinkFinder, LinkKind};
 use unicode_normalization::char::is_combining_mark;
 
@@ -18,17 +22,18 @@ pub const MAX_BYTES: usize = 16 * 1024 * 1024;
 
 /// Words that are common in English and rare in other languages. Some are missing
 /// because they are not: "are" is also Romanian, "have" is Danish, "but" is
-/// French, "of" is Dutch and "any" is Catalan.
+/// French, "of" and "want" are Dutch, "any" is Catalan, "need" is Estonian,
+/// "these" is German and "than" is Vietnamese.
 #[rustfmt::skip]
-const ENGLISH_WORDS: [&str; 93] = [
+const ENGLISH_WORDS: [&str; 89] = [
     "the", "and", "that", "with", "this", "you", "your", "from", "they", "which", "would", "there",
-    "what", "it's", "it’s", "she", "his", "him", "our", "their", "them", "these", "those", "were",
+    "what", "it's", "it’s", "she", "his", "him", "our", "their", "them", "those", "were",
     "being", "does", "did", "don't", "don’t", "didn't", "didn’t", "can't", "can’t", "could",
-    "should", "because", "if", "when", "where", "who", "how", "why", "than", "then", "while",
+    "should", "because", "if", "when", "where", "who", "how", "why", "then", "while",
     "about", "after", "again", "before", "between", "through", "without", "around", "until", "into",
     "out", "every", "each", "another", "both", "only", "other", "some", "many", "much", "very",
     "now", "today", "tomorrow", "yesterday", "always", "never", "nothing", "something", "nobody",
-    "everyone", "people", "things", "think", "know", "want", "need", "make", "going", "went",
+    "everyone", "people", "things", "think", "know", "make", "going", "went",
     "said", "work", "please", "thanks", "new", "good", "outside", "early",
 ];
 
@@ -91,13 +96,12 @@ pub fn count_text(text: &str, stop: &dyn Fn() -> bool) -> Result<TextCount, Coun
     if text.len() > MAX_BYTES {
         return Err(CountError::TooLong);
     }
-    let graphemes = GraphemeClusterSegmenter::new();
     let counter = WordCounter::new(stop);
     let (mut words, mut characters, mut line_count, mut english_words) = (0, 0, 0, 0);
     for line in lines(text) {
         line_count += 1;
         // The first boundary is the start of the text.
-        let mut boundaries = graphemes.segment_str(line.content).skip(1);
+        let mut boundaries = counter.characters.segment_str(line.content).skip(1);
         loop {
             let found = boundaries.by_ref().take(10_000).count();
             characters += found;
@@ -138,6 +142,7 @@ struct WordCounter<'a> {
     /// ann.lee@example.com, so it only gets what `links` left.
     links_without_scheme: LinkFinder,
     segmenter: WordSegmenterBorrowed<'static>,
+    characters: GraphemeClusterSegmenterBorrowed<'static>,
     stop: &'a dyn Fn() -> bool,
 }
 
@@ -151,6 +156,7 @@ impl<'a> WordCounter<'a> {
             links: LinkFinder::new(),
             links_without_scheme,
             segmenter: WordSegmenter::new_auto(Default::default()),
+            characters: GraphemeClusterSegmenter::new(),
             stop,
         }
     }
@@ -197,7 +203,11 @@ impl<'a> WordCounter<'a> {
             }
         };
         for part in parts_with_links(token) {
-            for span in self.links.spans(&token[part.clone()]) {
+            // Behind http, https, ftp and ssh the finder refuses a host such as
+            // пример.рф. In capitals it does not know them and takes any host.
+            // It still refuses ann@пример.рф, which counts as two words.
+            let text = token[part.clone()].to_ascii_uppercase();
+            for span in self.links.spans(&text) {
                 let start = part.start + span.start();
                 if span.kind().is_some() {
                     add(span.kind(), start, part.start + span.end());
@@ -213,10 +223,14 @@ impl<'a> WordCounter<'a> {
 
     fn count_without_links(&self, text: &str) -> Result<usize, CountError> {
         let mut words = 0;
-        // The last letter or digit of a word, if only raised digits follow it.
+        // The last letter or digit of a word, if only raised digits and such
+        // vowel signs as described below follow it.
         let mut word_end = None;
-        let mut after_raised = false;
+        let mut after_sign = false;
         let mut after_hyphen = false;
+        let mut characters = self.characters.segment_str(text);
+        let mut character_start = 0;
+        let mut piece_start = 0;
         for piece in split_long_runs(text) {
             self.go_on()?;
             let mut start = 0;
@@ -225,30 +239,43 @@ impl<'a> WordCounter<'a> {
                     self.go_on()?;
                 }
                 let segment = &piece[start..end];
+                let segment_start = piece_start + start;
                 start = end;
+                // The segmenter cuts between a letter and a vowel sign of
+                // another script, but a word cannot start inside a character.
+                if word_end.is_some() {
+                    while character_start < segment_start {
+                        character_start = characters.next().unwrap_or(text.len());
+                    }
+                    if character_start > segment_start {
+                        after_sign = true;
+                        continue;
+                    }
+                }
                 if segment.starts_with(is_raised)
                     || word_end.is_some() && segment.starts_with(is_fraction)
                 {
-                    after_raised = word_end.is_some();
+                    after_sign = word_end.is_some();
                     continue;
                 }
                 let word = is_word(segment);
-                let same_word = after_hyphen
-                    || after_raised && word_end.is_some_and(|c| self.joins(c, segment));
+                let same_word =
+                    after_hyphen || after_sign && word_end.is_some_and(|c| self.joins(c, segment));
                 if word && !same_word {
                     words += 1;
                 }
                 after_hyphen =
                     word_end.is_some() && matches!(segment, "-" | "\u{2010}" | "\u{2011}");
-                after_raised = word && segment.starts_with(is_fraction);
+                after_sign = word && segment.starts_with(is_fraction);
                 word_end = segment.chars().rfind(|c| word && c.is_alphanumeric());
             }
+            piece_start += piece.len();
         }
         Ok(words)
     }
 
-    /// Whether a letter or digit and a segment would be one word if no raised
-    /// digit stood between them, as in H₂O. In 书¹然 they would not.
+    /// Whether a letter or digit and a segment would be one word if nothing stood
+    /// between them, as in H₂O. In 书¹然 they would not.
     fn joins(&self, before: char, segment: &str) -> bool {
         let before = if is_fraction(before) { '1' } else { before };
         let pair = String::from_iter([before].into_iter().chain(segment.chars().next()));
@@ -298,20 +325,30 @@ fn whole_link(text: &str, from: usize, link: Range<usize>, mail: bool) -> Range<
 ///
 /// Sentence punctuation ends any link. A Chinese or other letter that needs no
 /// space before it ends a link only directly behind a name such as example.com,
-/// because it can be part of a path. The same letter can stand right before a
-/// link that has no scheme.
+/// a port, localhost or an IP address, because it can be part of a path or of
+/// another name. The same letter can stand right before a link that has no
+/// scheme.
 fn parts_with_links(text: &str) -> Vec<Range<usize>> {
     let mut parts = Vec::new();
     let mut start = 0;
     // The start of the part of a host name behind its last dot, such as com.
     let mut label = None;
+    // The start of the host behind a scheme. A colon ends it, and then there is a
+    // port or a password.
+    let mut host = None;
+    let mut port = None;
     let mut after_scheme = false;
     let mut after_host = false;
     let mut in_path = false;
     let mut previous = ' ';
     for (index, c) in text.char_indices() {
-        let host_ends = label.is_some_and(|label| index >= label + 2);
-        let ends = ends_link(c) || !in_path && host_ends && !can_follow_host(c);
+        let host_ends =
+            label.is_some_and(|label| index >= label + 2) || port.is_some_and(|port| index > port);
+        let ends = ends_link(c)
+            || !in_path
+                && !can_follow_host(c)
+                && (host_ends
+                    || host.is_some_and(|host| c.is_ascii() || has_no_domain(&text[host..index])));
         let begins = !in_path
             && !after_scheme
             && c.is_ascii_alphanumeric()
@@ -319,11 +356,24 @@ fn parts_with_links(text: &str) -> Vec<Range<usize>> {
         if ends || begins {
             parts.push(start..index);
             start = index;
-            (label, after_scheme, after_host, in_path) = (None, false, false, false);
+            (label, host, port) = (None, None, None);
+            (after_scheme, after_host, in_path) = (false, false, false);
         } else {
+            let scheme_ends = c == '/' && text[..index].ends_with(":/");
             after_host |= host_ends;
             in_path |= matches!(c, '/' | '?' | '#') && (after_scheme || after_host);
-            after_scheme |= c == '/' && text[..index].ends_with(":/");
+            after_scheme |= scheme_ends;
+            port = match c {
+                ':' if host.is_some() || host_ends => Some(index + 1),
+                _ if c.is_ascii_digit() => port,
+                _ => None,
+            };
+            host = match c {
+                '/' if scheme_ends => Some(index + 1),
+                '@' if after_scheme => Some(index + 1),
+                ':' => None,
+                _ => host,
+            };
         }
         label = match c {
             '.' => Some(index + 1),
@@ -334,6 +384,11 @@ fn parts_with_links(text: &str) -> Vec<Range<usize>> {
     }
     parts.push(start..text.len());
     parts
+}
+
+/// Whether this is a complete host without a domain such as com.
+fn has_no_domain(host: &str) -> bool {
+    host.eq_ignore_ascii_case("localhost") || host.parse::<Ipv4Addr>().is_ok()
 }
 
 /// Punctuation that ends a link. The marks in L’Équipe, 达·芬奇 and
@@ -480,6 +535,13 @@ mod tests {
             "https://zh.wikipedia.org/wiki/列奥纳多·达·芬奇",
             "https://en.wikipedia.org/wiki/Michelson–Morley_experiment",
             "https://web.archive.org/web/2020/https://example.com",
+            "https://ja.wikipedia.org/wiki/Node.js入門",
+            "https://東京2020.example",
+            "https://a.x例.example",
+            "https://www.7東京.example",
+            "https://user:pa!ss@example.com/a-b",
+            "https://user:pa,ss@127.0.0.1:80/a-b",
+            "http://[::1]:3000/a-b",
         ] {
             assert_eq!(count(text).words, 1, "{text}");
         }
@@ -488,6 +550,50 @@ mod tests {
             count("example.com's page, https://example.com's page").words,
             4
         );
+    }
+
+    #[test]
+    fn a_link_can_have_a_domain_in_any_script() {
+        for text in [
+            "https://пример.рф",
+            "https://пример.рф/путь/a-b?x=1",
+            "http://例子.中国/路",
+            "https://उदाहरण.भारत",
+            "https://xn--e1afmkfd.xn--p1ai/a-b",
+            "ftp://пример.рф:21/путь",
+            "(https://пример.рф).",
+        ] {
+            assert_eq!(count(text).words, 1, "{text}");
+        }
+        for text in [
+            "https://пример.рф,https://пример.рф",
+            "https://пример.рф!Да",
+            "https://例子.中国，好",
+            "看https://例子.中国/路",
+        ] {
+            assert_eq!(count(text).words, 2, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_link_ends_behind_a_port_or_a_host_without_a_domain() {
+        let after = "然后点击下载按钮";
+        for link in [
+            "http://localhost:3000",
+            "http://localhost",
+            "http://192.168.1.1",
+            "http://192.168.1.1:8080",
+            "http://admin@192.168.1.1",
+            "https://user:pass@example.com:8080",
+            "https://пример.рф:8080",
+            "https://example.com:8080",
+            "example.com:8080",
+        ] {
+            let with_spaces = count(&format!("打开 {link} {after}")).words;
+            let text = format!("打开{link}{after}");
+            assert_eq!(count(&text).words, with_spaces, "{text}");
+            assert_eq!(count(&format!("{link},then")).words, 2, "{link}");
+        }
     }
 
     #[test]
@@ -578,6 +684,23 @@ mod tests {
     }
 
     #[test]
+    fn a_word_does_not_start_inside_a_character() {
+        for text in [
+            "a\u{e34}",
+            "a\u{e33}",
+            "A\u{16ff0}",
+            "a\u{11722}",
+            "a\u{1a60}\u{a3e}",
+            "书\u{e34}",
+            "\u{d4e}书",
+        ] {
+            assert_eq!(numbers(text), (1, 1, 1), "{text:?}");
+        }
+        assert_eq!(numbers("a\u{e34}b"), (1, 2, 1));
+        assert_eq!(numbers("书\u{e34}然"), (2, 2, 1));
+    }
+
+    #[test]
     fn punctuation_and_emoji_alone_are_not_words() {
         for text in ["", "...", "- -- &", "👍🏽 🎉", "1️⃣2️⃣ #️⃣ ℹ️ 🅰️", "🇳🇴", "___"]
         {
@@ -633,6 +756,11 @@ mod tests {
             "Is het hier warm of koud?",
             "To jest mój dom, a my tam mieszkamy.",
             "Die IT hat heute frei.",
+            "Ik blijf thuis, want het regent.",
+            "Hij kwam niet, want hij was ziek.",
+            "Need on head lapsed.",
+            "Die These ist umstritten.",
+            "Than đá là nguồn năng lượng chính.",
         ] {
             assert!(!looks_english(text), "{text}");
         }
@@ -687,7 +815,7 @@ mod tests {
 
         #[test]
         fn any_text_can_be_counted(
-            text in prop_oneof![any::<String>(), "[a-c.:/@?#'s书と。，²½ₙ\u{301}–-]{0,40}", "(mailto:|https://|a@b\\.co|c\\.co|书|，|\\?|'s|²){0,12}"],
+            text in prop_oneof![any::<String>(), "[a-c.:/@?#'s书と。，²½ₙ\u{301}–-]{0,40}", "(mailto:|https?://|a@b\\.co|c\\.co|рф|localhost|:80|书|，|\\?|'s|²){0,12}", "[a书กक\u{e33}\u{e34}\u{a3e}\u{d4e}\u{1a60}\u{11722}\u{16ff0}\u{200d}²-]{0,12}"],
         ) {
             let count = count(&text);
             prop_assert!(count.words <= count.characters);
