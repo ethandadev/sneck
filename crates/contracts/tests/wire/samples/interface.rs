@@ -26,8 +26,8 @@ use sneck_contracts::message::interface::search::{
 use sneck_contracts::message::interface::settings::{AllSettings, ChangeSetting, ReadSettings};
 use sneck_contracts::message::interface::strip::{ShowStrip, StripGone, StripOffer, StripSize};
 use sneck_contracts::message::interface::view::{
-    Effect, LeaveView, OpenViewLink, RestartView, ToastChanged, ToastClosed, ViewChanged,
-    ViewClosed, ViewLost, ViewOpened, ViewUsed,
+    Effect, LeaveView, OpenViewLink, PickFiles, PickedFiles, RestartView, ToastChanged,
+    ToastClosed, ViewChanged, ViewClosed, ViewLost, ViewOpened, ViewUsed,
 };
 use sneck_contracts::message::interface::window::{
     AskPermission, ClearWindow, Cleared, HideWindow, LookChanged, WindowShown,
@@ -40,7 +40,7 @@ use sneck_contracts::problem::Problem;
 use sneck_contracts::settings::{Document, HOTKEY_OPEN, LOOK_THEME};
 use sneck_contracts::system::{Permission, System};
 use sneck_contracts::value::{Generation, Json, TextRange, Timestamp};
-use sneck_contracts::view::{Picture, PictureSource, ViewOwner};
+use sneck_contracts::view::{NodeId, Picture, PictureSource, ViewOwner};
 
 use super::{Samples, parts};
 
@@ -307,6 +307,14 @@ fn views(samples: &mut Samples) {
         undo: None,
     };
     samples.request(Interface, RestartView { view: view() }, opened);
+    for paths in [Some(vec!["/tmp/a.txt".to_owned()]), None] {
+        let pick = PickFiles {
+            view: view(),
+            field: NodeId(1),
+            folders: false,
+        };
+        samples.request(Interface, pick, PickedFiles { paths });
+    }
 }
 
 fn windows(samples: &mut Samples) {

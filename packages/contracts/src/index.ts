@@ -161,6 +161,11 @@ export type InterfaceRequests = {
     params: RestartView;
     reply: Started;
   };
+  "view.pick-files": {
+    from: "main-window";
+    params: PickFiles;
+    reply: PickedFiles;
+  };
   "window.clear": {
     from: "launcher";
     params: ClearWindow;
@@ -1257,7 +1262,8 @@ export type FileList = {
 paths: Array<string>, };
 
 /**
- * Its value is a list of full paths.
+ * Its value is a list of full paths. The window gets them from the dialog of the
+ * system with `view.pick-files`.
  */
 export type FilePicker = { value?: Array<string> | null, default?: Array<string> | null, files: boolean, folders: boolean, several: boolean, hidden_files: boolean,
 /**
@@ -2000,6 +2006,34 @@ optional: boolean, };
  * person picks none. After Esc the action does not run.
  */
 export type PickDate = { with_time: boolean, earliest?: string | null, latest?: string | null, };
+
+/**
+ * Opens the file dialog of the system for a `file-picker`. The launcher looks
+ * the field up with `View::file_picker` and refuses the request if it is not
+ * there. The dialog follows what the field says about files, folders, several
+ * at once and hidden files. The launcher keeps the window open behind it, and
+ * shows one dialog at a time.
+ */
+export type PickFiles = { view: ViewId, field: NodeId,
+/**
+ * For a field that takes both files and folders on Windows, where a dialog
+ * offers only one of them. The window then has a button for each. A Mac
+ * offers both at once and ignores this.
+ */
+folders: boolean, };
+
+/**
+ * Goes to the window that asked and to nobody else. The window puts the paths
+ * into the field as if the person had typed them, so the owner of the view
+ * hears of them like of every other value. If the view or the field has gone in
+ * the meantime, it drops them.
+ */
+export type PickedFiles = {
+/**
+ * Full paths, in place of what the field held. Nothing if the person
+ * canceled, and then the field stays as it was.
+ */
+paths?: Array<string> | null, };
 
 export type Picture = { source: PictureSource,
 /**

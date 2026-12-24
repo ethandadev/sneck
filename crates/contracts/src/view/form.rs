@@ -144,7 +144,8 @@ pub struct TagPicker {
     pub hint: Option<String>,
 }
 
-/// Its value is a list of full paths.
+/// Its value is a list of full paths. The window gets them from the dialog of the
+/// system with `view.pick-files`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(optional_fields = nullable)]
 pub struct FilePicker {

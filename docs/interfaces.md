@@ -107,6 +107,7 @@ A `View` is a flat map of nodes that name their children, and a list of pages, e
 - A small picture can travel inside the message as `data`, up to `LARGEST_PICTURE`. The window draws it with an image element, also an SVG, and never puts it into its page.
 - Markdown names a plain web address as it is, and only with `loads_pictures` it is loaded. Every other picture stands in `pictures` of the `Detail`, and the Markdown says which one with `sneck-picture:/0`. So the address carries nothing to check, and `apply` checks the list like all pictures.
 - An exact color is a `ColorCode`, `#RRGGBB` or `#RRGGBBAA`, so nothing else gets into a style.
+- A `file-picker` gets its paths from the dialog of the system with `view.pick-files`. The launcher opens it only for a field that `View::file_picker` finds on the page that is shown, and only the window that asked gets the answer. No action and no extension can open one.
 - A link in a view opens nothing. The window sends `view.open-link`, and the launcher decides.
 
 ## Messages
@@ -187,5 +188,5 @@ These only add to what is here and come with the milestones that need them:
 
 - Work that becomes due while Sneck runs: timers, reminders, work sessions and whatever else actions 51 to 54 wait for. `at_start` runs once and only finishes what a crash or a quit left half done, and `Power::watch` and `Notifications::watch` belong to the launcher. If your action needs this, stop and ask instead of building a way around it.
 - For extensions: the words a tool asks with before it runs, `AI.ask`, sign-in, menu bar commands, moving windows, and pasting while the launcher stays open. Until then the wrapper for extensions has to say plainly that these are not supported.
-- The preview of a file, a dialog that picks or saves a file, and Apple's own color picker.
+- The preview of a file, a dialog that saves a file, and Apple's own color picker.
 - Sync itself. The formats already hold what it needs.

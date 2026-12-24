@@ -428,6 +428,30 @@ export const interfaceRequests: Requests<sneck.InterfaceRequests> = {
       }
     ]
   },
+  "view.pick-files": {
+    "params": [
+      {
+        "field": 1,
+        "folders": false,
+        "view": "v1"
+      },
+      {
+        "field": 1,
+        "folders": false,
+        "view": "v1"
+      }
+    ],
+    "replies": [
+      {
+        "paths": [
+          "/tmp/a.txt"
+        ]
+      },
+      {
+        "paths": null
+      }
+    ]
+  },
   "view.restart": {
     "params": [
       {

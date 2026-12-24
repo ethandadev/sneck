@@ -6,7 +6,7 @@ use sneck_contracts::message::interface::approval::{AnswerApproval, AnswerResult
 use sneck_contracts::message::interface::strip::{
     HIGHEST_STRIP, ShowStrip, StripGone, StripOffer, StripSize,
 };
-use sneck_contracts::message::interface::view::ToastClosed;
+use sneck_contracts::message::interface::view::{PickFiles, RestartView, ToastClosed};
 use sneck_contracts::message::{
     Channel, Frame, Message, Party, RequestId, length_prefix, read, read_length_prefix,
 };
@@ -101,6 +101,8 @@ fn only_the_window_that_shows_a_message_reports_on_it() {
     assert_eq!(StripGone::SENDERS, [Party::StripWindow]);
     assert_eq!(StripSize::SENDERS, [Party::StripWindow]);
     assert_eq!(ToastClosed::SENDERS, [Party::MainWindow]);
+    assert_eq!(PickFiles::SENDERS, [Party::MainWindow]);
+    assert_eq!(RestartView::SENDERS, [Party::MainWindow]);
     assert_eq!(MessageGone::SENDERS, [Party::Launcher]);
     assert_eq!(ExtensionToastClosed::SENDERS, [Party::Launcher]);
 }
