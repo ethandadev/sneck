@@ -900,6 +900,18 @@ test("the contrast themes of Windows keep the icon on the bar and a hold visible
   }
 });
 
+test("the ring around the facts of a card stays on this side of the line", async ({ browser }) => {
+  const { page } = await open(browser, "approval", "renames");
+  await page.locator(".card-facts").focus();
+  await page.keyboard.press("PageDown");
+  const ring = await page.locator(".scroll").evaluate((element) => {
+    const { borderTopStyle, borderTopWidth, width } = getComputedStyle(element, "::after");
+    return { style: borderTopStyle, border: borderTopWidth, width: Number.parseFloat(width) };
+  });
+  const head = await page.locator(".card-head").boundingBox();
+  expect(ring).toEqual({ style: "solid", border: "2px", width: head?.width });
+});
+
 test("every control shows a focus ring of 2 px", async ({ browser }) => {
   const { page } = await open(browser, "controls", "");
   const count = await page.locator(".samples :is(button, input, textarea)").count();

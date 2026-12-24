@@ -4,15 +4,6 @@
   user-select: none;
 }
 
-/* The selected row is the sign of the focus. */
-.rows[data-marked]:focus-visible {
-  outline: none;
-}
-
-.rows:focus-visible {
-  outline-offset: calc(var(--sneck-stroke-ring) * -1);
-}
-
 /* It does nothing, so it never crosses the line. */
 .rows-outline {
   position: absolute;

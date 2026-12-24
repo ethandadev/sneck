@@ -15,10 +15,6 @@
   line-height: var(--sneck-size-small-line);
 }
 
-.card-facts:focus-visible {
-  outline-offset: calc(var(--sneck-stroke-ring) * -1);
-}
-
 .call,
 .card-facts dl {
   display: grid;

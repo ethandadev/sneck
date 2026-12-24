@@ -15,6 +15,22 @@
   scrollbar-width: none;
 }
 
+/* What reaches across the line gets its ring on this side of it. */
+.scroll > :is(.rows, .card-facts):focus-visible {
+  outline: none;
+}
+
+.scroll:has(> :is(.rows:not([data-marked]), .card-facts):focus-visible)::after {
+  content: "";
+  position: absolute;
+  z-index: var(--sneck-layer-row);
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: var(--inside);
+  border: var(--sneck-stroke-ring) solid var(--sneck-focus);
+  pointer-events: none;
+}
+
 /* As wide as the room that every page keeps free before the line. */
 .scroll-bar {
   position: absolute;
