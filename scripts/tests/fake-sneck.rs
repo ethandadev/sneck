@@ -2,8 +2,9 @@
 //! scripts. Its own file name says which one it is.
 //!
 //! As Sneck it does what the file behavior.txt next to it says: a version,
-//! then "crashes" (ends right after the start), "stays" (ignores --quit) or
-//! "opens" (starts another program that keeps running).
+//! then "crashes" (ends right after the start), "stays" (ignores --quit), "opens"
+//! (starts another program that keeps running) or "slow" (takes a minute to answer
+//! --version).
 //! As Node it passes everything on to the Node that runs the tests.
 //! As gh it refuses the commands that the file refused-by-gh names.
 
@@ -60,7 +61,15 @@ fn main() {
     note(&state.join("ran.log"), version);
     let quit = state.join("quit");
     match arguments.first().map(String::as_str) {
-        Some("--version") => println!("{version}"),
+        Some("--version") => {
+            for _ in 0..600 {
+                if habit != "slow" || !state.exists() {
+                    break;
+                }
+                sleep(Duration::from_millis(100));
+            }
+            println!("{version}");
+        }
         Some("--quit") => fs::write(quit, "").unwrap(),
         _ => {
             let _ = fs::remove_file(&quit);

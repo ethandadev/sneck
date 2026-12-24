@@ -112,7 +112,8 @@ export function buildRecord({ digest, signer }) {
 //
 // records says what GitHub answers when it is asked who built a file: the status
 // of an error, or a list that names what differs from a good record: its signer,
-// its digest, or that it is damaged or missing. By default there is a good one.
+// its digest, that it is damaged, that it breaks off, or the status of an error.
+// By default there is a good one.
 export async function startServer(releases) {
   const requests = [];
   const sumOf = (release) => release.wrongSum ? "0".repeat(64)
@@ -133,6 +134,12 @@ export async function startServer(releases) {
     response.end(JSON.stringify({ attestations }).replaceAll("&", "\\u0026"));
   };
 
+  const send = (response, content, breaksOff) => {
+    response.writeHead(200, { "content-length": content.length });
+    if (breaksOff) response.write(content.subarray(0, content.length >> 1), () => response.destroy());
+    else response.end(content);
+  };
+
   const server = createServer((request, response) => {
     requests.push(request.url);
     if (request.url === "/releases") {
@@ -148,19 +155,15 @@ export async function startServer(releases) {
     const [, kind, version, file] = /^\/(download|records)\/v?([^/]+)\/(.+)$/.exec(request.url) ?? [];
     const release = releases[version];
     const record = kind === "records" && (release.records ?? [{}])[file.replace(`?${recordQuery}`, "")];
-    if (record && !record.missing) {
+    if (record?.status) {
+      response.writeHead(record.status).end();
+    } else if (record) {
       const packed = snappy(buildRecord({ digest: sumOf(release), signer: `${releaseWorkflow}@refs/heads/main`, ...record }));
-      response.end(record.damaged ? packed.subarray(0, -7) : packed);
+      send(response, record.damaged ? packed.subarray(0, -7) : packed, record.cut);
     } else if (release && file === "SHA256SUMS") {
       response.end(`${"1".repeat(64)}  another-file\n${release.noSum ? "" : `${sumOf(release)}  ${release.name}\n`}`);
     } else if (release && file === release.name) {
-      const content = readFileSync(release.file);
-      response.writeHead(200, { "content-length": content.length });
-      if (release.cut) {
-        response.write(content.subarray(0, content.length >> 1), () => response.destroy());
-      } else {
-        response.end(content);
-      }
+      send(response, readFileSync(release.file), release.cut);
     } else {
       response.writeHead(404).end();
     }

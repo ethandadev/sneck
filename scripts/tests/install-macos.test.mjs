@@ -306,6 +306,33 @@ test("a copy that cannot start is never put in place", { skip }, async () => {
   await stopped(run(place, server.address), /0\.2\.0, or the Node in it, does not start on this Mac/, place, "0.1.0");
 });
 
+test("a copy that does not answer is ended, by a time limit or by Ctrl+C", { skip }, async () => {
+  const place = setUp();
+  lay(place, { app: "0.1.0" });
+  const { address } = await startServer({ "0.2.0": pack(place, "0.2.0", { behavior: "0.2.0 slow" }) });
+  // It would answer after a minute, and then be installed.
+  const slow = () => spawnSync("pgrep", ["-f", `${place.folder}.*/sneck --version`]).status === 0;
+  await stopped(run(place, address, [], { body: `
+    eval "real_$(declare -f within)"
+    within() {
+      case $* in *--version) set -- 1 "\${@:2}" ;; esac
+      real_within "$@"
+    }
+    main` }), /0\.2\.0, or the Node in it, does not start on this Mac/, place, "0.1.0");
+  await until(() => !slow());
+
+  const waiting = install(place, address, [], { detached: true });
+  await until(slow);
+  const begin = Date.now();
+  process.kill(-waiting.child.pid, "SIGINT");
+  const { status, output } = await waiting.ended;
+  assert.equal(status, 130, output);
+  assert.ok(Date.now() - begin < 20_000, "Ctrl+C had to wait for that copy");
+  await until(() => !slow());
+  assert.equal(version(place.app), "0.1.0");
+  assert.deepEqual(contents(place.kept), []);
+});
+
 test("a copy that does not stay open is replaced by the one before", { skip }, async () => {
   const { place, releases, server } = await installed({}, ["0.1.0", "0.2.0"]);
   releases["0.3.0"] = pack(place, "0.3.0", { behavior: "0.3.0 crashes" });
@@ -534,11 +561,23 @@ test("macOS refusing the replacement leaves the installed copy running", { skip 
         eval "real_$(declare -f rename)"
         rename() { moves=$((moves + 1)); [ "$moves" != ${failing} ] && real_rename "$@"; }
         main "$@"`;
-      await stopped(run(place, server.address, options, { body }), /App Management/, place, "0.2.0");
+      await stopped(run(place, server.address, options, { body }), /The one from before is still there[^]*App Management/, place, "0.2.0");
       assert.equal(version(place.previous), "0.1.0", `${options} move ${failing}`);
       assert.equal(running(place), "0.2.0");
     }
   }
+
+  // It may also refuse to put everything back.
+  const refused = await run(place, server.address, [], { body: `
+    moves=0
+    eval "real_$(declare -f rename)"
+    rename() { moves=$((moves + 1)); [ "$moves" -lt 3 ] && real_rename "$@"; }
+    main` });
+  assert.equal(refused.status, 1, refused.output);
+  assert.match(refused.output, /cannot be opened until you run this again[^]*App Management/);
+  assert.doesNotMatch(refused.output, /still there/);
+  const { output } = await run(place, nowhere);
+  wholeState(place, "0.2.0", "0.1.0", output);
 });
 
 test("nested code is signed before the app, each with its own rights", { skip }, async () => {
@@ -696,10 +735,12 @@ test("GitHub's records must say who built the download", { skip }, async () => {
     [[{ signer: `${main}-2` }, { signer: `${releaseWorkflow}@refs/tags/v0.1.0` }], none],
     [[{ digest: "0".repeat(64) }], none],
     [[{ damaged: true }], /record of who built Sneck 0\.2\.0 cannot be read/],
-    [[{ missing: true }], /did not arrive[^]*answered with error 404\. Run this again later/],
-    [403, /could not be asked who built Sneck 0\.2\.0[^]*Wait an hour, then run this again/],
-    [429, /Wait an hour, then run this again/],
-    [503, /answered with error 503\. Run this again later/],
+    [[{ status: 404 }], /did not arrive\. Nothing was changed\.\s+The answer was error 404\. Run this again later/],
+    [[{ status: 403 }], /did not arrive\. Nothing was changed\.\s+The answer was error 403\. Your network may block/],
+    [[{ cut: true }], /did not arrive\. Nothing was changed\.\s+Check that you are online/],
+    [403, /could not be asked who built Sneck 0\.2\.0[^]*may have used them up\. Wait an hour[^]*network may block GitHub/],
+    [429, /may have used them up\. Wait an hour, then run this again/],
+    [503, /answer was error 503\. Run this again later/],
   ]) {
     releases["0.2.0"].records = records;
     requests.length = 0;
@@ -764,6 +805,18 @@ test("a record is unpacked exactly, or refused", { skip }, async () => {
     packed.subarray(0, -1), Buffer.from([first ^ 1, ...rest]), Buffer.concat([packed, Buffer.from([0, 97])]),
     Buffer.from([4, 1, 9]), Buffer.from([4, 1, 0]), Buffer.from([4, 63 << 2, 255, 255, 255, 255, 97]),
   ]) assert.equal(await unpack(damaged), undefined);
+});
+
+test("nothing is asked for without encryption", { skip }, async () => {
+  const place = setUp();
+  const { address, requests } = await startServer({});
+  // Reading the script again brings back its own value, which the other tests replace.
+  const { output } = await run(place, address, [], { body: `
+    source "$SCRIPT"
+    work=$HOME
+    fetch "$ADDRESS/releases" "$HOME/list" || echo "curl refused with $?"` });
+  assert.match(output, /curl refused with 1$/m);
+  assert.deepEqual(requests, []);
 });
 
 test("curl ignores the settings of the user", { skip }, async () => {

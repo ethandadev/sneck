@@ -49,23 +49,31 @@ usage() {
   sed -n '2,8s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
 }
 
-# Runs a command, but ends it after a number of seconds.
-within() {
-  local limit=$(($1 * 5)) waited=0 process
+# Ctrl+C also reaches the program that this script waits for. If that program ends
+# normally all the same, bash goes on as if nobody had pressed anything.
+end_on_interrupt() {
+  trap 'exit 130' INT
+}
+
+# Runs a command, but ends it after a number of seconds. Bash hides Ctrl+C from a
+# command in the background, so this also ends it when Ctrl+C ends this.
+within() (
+  limit=$(($1 * 5))
+  waited=0
   shift
   "$@" &
   process=$!
+  trap 'kill "$process" 2>/dev/null || true' EXIT
+  end_on_interrupt
   while kill -0 "$process" 2>/dev/null; do
     if [ "$waited" -ge "$limit" ]; then
-      kill "$process" 2>/dev/null || true
-      wait "$process" 2>/dev/null || true
-      return 124
+      exit 124
     fi
     sleep 0.2
     waited=$((waited + 1))
   done
   wait "$process"
-}
+)
 
 is_version() {
   [[ $1 =~ ^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$ ]]
@@ -191,12 +199,6 @@ confirm() {
   rm -rf "$aside" || true
 }
 
-# Ctrl+C also reaches the program that this script waits for. If that program ends
-# normally all the same, bash goes on as if nobody had pressed anything.
-end_on_interrupt() {
-  trap 'exit 130' INT
-}
-
 # Runs a step that Ctrl+C must not cut in half.
 uninterrupted() {
   local result=0
@@ -280,22 +282,30 @@ fetch() {
     --write-out '%{http_code}' --output "$2" "$1" >"$work/status"
 }
 
-# What to do when GitHub's public interface did not answer the last question.
+# What to do when the last download failed. A status below 400 means that no answer
+# came, or only a part of it. $1 is "limited" for GitHub's public interface, which
+# counts the questions. A network that blocks an address often answers 403 as well.
 try_again() {
   local status
   status=$(cat "$work/status")
-  case $status in
-    403 | 429) echo "GitHub answers 60 such questions an hour for each internet address, and" \
-      "yours has used them up. Wait an hour, then run this again." ;;
-    000) echo "Check that you are online, then run this again." ;;
-    *) echo "GitHub answered with error $status. Run this again later." ;;
-  esac
+  if [ "${status:-0}" -lt 400 ]; then
+    echo "Check that you are online, then run this again."
+  elif [ "$1" = limited ] && [[ $status = 403 || $status = 429 ]]; then
+    echo "GitHub answers 60 such questions an hour for each internet address, and yours may have" \
+      "used them up. Wait an hour, then run this again. If that does not help, your network may" \
+      "block GitHub."
+  elif [ "$status" = 403 ]; then
+    echo "The answer was error 403. Your network may block that address. Run this again later, or" \
+      "use another network."
+  else
+    echo "The answer was error $status. Run this again later."
+  fi
 }
 
 newest_release() {
   local version newest=''
   fetch "$release_list" "$work/releases.json" ||
-    stop "The list of releases could not be downloaded. Nothing was changed." "$(try_again)"
+    stop "The list of releases could not be downloaded. Nothing was changed." "$(try_again limited)"
   while IFS= read -r version; do
     if is_version "$version" && { [ -z "$newest" ] || is_newer "$version" "$newest"; }; then
       newest=$version
@@ -393,12 +403,12 @@ find_build_record() {
   if ! fetch "$build_records/sha256:$digest?predicate_type=provenance" "$work/records.json"; then
     # GitHub answers 404 for a repository without any record.
     [ "$(cat "$work/status")" = 404 ] ||
-      stop "GitHub could not be asked who built Sneck $version. Nothing was changed." "$(try_again)"
+      stop "GitHub could not be asked who built Sneck $version. Nothing was changed." "$(try_again limited)"
     : >"$work/records.json"
   fi
   while IFS= read -r address; do
     fetch "$address" "$work/record.sn" ||
-      stop "GitHub's record of who built Sneck $version did not arrive. Nothing was changed." "$(try_again)"
+      stop "GitHub's record of who built Sneck $version did not arrive. Nothing was changed." "$(try_again unlimited)"
     unpack_record "$work/record.sn" >"$work/record.json" ||
       stop "GitHub's record of who built Sneck $version cannot be read. Nothing was changed." \
         "Download this script again, in case GitHub changed the format. Then run it again."
@@ -596,9 +606,10 @@ move_in_or_repair() {
   }
 }
 
-# Closes Sneck and puts another copy in place. Nothing changes if macOS refuses.
+# Closes Sneck and puts another copy in place. Nothing changes if macOS refuses,
+# unless it also refuses to put everything back. Then the next run does that.
 replace() {
-  local was_running=no
+  local was_running=no before=''
   if [ -n "$(running)" ]; then
     was_running=yes
   fi
@@ -606,10 +617,15 @@ replace() {
   if uninterrupted move_in_or_repair "$@"; then
     return
   fi
-  if [ -e "$app" ] && [ "$was_running" = yes ]; then
-    start_sneck || true
+  if [ -e "$app" ]; then
+    before=" The one from before is still there."
+    if [ "$was_running" = yes ]; then
+      start_sneck || true
+    fi
+  elif [ -e "$previous" ]; then
+    before=" Sneck cannot be opened until you run this again, which puts the one from before back."
   fi
-  stop "macOS did not let this script put the new copy in place. The one from before is still there." \
+  stop "macOS did not let this script put the new copy in place.$before" \
     "Open System Settings, then Privacy & Security, then App Management, and allow" \
     "the app you run this in, for example Terminal. Then run this again."
 }
