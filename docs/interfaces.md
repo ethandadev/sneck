@@ -112,6 +112,8 @@ A `View` is a flat map of nodes that name their children, and a list of pages, e
 
 All channels speak JSON-RPC 2.0. The module comment of `message` has the rules for starting, canceling, late answers and size. Each message names who may send it, and `read` refuses it from anyone else. Only the approval window can send `approval.answer`.
 
+After "Run it, then show me the result" the model waits. The launcher sends `approval.show-result` with exactly what the model would get, and apart from it what stays here in any case. The window says `approval.result-shown`, and `approval.answer-result` sends the result on or keeps it. The window shows one thing at a time, so a card and a result take each other's place. The launcher shows what was covered again, and then the 0.7 seconds in which nothing counts begin again too, because the window says once more that it is there.
+
 Search results and the reply to Enter follow two numbers. `generation` counts what the person typed, and `revision` counts the results for it. `operation.start-item` names both. If the call reaches farther than the row said, the launcher does not run it. After the launcher was hidden, `strip.show` says how something went.
 
 An extension writes there with `window.say`, with up to two buttons. For each message with buttons it hears once that the message is gone, and whether the person pressed one. Once its view has closed, a process ends when no toast and no message with buttons is left.

@@ -22,6 +22,24 @@ export const interfaceRequests: Requests<sneck.InterfaceRequests> = {
       {}
     ]
   },
+  "approval.answer-result": {
+    "params": [
+      {
+        "chat": "c1",
+        "send": true,
+        "tool_call": "t1"
+      },
+      {
+        "chat": "c1",
+        "send": false,
+        "tool_call": "t1"
+      }
+    ],
+    "replies": [
+      {},
+      {}
+    ]
+  },
   "hello": {
     "params": [
       {
@@ -466,10 +484,22 @@ export const interfaceNotices: Notices<sneck.InterfaceNotices> = {
       "id": "a1"
     }
   ],
+  "approval.close-result": [
+    {
+      "chat": "c1",
+      "tool_call": "t1"
+    }
+  ],
   "approval.hold": [
     {
       "held": false,
       "id": "a1"
+    }
+  ],
+  "approval.result-shown": [
+    {
+      "chat": "c1",
+      "tool_call": "t1"
     }
   ],
   "approval.show": [
@@ -554,6 +584,56 @@ export const interfaceNotices: Notices<sneck.InterfaceNotices> = {
         },
         "reach": "outside"
       }
+    }
+  ],
+  "approval.show-result": [
+    {
+      "chat": "c1",
+      "goes_to": "192.168.1.20:11434",
+      "message": "Found 2 addresses",
+      "model": "Qwen",
+      "model_gets": {
+        "kind": "output",
+        "output": {
+          "text": "Two addresses",
+          "values": {
+            "count": 2
+          }
+        }
+      },
+      "stays_here": null,
+      "title": "Extract links and emails",
+      "tool_call": "t1"
+    },
+    {
+      "chat": "c1",
+      "goes_to": null,
+      "message": "Found 2 addresses",
+      "model": "Qwen",
+      "model_gets": {
+        "kind": "worked"
+      },
+      "stays_here": {
+        "text": "a new password",
+        "values": {
+          "count": 2
+        }
+      },
+      "title": "Extract links and emails",
+      "tool_call": "t1"
+    },
+    {
+      "chat": "c1",
+      "goes_to": null,
+      "message": "Found 2 addresses",
+      "model": "Qwen",
+      "model_gets": {
+        "kind": "failed",
+        "message": "This took too long"
+      },
+      "stays_here": null,
+      "title": "Extract links and emails",
+      "tool_call": "t1"
     }
   ],
   "approval.shown": [

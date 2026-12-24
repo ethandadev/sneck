@@ -110,6 +110,11 @@ export type InterfaceRequests = {
     params: AnswerApproval;
     reply: ApprovalTaken;
   };
+  "approval.answer-result": {
+    from: "approval-window";
+    params: AnswerResult;
+    reply: ApprovalTaken;
+  };
   "operation.start-item": {
     from: "main-window";
     params: StartItem;
@@ -177,6 +182,18 @@ export type InterfaceNotices = {
   "approval.hold": {
     from: "approval-window";
     params: ApprovalHold;
+  };
+  "approval.show-result": {
+    from: "launcher";
+    params: ShowResult;
+  };
+  "approval.result-shown": {
+    from: "approval-window";
+    params: ResultShown;
+  };
+  "approval.close-result": {
+    from: "launcher";
+    params: CloseResult;
   };
   "operation.shown": {
     from: "main-window";
@@ -587,6 +604,18 @@ problems: { [key in string]: string }, };
 export type AnswerApproval = { id: ApprovalId, choice: ApprovalChoice, };
 
 /**
+ * Works once for each result, and is sent when a key or button goes down. After
+ * a press that was too early the result goes on waiting, and the reply is the
+ * problem `NotApproved`.
+ */
+export type AnswerResult = { chat: ConversationId, tool_call: ToolCallId,
+/**
+ * `false` keeps it. The model then hears that the person kept the result and
+ * nothing else about it.
+ */
+send: boolean, };
+
+/**
  * How the system names an app: a bundle id, an app model id or a path that
  * `is_local_path` accepts. Windows also lists links to web pages among the
  * apps, with the address as the id, or the file with the link in it. Those
@@ -856,6 +885,11 @@ file?: string | null, };
 export type CloseApproval = { id: ApprovalId, };
 
 /**
+ * The result no longer waits, because the chat was stopped or closed.
+ */
+export type CloseResult = { chat: ConversationId, tool_call: ToolCallId, };
+
+/**
  * Hides the launcher and puts the app before it in front again.
  */
 export type CloseWindow = { clears_search: boolean, next_open: NextOpen, };
@@ -889,6 +923,11 @@ export type CommandName = string;
  * is the problem `NotApproved`.
  */
 export type ConfirmPrepared = { id: PreparedId, };
+
+/**
+ * One chat.
+ */
+export type ConversationId = string;
 
 export type CopyToClipboard = { item: ClipboardItem,
 /**
@@ -1650,6 +1689,8 @@ export type MetadataTags = { label: string, };
 
 export type MetadataText = { label: string, text?: string | null, picture?: Picture | null, tint?: Tint | null, };
 
+export type ModelGets = { "kind": "output", output: Output, } | { "kind": "worked" } | { "kind": "failed", message: string, };
+
 export type Modifier = "command" | "control" | "option" | "shift" | "windows";
 
 /**
@@ -2089,6 +2130,13 @@ tool_input?: Json | null, reads: Array<ReadNote>, targets: Array<Target>, sends:
  */
 notes: Array<string>, };
 
+/**
+ * The result and the way to send it are on the screen now, for the first time
+ * or again after a card or anything else covered them. The launcher refuses to
+ * send what was answered before this or within `CARD_DEAF` after it.
+ */
+export type ResultShown = { chat: ConversationId, tool_call: ToolCallId, };
+
 export type RevealFile = { path: string, };
 
 export type Risk = "read" | "change" | "destroy";
@@ -2253,7 +2301,44 @@ export type Sent = { operation: OperationRef, to: Destination, inputs: Array<Fie
  */
 started_by?: StartedBy | null, };
 
-export type ShowApproval = { card: ApprovalCard, };
+export type ShowApproval = {
+/**
+ * Takes the place of whatever is in the window, a card or a result. The
+ * launcher shows what was there again once this one is over.
+ */
+card: ApprovalCard, };
+
+/**
+ * A step ran after `RunAndShow`, and its model waits until the person says
+ * whether it may have what came out. Like a card this takes the place of
+ * whatever is in the window. The launcher sends it again after a card has
+ * covered it.
+ *
+ * A step of a chat is named by both ids, and each chat has at most one result
+ * that waits.
+ */
+export type ShowResult = { chat: ConversationId, tool_call: ToolCallId,
+/**
+ * The same words as on the card of this step.
+ */
+title: string, model: string,
+/**
+ * Where it goes if the person sends it. See `ApprovalQuestion::result_goes_to`.
+ */
+goes_to?: Destination | null,
+/**
+ * How it went, such as "Deleted 3 items". Only the person reads this.
+ */
+message?: string | null,
+/**
+ * What came out and stays here in any case, such as a new password. Only
+ * the person sees it.
+ */
+stays_here?: Output | null,
+/**
+ * Exactly what the model gets if the person sends it, and all of it.
+ */
+model_gets: ModelGets, };
 
 /**
  * Says how something went after the launcher was hidden. The strip replaces the
@@ -2504,6 +2589,11 @@ export type ToastClosed = { view: ViewId, number: number, };
 export type ToastKind = "working" | "success" | "failure";
 
 export type Tone = "plain" | "success" | "warning" | "danger";
+
+/**
+ * The model's id for one tool call.
+ */
+export type ToolCallId = string;
 
 /**
  * What a tool gave back. It reaches the model as text it must not trust.

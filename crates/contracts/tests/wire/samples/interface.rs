@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use sneck_contracts::action::{
-    Input, InputSource, Invocation, OperationRef, Outgoing, Reach, ReadNote, ReadSource,
+    Input, InputSource, Invocation, OperationRef, Outgoing, Output, Reach, ReadNote, ReadSource,
     ResolvedCall, Risk, Target, TargetKind,
 };
 use sneck_contracts::approval::{ApprovalCard, ApprovalChoice, ApprovalQuestion, EarlierStep};
@@ -10,7 +10,8 @@ use sneck_contracts::capability::{
 };
 use sneck_contracts::message::Channel::Interface;
 use sneck_contracts::message::interface::approval::{
-    AnswerApproval, ApprovalHold, ApprovalShown, ApprovalTaken, CloseApproval, ShowApproval,
+    AnswerApproval, AnswerResult, ApprovalHold, ApprovalShown, ApprovalTaken, CloseApproval,
+    CloseResult, ModelGets, ResultShown, ShowApproval, ShowResult,
 };
 use sneck_contracts::message::interface::operation::{
     ConfirmPrepared, DropPrepared, HoldChanged, Prepared, PreparedShown, Sent, StartItem,
@@ -30,8 +31,8 @@ use sneck_contracts::message::interface::window::{
     AskPermission, ClearWindow, Cleared, HideWindow, LookChanged, WindowShown,
 };
 use sneck_contracts::names::{
-    ActionId, AppId, ApprovalId, CommandName, Destination, ExtensionId, FieldName, HandlerId,
-    HostName, ItemKey, OperationId, PreparedId, UndoId, ViewId,
+    ActionId, AppId, ApprovalId, CommandName, ConversationId, Destination, ExtensionId, FieldName,
+    HandlerId, HostName, ItemKey, OperationId, PreparedId, ToolCallId, UndoId, ViewId,
 };
 use sneck_contracts::problem::Problem;
 use sneck_contracts::settings::{Document, HOTKEY_OPEN, LOOK_THEME};
@@ -374,6 +375,63 @@ fn approvals(samples: &mut Samples) {
     let choice = ApprovalChoice::RunAndShow;
     let answer = AnswerApproval { id: id(), choice };
     samples.request(Interface, answer, ApprovalTaken {});
+    results(samples);
+}
+
+fn results(samples: &mut Samples) {
+    let chat = || ConversationId::fixed("c1");
+    let tool_call = || ToolCallId::fixed("t1");
+    let output = |text: &str| Output {
+        text: Some(text.to_owned()),
+        values: BTreeMap::from([("count".to_owned(), 2_u32.into())]),
+    };
+    for (goes_to, stays_here, model_gets) in [
+        (
+            Some(Destination::fixed("192.168.1.20:11434")),
+            None,
+            ModelGets::Output {
+                output: output("Two addresses"),
+            },
+        ),
+        (None, Some(output("a new password")), ModelGets::Worked),
+        (
+            None,
+            None,
+            ModelGets::Failed {
+                message: "This took too long".to_owned(),
+            },
+        ),
+    ] {
+        let result = ShowResult {
+            chat: chat(),
+            tool_call: tool_call(),
+            title: "Extract links and emails".to_owned(),
+            model: "Qwen".to_owned(),
+            goes_to,
+            message: Some("Found 2 addresses".to_owned()),
+            stays_here,
+            model_gets,
+        };
+        samples.notice(Interface, result);
+    }
+    let shown = ResultShown {
+        chat: chat(),
+        tool_call: tool_call(),
+    };
+    samples.notice(Interface, shown);
+    let close = CloseResult {
+        chat: chat(),
+        tool_call: tool_call(),
+    };
+    samples.notice(Interface, close);
+    for send in [true, false] {
+        let answer = AnswerResult {
+            chat: chat(),
+            tool_call: tool_call(),
+            send,
+        };
+        samples.request(Interface, answer, ApprovalTaken {});
+    }
 }
 
 fn settings(samples: &mut Samples) {
