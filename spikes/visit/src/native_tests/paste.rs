@@ -12,7 +12,7 @@ use crate::app::{LAUNCHER, Signal, window};
 use crate::borrowed::{Blocked, Borrowed, COPYING, Copied, GivenBack, Question};
 use crate::cards::{self, ROUNDS};
 use crate::desk::Desk;
-use crate::first::{Miss, Presses};
+use crate::first::{Field, Miss, Presses};
 use crate::guide::Press;
 use crate::keeper::Keeper;
 use crate::marks::{Marks, WORD};
@@ -225,6 +225,7 @@ fn with_reader(
         clipboard,
         presses: Presses::default(),
         held: None,
+        first_mark_pasted: false,
         first_mark_gone: false,
         unsure: 0,
     };
@@ -273,6 +274,8 @@ struct Real<'desk> {
     presses: Presses,
     /// What the Electron app held at the end.
     held: Option<String>,
+    /// The mark from before the run was sent to a document, and may still be there.
+    first_mark_pasted: bool,
     /// The mark from before the run is not in that text anymore.
     first_mark_gone: bool,
     /// How often the system did not say who has the keyboard.
@@ -335,7 +338,7 @@ impl Real<'_> {
         let start = Instant::now();
         let Run { test, alone, .. } = self.run;
         let spare = self.spare;
-        let card = |problem| cards::bring_up(System::HERE, test, spare, problem);
+        let card = |problem: Option<&str>| cards::bring_up(System::HERE, test, spare, problem);
         self.desk.forget_answers();
         self.desk.forget_signals();
         self.desk.show(card(None));
@@ -377,8 +380,8 @@ impl Real<'_> {
                     if !self.presses.missed(miss) {
                         return None;
                     }
-                    self.desk
-                        .show(card(Some(cards::missed(System::HERE, miss))));
+                    let why = cards::missed(System::HERE, miss, self.first_mark_pasted);
+                    self.desk.show(card(Some(&why)));
                     if alone.is_none() {
                         // The other window may cover the reason.
                         self.desk.show_guide();
@@ -496,32 +499,27 @@ impl Real<'_> {
 
     /// Looks whether the Electron app has an empty text area, pastes one mark and
     /// copies it back. Otherwise the text could not be read after the run, or it is
-    /// not a text area at all.
+    /// not a text area at all. If an earlier press has done that and then something
+    /// else was wrong, the mark is still there and counts.
     fn try_first_mark(&mut self) -> Result<(), Miss> {
-        let blocked = |blocked| match blocked {
-            Blocked::Newer => Miss::JustCopied,
-            Blocked::Busy => Miss::ClipboardBusy,
-        };
-        match self.copy_all().ok_or(Miss::NotBack)? {
-            // Some editors copy an empty line when nothing is selected.
-            Copied::Text(text) if text.trim().is_empty() => {}
-            Copied::Nothing => {}
-            Copied::Text(_) | Copied::Unreadable => return Err(Miss::NotEmpty),
-            Copied::Blocked(why) => return Err(blocked(why)),
+        let mark = self.marks.mark(FIRST_MARK);
+        let before = self.copy_all().ok_or(Miss::NotBack)?;
+        if Field::of(&before, &mark)? == Field::FirstMark {
+            return Ok(());
         }
-        self.clipboard
-            .write(&self.marks.pasted(FIRST_MARK))
-            .map_err(blocked)?;
+        self.clipboard.write(&self.marks.pasted(FIRST_MARK))?;
         self.is_back(Miss::NotBack)?;
         if !self.clipboard.is_known() {
             return Err(Miss::JustCopied);
         }
         keys::paste(self.layout);
+        self.first_mark_pasted = true;
         sleep(UNSEEN);
-        match self.copy_all().ok_or(Miss::NotCopied)? {
-            Copied::Text(text) if text.trim() == self.marks.mark(FIRST_MARK) => Ok(()),
-            Copied::Blocked(why) => Err(blocked(why)),
-            _ => Err(Miss::NotCopied),
+        let after = self.copy_all().ok_or(Miss::NotCopied)?;
+        match Field::of(&after, &mark) {
+            Ok(Field::FirstMark) => Ok(()),
+            Ok(Field::Empty) | Err(Miss::NotEmpty) => Err(Miss::NotCopied),
+            Err(miss) => Err(miss),
         }
     }
 

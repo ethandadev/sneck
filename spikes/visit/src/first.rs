@@ -1,6 +1,7 @@
 //! The first press of the hotkey, which the owner does. It decides what a press
 //! that did not start the run says about the launcher.
 
+use crate::borrowed::{Blocked, Copied};
 use crate::outcome::{Outcome, Verdict};
 
 /// Why a first press did not start the run.
@@ -84,6 +85,37 @@ impl Miss {
     }
 }
 
+impl From<Blocked> for Miss {
+    fn from(blocked: Blocked) -> Self {
+        match blocked {
+            Blocked::Newer => Self::JustCopied,
+            Blocked::Busy => Self::ClipboardBusy,
+        }
+    }
+}
+
+/// What the text area of an Electron app holds around the first press.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Field {
+    Empty,
+    /// Only the first mark of this run, which has now been copied back.
+    FirstMark,
+}
+
+impl Field {
+    /// Reads it from everything that could be copied out of the text area.
+    pub fn of(copied: &Copied, first_mark: &str) -> Result<Self, Miss> {
+        match copied {
+            Copied::Text(text) if text.trim() == first_mark => Ok(Self::FirstMark),
+            // Some editors copy an empty line when nothing is selected.
+            Copied::Text(text) if text.trim().is_empty() => Ok(Self::Empty),
+            Copied::Nothing => Ok(Self::Empty),
+            Copied::Text(_) | Copied::Unreadable => Err(Miss::NotEmpty),
+            Copied::Blocked(why) => Err((*why).into()),
+        }
+    }
+}
+
 /// This many times, the launcher gets no other chance.
 const ENOUGH: u32 = 2;
 
@@ -149,6 +181,29 @@ impl Presses {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::marks::Marks;
+
+    #[test]
+    fn the_first_mark_from_an_earlier_press_is_not_taken_for_text_of_the_owner() {
+        let marks = Marks::new([1, 2, 3, 4]);
+        let first = marks.mark(0);
+        let text = |text: &str| Copied::Text(text.to_owned());
+        for (copied, expected) in [
+            (text(&marks.pasted(0)), Ok(Field::FirstMark)),
+            (text("\n"), Ok(Field::Empty)),
+            (Copied::Nothing, Ok(Field::Empty)),
+            (text("a note of the owner"), Err(Miss::NotEmpty)),
+            (text(&format!("{first} and a note")), Err(Miss::NotEmpty)),
+            // The second one would count as stray characters after the run.
+            (text(&format!("{first} {first}")), Err(Miss::NotEmpty)),
+            (text(&Marks::new([5, 6, 7, 8]).mark(0)), Err(Miss::NotEmpty)),
+            (Copied::Unreadable, Err(Miss::NotEmpty)),
+            (Copied::Blocked(Blocked::Newer), Err(Miss::JustCopied)),
+            (Copied::Blocked(Blocked::Busy), Err(Miss::ClipboardBusy)),
+        ] {
+            assert_eq!(Field::of(&copied, &first), expected, "{copied:?}");
+        }
+    }
 
     #[test]
     fn a_launcher_that_does_not_do_its_part_twice_ends_the_test_with_a_fail() {

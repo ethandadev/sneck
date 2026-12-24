@@ -50,7 +50,7 @@ The test app is installed as Sneck, in the place and with the identity of the la
 ## Four things to know
 
 - **In full screen the test page covers the app.** When the test is over, the page says: "The test is over. Leave full screen with Control+Command+F and go back to Sneck". On Windows it is F11.
-- **In the Electron test**, everything in the field you click is copied for a moment, to see whether it is empty. Use a new, empty document.
+- **In the Electron test**, everything in the field you click is copied for a moment, to see whether it is empty. Use a new, empty document. The test pastes one word that starts with `sneck-` before the run. If the app asks for the hotkey again after that, go on in the same document.
 - **Notification, short sleep** is optional. It adds about 3 minutes on each computer. Skip it if you are short of time. On Windows, wake the PC within 5 minutes, because Windows drops the notification after that.
 - **If you use a clipboard manager**, look at its history after the browser test. Text that starts with `sneck-` should not be there. If it is, say so in the chat. After the Electron test it may be there, and you can delete it.
 

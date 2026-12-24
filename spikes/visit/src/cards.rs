@@ -218,8 +218,20 @@ pub fn over(system: System, test: Test) -> String {
     }
 }
 
-/// Why a first press did not start the run.
-pub fn missed(system: System, miss: Miss) -> &'static str {
+/// Why a first press did not start the run. `word_pasted` says that the test has
+/// already pasted its first word into a document.
+pub fn missed(system: System, miss: Miss, word_pasted: bool) -> String {
+    let why = why_missed(system, miss);
+    // This one speaks of the word itself.
+    if !word_pasted || miss == Miss::NotCopied {
+        return why.to_owned();
+    }
+    format!(
+        "{why} The test has already pasted a word that starts with sneck- into a document. Keep it if you go on there, and delete it otherwise."
+    )
+}
+
+fn why_missed(system: System, miss: Miss) -> &'static str {
     match miss {
         Miss::NotShown => {
             "The launcher did not appear. Press the hotkey again. If that happens twice, the test has failed."
@@ -249,7 +261,7 @@ pub fn missed(system: System, miss: Miss) -> &'static str {
             "Another window had the keyboard. Click into the terminal window that the test has opened."
         }
         Miss::NotEmpty => {
-            "That text area was not empty. Nothing in it was changed. Use an empty one."
+            "That text area was not empty, so nothing was pasted into it. Use an empty one."
         }
         Miss::NotCopied => {
             "The test pasted one word and could not copy it back. If you see a word that starts with sneck-, delete it. Then use another empty document."
@@ -519,8 +531,8 @@ pub fn all(system: System) -> Vec<Card> {
         cards.push(bring_up(system, test, false, None));
     }
     for miss in Miss::ALL {
-        let problem = missed(system, miss);
-        cards.push(bring_up(system, Test::Electron, true, Some(problem)));
+        let problem = missed(system, miss, true);
+        cards.push(bring_up(system, Test::Electron, true, Some(&problem)));
     }
     for why in [
         Refused::Unreadable,
@@ -597,6 +609,19 @@ mod tests {
             ] {
                 assert!(card.text.iter().any(|text| text.contains(&way_back)));
             }
+        }
+    }
+
+    #[test]
+    fn the_owner_hears_about_the_word_that_the_test_left_in_a_document() {
+        for miss in Miss::ALL {
+            let mentions = |pasted| {
+                let text = missed(System::HERE, miss, pasted);
+                text.matches("sneck-").count()
+            };
+            assert_eq!(mentions(true), 1, "{miss:?}");
+            let by_itself = usize::from(miss == Miss::NotCopied);
+            assert_eq!(mentions(false), by_itself, "{miss:?}");
         }
     }
 

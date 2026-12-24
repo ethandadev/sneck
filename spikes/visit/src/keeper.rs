@@ -204,8 +204,6 @@ pub(crate) fn keep_for(
         match replaced {
             Replaced::Yes(_) => return answer("restored".to_owned()),
             Replaced::Newer => {
-                // An old state never comes back, so without a mark nothing is ours now.
-                ours = Ours::Left(untouched);
                 newer = Some(clipboard.changes());
                 answer("newer".to_owned());
             }
