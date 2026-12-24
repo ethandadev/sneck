@@ -435,6 +435,18 @@ test("a run that ends while it waits leaves nothing unproven", { skip }, async (
   }
 });
 
+test("Ctrl+C counts even if the program it also reaches ends normally", { skip }, async () => {
+  const place = setUp();
+  lay(place, { app: "0.2.0" });
+  const { address } = await startServer({ "0.3.0": pack(place, "0.3.0") });
+  // The key press comes while the script waits for this command, which succeeds.
+  writeFileSync(join(place.fakes, "open"), `#!/bin/bash\n${everywhere.open}\nkill -INT "$PPID"\n`);
+  const { status, output } = await run(place, address);
+  assert.equal(status, 130, output);
+  assert.match(output, /Run it again to finish/);
+  assert.equal(version(place.app), "0.3.0");
+});
+
 test("an installed copy is checked before it counts as installed", { skip }, async () => {
   const place = setUp();
   const { address } = await startServer({ "0.2.0": pack(place, "0.2.0") });

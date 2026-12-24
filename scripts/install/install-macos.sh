@@ -191,12 +191,19 @@ confirm() {
   rm -rf "$aside" || true
 }
 
+# Ctrl+C also reaches the program that this script waits for. If that program ends
+# normally all the same, bash goes on as if nobody had pressed anything.
+end_on_interrupt() {
+  trap 'exit 130' INT
+}
+
 # Runs a step that Ctrl+C must not cut in half.
 uninterrupted() {
   local result=0
   trap '' INT TERM HUP
   "$@" || result=$?
-  trap - INT TERM HUP
+  trap - TERM HUP
+  end_on_interrupt
   return "$result"
 }
 
@@ -707,6 +714,7 @@ clean_up() {
 
 main() {
   local back=no
+  end_on_interrupt
   wanted_version=
   wanted_identity=
   while [ "$#" -gt 0 ]; do
