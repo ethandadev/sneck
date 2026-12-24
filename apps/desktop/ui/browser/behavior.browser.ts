@@ -623,8 +623,9 @@ test.describe("what the contracts added", () => {
   test("the link of a form opens through the launcher", async ({ browser }) => {
     const { page } = await open(browser, "launcher", "view/form-link");
     await button(page, /^How to report/).click();
-    const [opened] = await sent(page, "view.open-link");
-    expect(opened?.params).toMatchObject({ url: "https://guide.example/report" });
+    await expect
+      .poll(() => sent(page, "view.open-link"))
+      .toMatchObject([{ params: { url: "https://guide.example/report" } }]);
   });
 
   test("an address shows what is hidden in it", async ({ browser }) => {
@@ -632,8 +633,9 @@ test.describe("what the contracts added", () => {
     const link = button(page, /^Open the list/);
     await expect(link).toHaveText("Open the list sample-notes://lists/aU+202Egnp.app, opens another app");
     await link.click();
-    const [opened] = await sent(page, "view.open-link");
-    expect(opened?.params).toMatchObject({ url: "sample-notes://lists/a\u202egnp.app" });
+    await expect
+      .poll(() => sent(page, "view.open-link"))
+      .toMatchObject([{ params: { url: "sample-notes://lists/a\u202egnp.app" } }]);
   });
 
   test("a message that is closed says so with its number", async ({ browser }) => {
