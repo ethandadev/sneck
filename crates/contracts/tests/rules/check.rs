@@ -18,6 +18,8 @@ number = 5
 id = "words"
 title = "Words"
 does = "Does things with words"
+enter = "Do it"
+icon = "circle"
 kind = "useful"
 group = "text"
 view = "form"
@@ -339,6 +341,9 @@ fn no_card_is_without_words() {
     hold(&look, &model(), Trigger::Enter, lines);
 
     let why = Some("it does not say what it does");
+    // A question is a card too, whoever asks and whatever it does.
+    let asked = vec![(calls(&look).confirm("Really?").does(" "), why)];
+    hold(&look, &Caller::Person, Trigger::Enter, asked);
     for silent in ["", " \n"] {
         // The person looks at the result and at no card.
         let line = |why| vec![(calls(&look).does(silent), why)];

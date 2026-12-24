@@ -1,4 +1,6 @@
 use std::collections::BTreeMap;
+use std::sync::Mutex;
+use std::time::Duration;
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -89,6 +91,7 @@ impl<'a> Context<'a> {
                 trigger: Trigger::Enter,
                 front: Front::default(),
                 running: None,
+                waited: Mutex::default(),
             },
             cancel: Cancellation::default(),
         }
@@ -122,6 +125,7 @@ impl<'a> Context<'a> {
                 trigger: call.trigger(),
                 front: self.guard.front.clone(),
                 running: call.running(self.operation),
+                waited: Mutex::default(),
             },
             cancel: self.cancel.clone(),
             ..*self
@@ -134,6 +138,15 @@ impl<'a> Context<'a> {
 
     pub fn trigger(&self) -> Trigger {
         self.guard.trigger
+    }
+
+    /// How long this step has waited so far for the person to pick something or to
+    /// answer a question of the system, for the end of speech, or for the
+    /// computer to wake. The guard sees that by the methods that were called, so
+    /// no operation has to say it. The launcher takes this off the time that
+    /// counts toward `timeout_ms`, and the person can end the wait at any time.
+    pub fn waited(&self) -> Duration {
+        self.guard.waited()
     }
 
     /// The app and the window that were in front when the launcher opened. This

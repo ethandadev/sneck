@@ -11,9 +11,11 @@ number = 1
 id = "change-case"
 title = "Change case"
 does = "Upper, lower, title, sentence, camel, snake, kebab, or web address style"
+enter = "Change"
+icon = "case-sensitive"
 keywords = [
   "uppercase", "lowercase", "capitals", "capitalize", "snake case", "camel case", "kebab case",
-  "slug",
+  "slug", "all caps", "to upper case", "title case", "to lower case", "letter case",
 ]
 kind = "useful"
 group = "text"
@@ -68,7 +70,12 @@ number = 2
 id = "count-words"
 title = "Count words"
 does = "Shows words, characters, lines, and estimated reading time"
-keywords = ["word count", "character count", "letters", "length", "lines", "reading time"]
+enter = "Count"
+icon = "whole-word"
+keywords = [
+  "word count", "character count", "letters", "length", "lines", "reading time", "word counter",
+  "how many words", "letter count",
+]
 kind = "useful"
 group = "text"
 view = "form"
@@ -100,7 +107,12 @@ number = 3
 id = "clean-up-spacing"
 title = "Clean up spacing"
 does = "Trims line ends and collapses repeated spaces and blank lines"
-keywords = ["whitespace", "trim", "blank lines", "empty lines", "double spaces", "tidy"]
+enter = "Clean up"
+icon = "remove-formatting"
+keywords = [
+  "whitespace", "trim", "blank lines", "empty lines", "double spaces", "tidy",
+  "remove extra spaces", "remove blank lines", "trim whitespace",
+]
 kind = "useful"
 group = "text"
 view = "form"
@@ -132,7 +144,12 @@ number = 4
 id = "sort-lines"
 title = "Sort lines"
 does = "Sorts A to Z, by number, or by length, in either direction"
-keywords = ["order", "alphabetical", "a to z", "reverse", "arrange", "list"]
+enter = "Sort"
+icon = "arrow-down-a-z"
+keywords = [
+  "order", "alphabetical", "a to z", "reverse", "arrange", "list", "sort a list",
+  "sort alphabetically", "alphabetize",
+]
 kind = "useful"
 group = "text"
 view = "form"
@@ -187,7 +204,11 @@ number = 5
 id = "remove-duplicate-lines"
 title = "Remove duplicate lines"
 does = "Keeps the first of each and says how many were removed"
-keywords = ["unique lines", "repeated lines", "dedupe", "list"]
+enter = "Remove"
+icon = "list-x"
+keywords = [
+  "unique lines", "repeated lines", "dedupe", "list", "remove duplicates", "delete repeated lines",
+]
 kind = "useful"
 group = "text"
 view = "form"
@@ -221,7 +242,12 @@ number = 6
 id = "paste-as-plain-text"
 title = "Paste as plain text"
 does = "Pastes the clipboard text without its formatting"
-keywords = ["unformatted", "without formatting", "match style", "clipboard"]
+enter = "Paste"
+icon = "clipboard-type"
+keywords = [
+  "unformatted", "without formatting", "match style", "clipboard", "paste without formatting",
+  "remove formatting",
+]
 kind = "useful"
 group = "text"
 view = "none"
@@ -244,7 +270,11 @@ number = 7
 id = "compare-two-texts"
 title = "Compare two texts"
 does = "Shows what changed between the last two different texts you copied"
-keywords = ["diff", "difference", "changes", "copied", "clipboard history"]
+enter = "Compare"
+icon = "git-compare"
+keywords = [
+  "diff", "difference", "changes", "copied", "clipboard history", "text diff", "what changed",
+]
 kind = "useful"
 group = "text"
 view = "own"
@@ -255,7 +285,10 @@ platforms = ["macos", "windows"]
 id = "compare"
 risk = "read"
 reads = ["clipboard-history"]
-permissions = [{ permission = "accessibility", optional = true }]
+permissions = [
+  { permission = "accessibility", optional = true },
+  { permission = "clipboard", optional = true },
+]
 output = { text = true, values = ["added", "removed"] }
 ai = "always-asks"
 ai_description = "Shows what changed between two texts, or between the last two that were copied."
@@ -281,7 +314,12 @@ number = 8
 id = "find-and-replace"
 title = "Find and replace"
 does = "Replaces plain text or a regular expression, with a live preview"
-keywords = ["substitute", "swap words", "regex", "regular expression"]
+enter = "Replace"
+icon = "replace"
+keywords = [
+  "substitute", "swap words", "regex", "regular expression", "search and replace", "replace text",
+  "change a word",
+]
 kind = "useful"
 group = "text"
 view = "form"
@@ -343,7 +381,12 @@ number = 9
 id = "extract-links-and-emails"
 title = "Extract links and emails"
 does = "Lists the web links and email addresses in the text, without repeats"
-keywords = ["urls", "addresses", "find links", "email addresses", "web addresses"]
+enter = "Extract"
+icon = "link"
+keywords = [
+  "urls", "addresses", "find links", "email addresses", "web addresses", "get links from text",
+  "get emails from text", "email extractor",
+]
 kind = "useful"
 group = "text"
 view = "form"
@@ -389,7 +432,9 @@ number = 10
 id = "clean-a-link"
 title = "Clean a link"
 does = "Removes known tracking tags from a web address and lists what it removed"
-keywords = ["url", "tracking", "utm", "remove tracking", "share"]
+enter = "Clean"
+icon = "unlink"
+keywords = ["url", "tracking", "utm", "remove tracking", "share", "clean url", "remove utm"]
 kind = "useful"
 group = "text"
 view = "form"
@@ -421,7 +466,12 @@ number = 11
 id = "format-json"
 title = "Format JSON"
 does = "Formats or minifies, and points to the line and column of the first error"
-keywords = ["pretty print", "beautify", "minify", "validate", "indent"]
+enter = "Format"
+icon = "braces"
+keywords = [
+  "pretty print", "beautify", "minify", "validate", "indent", "json formatter", "json validator",
+  "pretty json",
+]
 kind = "useful"
 group = "developer"
 view = "form"
@@ -464,7 +514,9 @@ number = 12
 id = "encode-or-decode-base64"
 title = "Encode or decode Base64"
 does = "Converts text to or from Base64, standard or URL-safe"
-keywords = ["atob", "btoa", "encoder", "decoder"]
+enter = "Convert"
+icon = "binary"
+keywords = ["atob", "btoa", "encoder", "decoder", "base 64", "base64 encoder", "base64 decoder"]
 kind = "useful"
 group = "developer"
 view = "form"
@@ -568,7 +620,12 @@ number = 13
 id = "encode-or-decode-a-url"
 title = "Encode or decode a URL"
 does = "Works on a whole address or a single value"
-keywords = ["percent encoding", "urlencode", "urldecode", "escape", "web address"]
+enter = "Convert"
+icon = "percent"
+keywords = [
+  "percent encoding", "urlencode", "urldecode", "escape", "web address", "url encoder",
+  "url decoder", "uri",
+]
 kind = "useful"
 group = "developer"
 view = "form"
@@ -626,7 +683,11 @@ number = 14
 id = "decode-a-jwt"
 title = "Decode a JWT"
 does = "Shows the header, the claims, and the expiration time if there is one"
-keywords = ["json web token", "token", "claims", "bearer", "expiration"]
+enter = "Decode"
+icon = "key-round"
+keywords = [
+  "json web token", "token", "claims", "bearer", "expiration", "jwt decoder", "decode token",
+]
 kind = "useful"
 group = "developer"
 view = "form"
@@ -658,7 +719,9 @@ number = 15
 id = "generate-uuids"
 title = "Generate UUIDs"
 does = "Makes version 4 or 7, one or many"
-keywords = ["guid", "unique id", "random id", "v4", "v7"]
+enter = "Generate"
+icon = "id-card"
+keywords = ["guid", "unique id", "random id", "v4", "v7", "uuid generator", "new uuid"]
 kind = "useful"
 group = "developer"
 view = "form"
@@ -707,7 +770,12 @@ number = 16
 id = "hash-text-or-a-file"
 title = "Hash text or a file"
 does = "Shows the SHA-256, SHA-512, SHA-1, or MD5 hash"
-keywords = ["checksum", "sha256", "sha512", "sha1", "md5", "digest", "verify a download"]
+enter = "Hash"
+icon = "file-digit"
+keywords = [
+  "checksum", "sha256", "sha512", "sha1", "md5", "digest", "verify a download", "file hash",
+  "sha 256",
+]
 kind = "useful"
 group = "developer"
 view = "form"
@@ -809,7 +877,12 @@ number = 17
 id = "convert-a-timestamp"
 title = "Convert a timestamp"
 does = "Turns Unix seconds or milliseconds into a date, and back"
-keywords = ["unix time", "epoch", "date", "milliseconds", "utc"]
+enter = "Convert"
+icon = "clock"
+keywords = [
+  "unix time", "epoch", "date", "milliseconds", "utc", "unix timestamp", "timestamp converter",
+  "timestamp to date",
+]
 kind = "useful"
 group = "developer"
 view = "form"
@@ -861,7 +934,9 @@ number = 18
 id = "test-a-regular-expression"
 title = "Test a regular expression"
 does = "Highlights matches and groups as you type"
-keywords = ["regex", "regexp", "pattern", "match", "groups"]
+enter = "Test"
+icon = "regex"
+keywords = ["regex", "regexp", "pattern", "match", "groups", "regex tester", "test regex"]
 kind = "useful"
 group = "developer"
 view = "form"
@@ -904,7 +979,9 @@ number = 19
 id = "explain-a-cron-schedule"
 title = "Explain a cron schedule"
 does = "Gives plain words and the next five runs, in the time zone you choose"
-keywords = ["crontab", "timetable", "cron job", "next runs"]
+enter = "Explain"
+icon = "calendar-clock"
+keywords = ["crontab", "timetable", "cron job", "next runs", "cron expression", "every 5 minutes"]
 kind = "useful"
 group = "developer"
 view = "form"
@@ -944,7 +1021,11 @@ number = 20
 id = "convert-a-color"
 title = "Convert a color"
 does = "Shows hex, RGB, HSL, and OKLCH, with transparency kept"
-keywords = ["hex", "rgb", "hsl", "oklch", "css"]
+enter = "Convert"
+icon = "palette"
+keywords = [
+  "hex", "rgb", "hsl", "oklch", "css", "color converter", "hex to rgb", "rgb to hex", "color code",
+]
 kind = "useful"
 group = "developer"
 view = "form"
@@ -958,7 +1039,7 @@ permissions = [
   { permission = "accessibility", optional = true },
   { permission = "clipboard", optional = true },
 ]
-output = { values = ["hex", "rgb", "hsl", "oklch", "in_srgb"] }
+output = { text = true, values = ["hex", "rgb", "hsl", "oklch", "in_srgb"] }
 ai = "offered"
 ai_description = "Shows a color as hex, RGB, HSL and OKLCH."
 timeout_ms = 1000
@@ -977,7 +1058,9 @@ number = 21
 id = "check-color-contrast"
 title = "Check color contrast"
 does = "Shows the ratio and WCAG 2.2 results for text, large text, and interface parts"
-keywords = ["wcag", "accessibility", "ratio", "readable", "aa", "aaa"]
+enter = "Check"
+icon = "contrast"
+keywords = ["wcag", "accessibility", "ratio", "readable", "aa", "aaa", "contrast checker"]
 kind = "useful"
 group = "developer"
 view = "form"
@@ -1023,7 +1106,12 @@ number = 22
 id = "convert-number-bases"
 title = "Convert number bases"
 does = "Converts whole numbers between binary, octal, decimal, and hexadecimal"
-keywords = ["binary", "octal", "decimal", "hexadecimal", "hex", "twos complement"]
+enter = "Convert"
+icon = "calculator"
+keywords = [
+  "binary", "octal", "decimal", "hexadecimal", "hex", "twos complement", "binary to decimal",
+  "decimal to binary", "hex to decimal", "base converter",
+]
 kind = "useful"
 group = "developer"
 view = "form"
@@ -1037,7 +1125,7 @@ permissions = [
   { permission = "accessibility", optional = true },
   { permission = "clipboard", optional = true },
 ]
-output = { values = ["binary", "octal", "decimal", "hexadecimal"] }
+output = { text = true, values = ["binary", "octal", "decimal", "hexadecimal"] }
 ai = "offered"
 ai_description = "Converts a whole number between binary, octal, decimal and hexadecimal."
 timeout_ms = 5000
@@ -1079,7 +1167,12 @@ number = 23
 id = "look-up-an-http-status-code"
 title = "Look up an HTTP status code"
 does = "Explains a code or name, with the usual cause for errors"
-keywords = ["http error", "404", "500", "not found", "response code", "rest api"]
+enter = "Look up"
+icon = "server-crash"
+keywords = [
+  "http error", "404", "500", "not found", "response code", "rest api", "status codes", "error 500",
+  "error 404",
+]
 kind = "useful"
 group = "developer"
 view = "form"
@@ -1114,8 +1207,11 @@ number = 24
 id = "find-what-is-using-a-port"
 title = "Find what is using a port"
 does = "Shows the app and process, with a button to stop that process"
+enter = "Find"
+icon = "plug"
 keywords = [
   "localhost", "listening", "address already in use", "eaddrinuse", "kill port", "process",
+  "open ports", "port in use", "what is on port",
 ]
 kind = "useful"
 group = "developer"
@@ -1149,6 +1245,7 @@ id = "stop"
 title = "Stop this process"
 risk = "destroy"
 reads = ["processes"]
+output = { values = ["processes"] }
 ai = "always-asks"
 ai_description = "Stops one program that listens on a port. Work in it can be lost."
 timeout_ms = 15000
@@ -1192,7 +1289,12 @@ number = 25
 id = "convert-json-yaml-or-toml"
 title = "Convert JSON, YAML, or TOML"
 does = "Turns any of the three into another and lists anything left out or changed"
-keywords = ["yml", "config", "transform", "json to yaml", "yaml to json"]
+enter = "Convert"
+icon = "file-json"
+keywords = [
+  "yml", "config", "transform", "json to yaml", "yaml to json", "toml to json", "yaml converter",
+  "json converter",
+]
 kind = "useful"
 group = "developer"
 view = "form"
@@ -1252,7 +1354,12 @@ number = 26
 id = "keep-the-computer-awake"
 title = "Keep the computer awake"
 does = "Works for a set time or until you stop it, with the screen on or off"
-keywords = ["stay awake", "no sleep", "prevent sleep", "keep screen on"]
+enter = "Keep awake"
+icon = "coffee"
+keywords = [
+  "stay awake", "no sleep", "prevent sleep", "keep screen on", "don't sleep", "do not sleep",
+  "caffeinate",
+]
 kind = "useful"
 group = "system"
 view = "form"
@@ -1282,8 +1389,18 @@ accepts = { kind = "flag" }
 default = false
 
 [[action.operations]]
+id = "show"
+title = "Show how long it stays awake"
+risk = "read"
+output = { values = ["awake", "until", "screen_on"] }
+ai = "offered"
+ai_description = "Says whether Sneck keeps this computer awake, and until when."
+timeout_ms = 5000
+state = "planned"
+
+[[action.operations]]
 id = "stop"
-title = "Let it sleep again"
+title = "Stop keeping it awake"
 risk = "change"
 ai = "always-asks"
 ai_description = "Lets this computer sleep again."
@@ -1295,7 +1412,9 @@ number = 27
 id = "lock-the-screen"
 title = "Lock the screen"
 does = "Locks right away and checks that it worked"
-keywords = ["lock computer", "away", "leave", "secure"]
+enter = "Lock"
+icon = "lock-keyhole"
+keywords = ["lock computer", "away", "leave", "secure", "lock my computer", "lock pc", "lock mac"]
 kind = "useful"
 group = "system"
 view = "none"
@@ -1318,7 +1437,9 @@ number = 28
 id = "put-the-computer-to-sleep"
 title = "Put the computer to sleep"
 does = "Sleeps after a 3-second countdown you can cancel"
-keywords = ["suspend", "standby", "nap"]
+enter = "Sleep"
+icon = "moon"
+keywords = ["suspend", "standby", "nap", "go to sleep", "sleep mode"]
 kind = "useful"
 group = "system"
 view = "own"
@@ -1338,7 +1459,11 @@ number = 29
 id = "turn-dark-mode-on-or-off"
 title = "Turn dark mode on or off"
 does = "Switches apps and the system between light and dark together"
-keywords = ["night mode", "light mode", "theme", "appearance"]
+enter = "Switch"
+icon = "sun-moon"
+keywords = [
+  "night mode", "light mode", "theme", "appearance", "dark theme", "light theme", "dark appearance",
+]
 kind = "useful"
 group = "system"
 view = "none"
@@ -1397,7 +1522,12 @@ number = 30
 id = "set-the-volume-or-mute"
 title = "Set the volume or mute"
 does = "Sets the current sound output from 0 to 100, or mutes and unmutes it"
-keywords = ["sound", "louder", "quieter", "silence", "speaker"]
+enter = "Set"
+icon = "volume-2"
+keywords = [
+  "sound", "louder", "quieter", "silence", "speaker", "volume up", "volume down",
+  "turn up the volume", "turn down the volume", "mute sound", "mute speakers",
+]
 kind = "useful"
 group = "system"
 view = "form"
@@ -1410,21 +1540,24 @@ id = "set"
 title = "Set the volume"
 risk = "change"
 reads = ["computer", "saved"]
+output = { values = ["volume", "muted"] }
 ai = "always-asks"
-ai_description = "Sets the volume of the current sound output from 0 to 100."
+ai_description = "Sets the volume of the current sound output from 0 to 100, or mutes it."
 timeout_ms = 5000
 state = "planned"
 
 [[action.operations.input]]
 name = "volume"
 label = "Volume"
-accepts = { kind = "integer", min = 0, max = 100 }
+about = "A number from 0 to 100, or mute"
+accepts = { kind = "text", longest = 20 }
 
 [[action.operations]]
 id = "mute"
 title = "Mute"
 risk = "change"
 reads = ["computer", "saved"]
+output = { values = ["volume", "muted"] }
 ai = "always-asks"
 ai_description = "Mutes the current sound output."
 timeout_ms = 5000
@@ -1435,6 +1568,7 @@ id = "unmute"
 title = "Unmute"
 risk = "change"
 reads = ["computer", "saved"]
+output = { values = ["volume", "muted"] }
 ai = "always-asks"
 ai_description = "Turns the sound of the current output back on."
 timeout_ms = 5000
@@ -1470,7 +1604,12 @@ number = 31
 id = "restart-shut-down-or-log-out"
 title = "Restart, shut down, or log out"
 does = "Asks open apps to close first, so they can still ask to save"
-keywords = ["reboot", "power off", "turn off", "sign out", "log off"]
+enter = "Restart"
+icon = "power"
+keywords = [
+  "reboot", "power off", "turn off", "sign out", "log off", "shutdown", "logout",
+  "turn off computer", "restart computer", "turn off pc",
+]
 kind = "useful"
 group = "system"
 view = "none"
@@ -1517,7 +1656,9 @@ number = 32
 id = "mute-or-unmute-the-microphone"
 title = "Mute or unmute the microphone"
 does = "Acts on the default microphone, not others an app may be using"
-keywords = ["silence", "call", "meeting", "mute mic", "unmute mic"]
+enter = "Switch"
+icon = "mic-off"
+keywords = ["silence", "call", "meeting", "mute mic", "unmute mic", "turn off microphone"]
 kind = "useful"
 group = "system"
 view = "none"
@@ -1537,6 +1678,7 @@ id = "mute"
 title = "Mute the microphone"
 risk = "change"
 reads = ["computer", "apps", "saved"]
+output = { values = ["live", "muted"] }
 ai = "always-asks"
 ai_description = "Mutes every default microphone. Apps can still use another microphone."
 timeout_ms = 5000
@@ -1547,6 +1689,7 @@ id = "unmute"
 title = "Unmute the microphone"
 risk = "change"
 reads = ["computer", "apps", "saved"]
+output = { values = ["live", "muted"] }
 ai = "always-asks"
 ai_description = "Turns the default microphones back on, so that apps can listen."
 timeout_ms = 5000
@@ -1572,7 +1715,12 @@ number = 33
 id = "empty-the-trash-or-recycle-bin"
 title = { macos = "Empty the Trash", windows = "Empty the Recycle Bin" }
 does = "Shows the item count first, then permanently deletes everything in it"
-keywords = ["trash", "recycle bin", "delete", "free up space", "bin"]
+enter = "Empty"
+icon = "trash-2"
+keywords = [
+  "trash", "recycle bin", "delete", "free up space", "bin", "empty trash", "empty bin",
+  "clear trash",
+]
 kind = "useful"
 group = "system"
 view = "none"
@@ -1595,7 +1743,12 @@ number = 34
 id = "eject-external-drives"
 title = "Eject external drives"
 does = "Ejects one drive or all, and names the app blocking it if the system can"
-keywords = ["usb", "unplug", "unmount", "stick", "safely remove", "disk"]
+enter = "Show"
+icon = "usb"
+keywords = [
+  "usb", "unplug", "unmount", "stick", "safely remove", "disk", "eject usb", "eject disk",
+  "safely remove usb", "unmount drive",
+]
 kind = "useful"
 group = "system"
 view = "own"
@@ -1625,7 +1778,7 @@ state = "planned"
 [[action.operations.input]]
 name = "drive"
 label = "Drive"
-about = "The name of the drive, from the list of external drives"
+about = "Its id from the list of external drives"
 accepts = { kind = "text", longest = 1000 }
 
 [[action.operations]]
@@ -1633,6 +1786,7 @@ id = "eject-all"
 title = "Eject all drives"
 risk = "change"
 reads = ["computer"]
+output = { values = ["ejected", "not_ejected"] }
 ai = "always-asks"
 ai_description = "Ejects every external drive that is surely external."
 timeout_ms = 180000
@@ -1645,7 +1799,12 @@ number = 35
 id = "quit-an-app"
 title = "Quit an app"
 does = "Asks an app to close normally, and offers force quit if it stays open"
-keywords = ["close", "exit", "force quit", "not responding", "frozen", "end task"]
+enter = "Show"
+icon = "circle-x"
+keywords = [
+  "close", "exit", "force quit", "not responding", "frozen", "end task", "kill app", "close app",
+  "force close", "kill process",
+]
 kind = "useful"
 group = "system"
 view = "own"
@@ -1667,6 +1826,7 @@ id = "quit"
 title = "Quit this app"
 risk = "change"
 reads = ["apps"]
+output = { values = ["still_open"] }
 ai = "always-asks"
 ai_description = "Asks one app to close normally. It can still ask to save something."
 timeout_ms = 30000
@@ -1675,7 +1835,7 @@ state = "planned"
 [[action.operations.input]]
 name = "app"
 label = "App"
-about = "The name of an app that is open"
+about = "Its id from the list of open apps. It is a new one each time the app starts"
 accepts = { kind = "text", longest = 1000 }
 
 [[action.operations]]
@@ -1690,7 +1850,7 @@ unlisted = true
 [[action.operations.input]]
 name = "app"
 label = "App"
-about = "The name of an app that is open"
+about = "Its id from the list of open apps. It is a new one each time the app starts"
 accepts = { kind = "text", longest = 1000 }
 
 [[action]]
@@ -1698,7 +1858,11 @@ number = 36
 id = "quit-all-other-apps"
 title = "Quit all other apps"
 does = "Asks every app except the one you were just using to close normally"
-keywords = ["close everything", "close all", "clean up", "focus"]
+enter = "Quit all"
+icon = "layers-minus"
+keywords = [
+  "close everything", "close all", "clean up", "focus", "close all apps", "close other apps",
+]
 kind = "useful"
 group = "system"
 view = "none"
@@ -1711,14 +1875,14 @@ risk = "destroy"
 reads = ["apps"]
 output = { values = ["closed", "still_open"] }
 ai = "always-asks"
-ai_description = "Asks every open app except the one in front to close normally."
+ai_description = "Asks all apps to close except the front one, Finder, File Explorer and Sneck."
 timeout_ms = 60000
 state = "planned"
 
 [[action.operations.input]]
 name = "keep"
 label = "App to keep open"
-about = "Empty means the app that was in front"
+about = "Its id from the list of open apps. Empty means the app that was in front"
 accepts = { kind = "text", longest = 1000 }
 optional = true
 
@@ -1727,8 +1891,11 @@ number = 37
 id = "show-computer-details"
 title = "Show computer details"
 does = "Shows the processor, memory, storage, battery, and system version"
+enter = "Show"
+icon = "laptop"
 keywords = [
   "about this computer", "specs", "processor", "memory", "storage", "battery", "ram", "version",
+  "system info", "system information", "about this mac", "about this pc", "computer specs",
 ]
 kind = "useful"
 group = "system"
@@ -1752,7 +1919,12 @@ number = 38
 id = "show-the-busiest-apps"
 title = "Show the busiest apps"
 does = "Lists the apps using the most processor time and memory"
-keywords = ["slow", "cpu", "memory", "ram", "activity", "busy", "performance"]
+enter = "Show"
+icon = "activity"
+keywords = [
+  "slow", "cpu", "memory", "ram", "activity", "busy", "performance", "task manager",
+  "activity monitor", "cpu usage", "memory usage", "what is using cpu",
+]
 kind = "useful"
 group = "system"
 view = "result"
@@ -1775,7 +1947,12 @@ number = 39
 id = "show-network-details"
 title = "Show network details"
 does = "Shows this computer's local addresses, router, and DNS servers"
-keywords = ["ip address", "router", "dns", "wifi", "gateway", "lan"]
+enter = "Show"
+icon = "network"
+keywords = [
+  "ip address", "router", "dns", "wifi", "gateway", "lan", "my ip", "local ip", "what is my ip",
+  "wi-fi",
+]
 kind = "useful"
 group = "system"
 view = "result"
@@ -1798,7 +1975,12 @@ number = 40
 id = "restart-finder-or-file-explorer"
 title = { macos = "Restart Finder", windows = "Restart File Explorer" }
 does = "Closes and reopens it when it stops responding"
-keywords = ["frozen", "not responding", "taskbar", "desktop", "relaunch", "stuck"]
+enter = "Restart"
+icon = "refresh-cw"
+keywords = [
+  "frozen", "not responding", "taskbar", "desktop", "relaunch", "stuck", "restart explorer",
+  "restart finder", "reload desktop",
+]
 kind = "useful"
 group = "system"
 view = "none"
@@ -1819,7 +2001,11 @@ number = 41
 id = "create-a-file-here"
 title = "Create a file here"
 does = "Adds an empty file you name to the front Finder or File Explorer folder"
-keywords = ["new file", "touch", "empty file", "text file"]
+enter = "Create"
+icon = "file-plus"
+keywords = [
+  "new file", "touch", "empty file", "text file", "new text file", "blank file", "make a file",
+]
 kind = "useful"
 group = "files"
 view = "form"
@@ -1852,6 +2038,7 @@ label = "Folder"
 about = "Empty means the folder that is open in front"
 accepts = { kind = "files", folders = true, most = 1 }
 optional = true
+fill_from = ["front-folder"]
 
 [[action.operations]]
 id = "undo-create"
@@ -1873,7 +2060,12 @@ number = 42
 id = "remove-hidden-photo-details"
 title = "Remove hidden photo details"
 does = "Saves copies of photos without the location, camera, and date stored inside"
-keywords = ["exif", "metadata", "gps", "privacy", "strip", "location"]
+enter = "Remove"
+icon = "image-minus"
+keywords = [
+  "exif", "metadata", "gps", "privacy", "strip", "location", "remove location from photo",
+  "remove exif", "remove metadata", "strip metadata", "photo location",
+]
 kind = "useful"
 group = "files"
 view = "form"
@@ -1921,7 +2113,12 @@ number = 43
 id = "rename-several-files"
 title = "Rename several files"
 does = "Renames by pattern, number, or find and replace, with a full preview"
-keywords = ["batch rename", "bulk rename", "number files", "rename files"]
+enter = "Show"
+icon = "file-pen"
+keywords = [
+  "batch rename", "bulk rename", "number files", "rename files", "rename photos",
+  "change file names",
+]
 kind = "useful"
 group = "files"
 view = "form"
@@ -2103,7 +2300,9 @@ number = 44
 id = "compress-files"
 title = "Compress files"
 does = "Puts the selected files and folders in one zip next to the originals"
-keywords = ["zip", "archive", "pack", "shrink"]
+enter = "Compress"
+icon = "file-archive"
+keywords = ["zip", "archive", "pack", "shrink", "zip files", "make a zip", "zip folder"]
 kind = "useful"
 group = "files"
 view = "form"
@@ -2158,7 +2357,12 @@ number = 45
 id = "resize-images"
 title = "Resize images"
 does = "Sets the width, height, or percent, keeps proportions, and saves copies"
-keywords = ["scale", "smaller", "shrink", "dimensions", "photo size", "pixels"]
+enter = "Resize"
+icon = "scaling"
+keywords = [
+  "scale", "smaller", "shrink", "dimensions", "photo size", "pixels", "make image smaller",
+  "make photo smaller", "resize photo", "resize picture",
+]
 kind = "useful"
 group = "files"
 view = "form"
@@ -2225,7 +2429,12 @@ number = 46
 id = "convert-images"
 title = "Convert images"
 does = "Saves copies as PNG, JPEG, or WebP"
-keywords = ["png", "jpg", "jpeg", "webp", "image format", "save as"]
+enter = "Convert"
+icon = "image"
+keywords = [
+  "png", "jpg", "jpeg", "webp", "image format", "save as", "image converter", "jpg to png",
+  "png to jpg", "webp to png", "convert photo",
+]
 kind = "useful"
 group = "files"
 view = "form"
@@ -2290,7 +2499,9 @@ number = 47
 id = "merge-pdfs"
 title = "Merge PDFs"
 does = "Joins the selected PDFs into a new file, in the order you set"
-keywords = ["combine", "join", "append", "one pdf"]
+enter = "Merge"
+icon = "combine"
+keywords = ["combine", "join", "append", "one pdf", "combine pdf", "join pdf", "pdf merger"]
 kind = "useful"
 group = "files"
 view = "form"
@@ -2306,7 +2517,7 @@ permissions = [
   { permission = "automation-finder", optional = true },
   { permission = "files-and-folders", optional = true },
 ]
-output = { values = ["file", "pages"] }
+output = { values = ["file", "pages", "skipped"] }
 ai = "always-asks"
 ai_description = "Joins PDFs into one new PDF, in the order given. Keeps the originals."
 timeout_ms = 600000
@@ -2339,7 +2550,12 @@ number = 48
 id = "find-large-files"
 title = "Find large files"
 does = "Lists the largest files in a folder you choose, with the disk space they use"
-keywords = ["disk space", "biggest files", "free up space", "storage", "size"]
+enter = "Find"
+icon = "hard-drive"
+keywords = [
+  "disk space", "biggest files", "free up space", "storage", "size", "disk usage",
+  "what is taking up space", "big files", "disk full",
+]
 kind = "useful"
 group = "files"
 view = "form"
@@ -2376,7 +2592,12 @@ number = 49
 id = "find-duplicate-files"
 title = "Find duplicate files"
 does = "Compares contents, not names, and always keeps at least one copy"
-keywords = ["duplicates", "same files", "copies", "disk space", "clean up"]
+enter = "Find"
+icon = "files"
+keywords = [
+  "duplicates", "same files", "copies", "disk space", "clean up", "duplicate photos",
+  "remove duplicate files", "identical files",
+]
 kind = "useful"
 group = "files"
 view = "form"
@@ -2450,7 +2671,12 @@ number = 50
 id = "open-a-terminal-here"
 title = "Open a terminal here"
 does = "Opens your terminal at the front Finder or File Explorer folder"
-keywords = ["command line", "shell", "console", "prompt"]
+enter = "Open"
+icon = "square-terminal"
+keywords = [
+  "command line", "shell", "console", "prompt", "cmd", "powershell", "command prompt", "bash",
+  "zsh",
+]
 kind = "useful"
 group = "files"
 view = "none"
@@ -2460,7 +2686,7 @@ platforms = ["macos", "windows"]
 [[action.operations]]
 id = "open"
 risk = "change"
-reads = ["apps", "file-names"]
+reads = ["apps", "file-names", "saved"]
 permissions = [
   { permission = "automation-finder", optional = true },
   { permission = "files-and-folders", optional = true },
@@ -2481,7 +2707,12 @@ number = 51
 id = "start-a-timer"
 title = "Start a timer"
 does = "Accepts \"10m\" or \"1h 30m\", and several can run at once"
-keywords = ["countdown", "alarm", "minutes", "egg timer", "alert"]
+enter = "Start"
+icon = "timer"
+keywords = [
+  "countdown", "alarm", "minutes", "egg timer", "alert", "set a timer", "countdown timer",
+  "kitchen timer",
+]
 kind = "useful"
 group = "time"
 view = "form"
@@ -2544,6 +2775,7 @@ id = "undo-stop"
 title = "Start it again"
 risk = "change"
 reads = ["saved"]
+permissions = [{ permission = "notifications", optional = true }]
 timeout_ms = 5000
 state = "planned"
 unlisted = true
@@ -2565,7 +2797,9 @@ number = 52
 id = "start-a-stopwatch"
 title = "Start a stopwatch"
 does = "Shows laps and a total, and keeps running while the launcher is hidden"
-keywords = ["laps", "split", "measure", "elapsed time"]
+enter = "Start"
+icon = "circle-gauge"
+keywords = ["laps", "split", "measure", "elapsed time", "lap timer", "time something"]
 kind = "useful"
 group = "time"
 view = "own"
@@ -2651,7 +2885,12 @@ number = 53
 id = "alternate-work-and-breaks"
 title = "Alternate work and breaks"
 does = "Runs work and break timers, with the lengths and rounds you choose"
-keywords = ["focus session", "concentrate", "rounds", "intervals", "productivity"]
+enter = "Start"
+icon = "repeat"
+keywords = [
+  "focus session", "concentrate", "rounds", "intervals", "productivity", "focus timer",
+  "work timer", "break timer", "study timer",
+]
 kind = "useful"
 group = "time"
 view = "form"
@@ -2736,6 +2975,7 @@ id = "undo-end"
 title = "Go on with it"
 risk = "change"
 reads = ["saved"]
+permissions = [{ permission = "notifications", optional = true }]
 timeout_ms = 5000
 state = "planned"
 unlisted = true
@@ -2757,7 +2997,11 @@ number = 54
 id = "set-a-reminder"
 title = "Set a reminder"
 does = "Accepts \"tomorrow 9am\" and shows the exact date and time before saving"
-keywords = ["remind me", "alert", "tomorrow", "later", "appointment", "alarm"]
+enter = "Set"
+icon = "bell"
+keywords = [
+  "remind me", "alert", "tomorrow", "later", "appointment", "alarm", "set an alarm", "remind me to",
+]
 kind = "useful"
 group = "time"
 view = "form"
@@ -2811,10 +3055,33 @@ about = "Its id from the list of reminders"
 accepts = { kind = "text", longest = 100 }
 
 [[action.operations]]
-id = "undo-remove"
-title = "Bring back the reminder"
+id = "snooze"
+title = "Snooze"
 risk = "change"
 reads = ["saved"]
+permissions = [{ permission = "notifications", optional = true }]
+timeout_ms = 5000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "id"
+label = "Reminder"
+about = "Its id from the list of reminders"
+accepts = { kind = "text", longest = 100 }
+
+[[action.operations.input]]
+name = "minutes"
+label = "Minutes"
+accepts = { kind = "integer", min = 1, max = 1440 }
+default = 10
+
+[[action.operations]]
+id = "undo-change"
+title = "Undo the last change"
+risk = "change"
+reads = ["saved"]
+permissions = [{ permission = "notifications", optional = true }]
 timeout_ms = 5000
 state = "planned"
 unlisted = true
@@ -2836,7 +3103,12 @@ number = 55
 id = "convert-time-zones"
 title = "Convert time zones"
 does = "Shows a time in one city as the local time in others"
-keywords = ["world clock", "time difference", "utc", "gmt", "est", "city", "abroad"]
+enter = "Show"
+icon = "globe"
+keywords = [
+  "world clock", "time difference", "utc", "gmt", "est", "city", "abroad", "time zone converter",
+  "timezone", "time in another city", "utc to est",
+]
 kind = "useful"
 group = "time"
 view = "form"
@@ -2879,15 +3151,21 @@ optional = true
 [[action.operations.input]]
 name = "to"
 label = "To"
-about = "Cities or time zones"
+about = "Cities or time zones. Empty means here"
 accepts = { kind = "texts", most = 20 }
+optional = true
 
 [[action]]
 number = 56
 id = "count-days-between-dates"
 title = "Count days between dates"
 does = "Counts calendar days and weekdays, or the time left until one date"
-keywords = ["date difference", "weekdays", "how long until", "countdown", "deadline", "duration"]
+enter = "Count"
+icon = "calendar-range"
+keywords = [
+  "date difference", "weekdays", "how long until", "countdown", "deadline", "duration",
+  "days until", "how many days", "date calculator", "days since",
+]
 kind = "useful"
 group = "time"
 view = "form"
@@ -2946,7 +3224,12 @@ number = 57
 id = "open-my-to-do-list"
 title = "Open my to-do list"
 does = "Add, check off, edit, or remove tasks"
-keywords = ["todo", "tasks", "checklist", "add a to-do", "shopping list", "reminder"]
+enter = "Open"
+icon = "list-checks"
+keywords = [
+  "todo", "tasks", "checklist", "add a to-do", "shopping list", "reminder", "to do list",
+  "add task", "new task", "to-dos",
+]
 kind = "useful"
 group = "time"
 view = "own"
@@ -2983,6 +3266,7 @@ accepts = { kind = "text", lines = true }
 [[action.operations.input]]
 name = "one_per_line"
 label = "Each line is a task of its own"
+about = "Up to 1,000 tasks at once"
 accepts = { kind = "flag" }
 default = false
 
@@ -3046,6 +3330,21 @@ about = "Its id from the list of tasks"
 accepts = { kind = "text", longest = 100 }
 
 [[action.operations]]
+id = "undo-add"
+title = "Remove what was added"
+risk = "change"
+reads = ["saved"]
+timeout_ms = 5000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "ids"
+label = "Tasks"
+about = "The id of each task that was added"
+accepts = { kind = "texts", most = 1000 }
+
+[[action.operations]]
 id = "undo-edit"
 title = "Undo the last edit"
 risk = "change"
@@ -3073,7 +3372,12 @@ number = 58
 id = "capture-a-note"
 title = "Capture a note"
 does = "Adds a bullet to the end of a Markdown file you choose"
-keywords = ["jot down", "quick note", "markdown", "journal", "idea", "write down"]
+enter = "Add"
+icon = "notebook-pen"
+keywords = [
+  "jot down", "quick note", "markdown", "journal", "idea", "write down", "take a note", "new note",
+  "add a note",
+]
 kind = "useful"
 group = "time"
 view = "form"
@@ -3118,13 +3422,29 @@ number = 59
 id = "track-time-on-a-task"
 title = "Track time on a task"
 does = "Times one task at a time, with daily totals and a one-key interruption count"
-keywords = ["time tracking", "hours", "billable", "timesheet", "interruptions", "log time"]
+enter = "Show"
+icon = "file-clock"
+keywords = [
+  "time tracking", "hours", "billable", "timesheet", "interruptions", "log time", "time tracker",
+  "work log", "track hours",
+]
 kind = "useful"
 group = "time"
 view = "own"
-reach = "computer"
+reach = "here"
 undo = true
 platforms = ["macos", "windows"]
+
+[[action.operations]]
+id = "show"
+title = "Show the task and its time"
+risk = "read"
+reads = ["saved"]
+output = { values = ["task", "tracked", "today", "waiting"] }
+ai = "always-asks"
+ai_description = "Returns the task that is timed, today's totals and time that needs an answer."
+timeout_ms = 5000
+state = "planned"
 
 [[action.operations]]
 id = "start"
@@ -3276,7 +3596,12 @@ number = 60
 id = "show-a-month-calendar"
 title = "Show a month calendar"
 does = "Shows any month, with ISO 8601 week numbers"
-keywords = ["week number", "iso week", "date", "days", "year"]
+enter = "Show"
+icon = "calendar"
+keywords = [
+  "week number", "iso week", "date", "days", "year", "what week is it", "week number of today",
+  "calendar week",
+]
 kind = "useful"
 group = "time"
 view = "form"
@@ -3306,9 +3631,13 @@ number = 61
 id = "convert-units"
 title = "Convert units"
 does = "Covers length, weight, temperature, volume, area, speed, and data size"
+enter = "Convert"
+icon = "ruler"
 keywords = [
-  "metric", "imperial", "inches", "cm", "kg", "pounds", "miles", "celsius", "fahrenheit",
-  "gallons", "gb", "feet",
+  "metric", "imperial", "inches", "cm", "kg", "pounds", "miles", "celsius", "fahrenheit", "gallons",
+  "gb", "feet", "unit converter", "kg to lbs", "lbs to kg", "pounds to kilograms", "cm to inches",
+  "inches to cm", "miles to km", "km to miles", "meters to feet", "celsius to fahrenheit",
+  "fahrenheit to celsius", "liters to gallons", "ounces to grams", "mb to gb", "cups",
 ]
 kind = "useful"
 group = "everyday"
@@ -3319,6 +3648,7 @@ platforms = ["macos", "windows"]
 [[action.operations]]
 id = "convert"
 risk = "read"
+reads = ["saved"]
 permissions = [{ permission = "accessibility", optional = true }]
 output = { text = true }
 ai = "offered"
@@ -3344,7 +3674,13 @@ number = 62
 id = "convert-currency"
 title = "Convert currency"
 does = "Uses the latest European Central Bank rates and shows their date"
-keywords = ["money", "exchange rate", "usd", "eur", "dollars", "euros", "foreign"]
+enter = "Convert"
+icon = "banknote"
+keywords = [
+  "money", "exchange rate", "usd", "eur", "dollars", "euros", "foreign", "currency converter",
+  "usd to eur", "eur to usd", "dollars to euros", "gbp to usd", "pounds to dollars", "yen",
+  "rupees", "pesos",
+]
 kind = "useful"
 group = "everyday"
 view = "form"
@@ -3369,26 +3705,32 @@ as_you_type = true
 [[action.operations.input]]
 name = "amount"
 label = "Amount"
-accepts = { kind = "decimal" }
+about = "Such as 100 or 1,234.50"
+accepts = { kind = "text", longest = 40 }
 
 [[action.operations.input]]
 name = "from"
 label = "From"
-about = "A currency code such as USD"
-accepts = { kind = "text", longest = 3 }
+about = "A code such as USD, or a name such as dollars"
+accepts = { kind = "text", longest = 40 }
 
 [[action.operations.input]]
 name = "to"
 label = "To"
-about = "A currency code such as INR"
-accepts = { kind = "text", longest = 3 }
+about = "A code such as INR, or a name such as rupees"
+accepts = { kind = "text", longest = 40 }
 
 [[action]]
 number = 63
 id = "split-a-bill"
 title = "Split a bill"
 does = "Works out the tip and shares that add up to the exact total"
-keywords = ["tip", "share", "restaurant", "gratuity", "divide", "check"]
+enter = "Split"
+icon = "receipt"
+keywords = [
+  "tip", "share", "restaurant", "gratuity", "divide", "check", "tip calculator", "split the check",
+  "how much to tip",
+]
 kind = "useful"
 group = "everyday"
 view = "form"
@@ -3409,7 +3751,8 @@ as_you_type = true
 [[action.operations.input]]
 name = "bill"
 label = "Bill"
-accepts = { kind = "decimal" }
+about = "Such as 47.35"
+accepts = { kind = "text", longest = 40 }
 
 [[action.operations.input]]
 name = "people"
@@ -3428,14 +3771,14 @@ default = "0%"
 name = "before_tax"
 label = "Amount before tax"
 about = "Set it to work out the tip without the tax"
-accepts = { kind = "decimal" }
+accepts = { kind = "text", longest = 40 }
 optional = true
 
 [[action.operations.input]]
 name = "currency"
 label = "Currency"
 about = "A currency code such as JPY. Empty means the currency of this region"
-accepts = { kind = "text", longest = 3 }
+accepts = { kind = "text", longest = 40 }
 optional = true
 
 [[action]]
@@ -3443,10 +3786,15 @@ number = 64
 id = "read-text-aloud"
 title = "Read text aloud"
 does = "Speaks your text with a voice on this computer. Pause or stop anytime"
-keywords = ["speak", "voice", "say", "listen", "text to speech", "narrate"]
+enter = "Read aloud"
+icon = "audio-lines"
+keywords = [
+  "speak", "voice", "say", "listen", "text to speech", "narrate", "tts", "read this to me",
+  "read out loud", "speak text",
+]
 kind = "useful"
 group = "everyday"
-view = "own"
+view = "form"
 reach = "here"
 platforms = ["macos", "windows"]
 
@@ -3463,7 +3811,7 @@ permissions = [
 ]
 ai = "always-asks"
 ai_description = "Reads a text aloud with a voice of this computer."
-timeout_ms = 86400000
+timeout_ms = 30000
 state = "planned"
 
 [[action.operations.input]]
@@ -3508,7 +3856,12 @@ number = 65
 id = "make-a-qr-code"
 title = "Make a QR code"
 does = "Turns text or a link into a code you can save as PNG or SVG"
-keywords = ["barcode", "link to phone", "scan", "2d code", "share a link"]
+enter = "Make"
+icon = "qr-code"
+keywords = [
+  "barcode", "link to phone", "2d code", "share a link", "qr code generator",
+  "create qr code", "qr generator",
+]
 kind = "useful"
 group = "everyday"
 view = "form"
@@ -3598,7 +3951,12 @@ number = 66
 id = "read-a-qr-code-on-the-screen"
 title = "Read a QR code on the screen"
 does = "Shows the contents of each code and never opens links by itself"
-keywords = ["scan", "barcode", "decode", "wifi code", "camera"]
+enter = "Read"
+icon = "scan-qr-code"
+keywords = [
+  "scan", "barcode", "decode", "wifi code", "camera", "scan qr code", "qr scanner", "qr reader",
+  "open qr code",
+]
 kind = "useful"
 group = "everyday"
 view = "result"
@@ -3629,7 +3987,7 @@ permissions = [
   { permission = "screen-recording" }, { permission = "accessibility", optional = true },
 ]
 output = { text = true, values = ["codes"] }
-timeout_ms = 600000
+timeout_ms = 30000
 state = "planned"
 launcher = "hides-first"
 
@@ -3652,7 +4010,12 @@ number = 67
 id = "pick-a-color-from-the-screen"
 title = "Pick a color from the screen"
 does = "Shows the color you click in your preferred format, ready to copy"
-keywords = ["eyedropper", "color picker", "hex", "magnifier", "pixel"]
+enter = "Pick"
+icon = "pipette"
+keywords = [
+  "eyedropper", "color picker", "hex", "magnifier", "pixel", "screen color", "color dropper",
+  "what color is this",
+]
 kind = "useful"
 group = "everyday"
 view = "result"
@@ -3663,32 +4026,38 @@ platforms = ["macos", "windows"]
 [[action.operations]]
 id = "pick"
 risk = "read"
-reads = ["screen"]
+reads = ["screen", "saved"]
 permissions = [
   { permission = "screen-recording" }, { permission = "accessibility", optional = true },
 ]
 output = { text = true, values = ["in_srgb"] }
-timeout_ms = 600000
+timeout_ms = 30000
 state = "planned"
 launcher = "hides-first"
 
 [[action.operations.input]]
 name = "format"
 label = "Format"
+about = "Empty means the one that is chosen in Settings"
 accepts = { kind = "choice", options = [
   { value = "hex", title = "Hex" },
   { value = "rgb", title = "RGB" },
   { value = "hsl", title = "HSL" },
   { value = "oklch", title = "OKLCH" },
 ] }
-default = "hex"
+optional = true
 
 [[action]]
 number = 68
 id = "copy-text-from-the-screen"
 title = "Copy text from the screen"
 does = "Drag over an area, check the text it finds, then copy it"
-keywords = ["ocr", "text recognition", "screenshot", "image to text", "grab text"]
+enter = "Pick an area"
+icon = "scan-text"
+keywords = [
+  "ocr", "text recognition", "screenshot", "image to text", "grab text", "copy text from image",
+  "extract text from image", "text from screenshot", "screenshot text",
+]
 kind = "useful"
 group = "everyday"
 view = "result"
@@ -3704,7 +4073,7 @@ permissions = [
   { permission = "screen-recording" }, { permission = "accessibility", optional = true },
 ]
 output = { text = true }
-timeout_ms = 600000
+timeout_ms = 30000
 state = "planned"
 launcher = "hides-first"
 
@@ -3713,7 +4082,12 @@ number = 69
 id = "generate-a-password"
 title = "Generate a password"
 does = "Makes random characters or words and shows their strength"
-keywords = ["passphrase", "random", "secure", "strong", "secret"]
+enter = "Generate"
+icon = "key"
+keywords = [
+  "passphrase", "random", "secure", "strong", "secret", "password generator", "new password",
+  "random password", "strong password",
+]
 kind = "useful"
 group = "everyday"
 view = "form"
@@ -3800,7 +4174,12 @@ number = 70
 id = "check-the-weather"
 title = "Check the weather"
 does = "Shows a current estimate and a 7-day forecast for a place you type"
-keywords = ["forecast", "rain", "temperature", "sun", "snow", "wind"]
+enter = "Look up"
+icon = "cloud-sun"
+keywords = [
+  "forecast", "rain", "temperature", "sun", "snow", "wind", "will it rain", "weather today",
+  "weather tomorrow", "how cold is it", "how hot is it",
+]
 kind = "useful"
 group = "everyday"
 view = "form"
@@ -3884,7 +4263,9 @@ number = 71
 id = "flip-a-coin"
 title = "Flip a coin"
 does = "Heads or tails, with a running count that proves nothing"
-keywords = ["heads or tails", "toss", "decide", "random"]
+enter = "Flip"
+icon = "circle-dollar-sign"
+keywords = ["heads or tails", "toss", "decide", "random", "coin toss", "coin flip"]
 kind = "funny"
 group = "games"
 view = "result"
@@ -3906,7 +4287,11 @@ number = 72
 id = "roll-dice"
 title = "Roll dice"
 does = "Accepts \"3d6+2\" and shows each die"
-keywords = ["die", "d20", "d6", "random number", "tabletop"]
+enter = "Roll"
+icon = "dices"
+keywords = [
+  "die", "d20", "d6", "random number", "tabletop", "roll a die", "dice roller", "throw dice",
+]
 kind = "funny"
 group = "games"
 view = "form"
@@ -3935,7 +4320,12 @@ number = 73
 id = "ask-the-oracle"
 title = "Ask the oracle"
 does = "Answers yes-or-no questions with unearned confidence"
-keywords = ["fortune", "yes or no", "prediction", "future", "crystal ball"]
+enter = "Ask"
+icon = "sparkles"
+keywords = [
+  "fortune", "yes or no", "prediction", "future", "crystal ball", "fortune teller",
+  "tell my future",
+]
 kind = "funny"
 group = "games"
 view = "form"
@@ -3962,7 +4352,12 @@ number = 74
 id = "pick-for-me"
 title = "Pick for me"
 does = "Chooses from a list you type or save, with one regret-fueled retry"
-keywords = ["choose", "decide", "random", "raffle", "what to eat", "draw"]
+enter = "Pick"
+icon = "shuffle"
+keywords = [
+  "choose", "decide", "random", "raffle", "what to eat", "draw", "random choice", "choose for me",
+  "random picker", "where to eat",
+]
 kind = "funny"
 group = "games"
 view = "form"
@@ -4055,6 +4450,32 @@ accepts = { kind = "text", longest = 100 }
 optional = true
 
 [[action.operations]]
+id = "rename-item"
+title = "Rename this item"
+risk = "change"
+reads = ["saved"]
+timeout_ms = 5000
+state = "planned"
+unlisted = true
+
+[[action.operations.input]]
+name = "list"
+label = "List"
+about = "The id of a saved list"
+accepts = { kind = "text", longest = 100 }
+
+[[action.operations.input]]
+name = "item"
+label = "Item"
+about = "Its id in the list, which stays, so that its earlier picks still count"
+accepts = { kind = "text", longest = 100 }
+
+[[action.operations.input]]
+name = "name"
+label = "New words"
+accepts = { kind = "text", longest = 4000 }
+
+[[action.operations]]
 id = "delete-list"
 title = "Delete this list"
 risk = "change"
@@ -4095,7 +4516,9 @@ number = 75
 id = "play-rock-paper-scissors"
 title = "Play rock, paper, scissors"
 does = "Plays best of three, picks before you do, and never peeks"
-keywords = ["rps", "hand game", "best of three"]
+enter = "Play"
+icon = "scissors"
+keywords = ["rps", "hand game", "best of three", "rock paper scissors"]
 kind = "funny"
 group = "games"
 view = "own"
@@ -4130,7 +4553,9 @@ number = 76
 id = "look-after-a-desk-plant"
 title = "Look after a desk plant"
 does = "A small drawn plant that grows when watered and sulks when forgotten"
-keywords = ["water", "grow", "seed", "gardening", "pet"]
+enter = "Look"
+icon = "sprout"
+keywords = ["water", "grow", "seed", "gardening", "pet", "water my plant", "flower"]
 kind = "funny"
 group = "games"
 view = "own"
@@ -4175,7 +4600,9 @@ number = 77
 id = "guess-the-number"
 title = "Guess the number"
 does = "Picks from 1 to 100, with higher or lower hints that get more judgmental"
-keywords = ["higher or lower", "number game", "1 to 100"]
+enter = "Play"
+icon = "target"
+keywords = ["higher or lower", "number game", "1 to 100", "guessing game"]
 kind = "funny"
 group = "games"
 view = "own"
@@ -4215,7 +4642,11 @@ number = 78
 id = "test-my-reaction-time"
 title = "Test my reaction time"
 does = "Times five tries in milliseconds, and your screen shares the blame"
-keywords = ["reflex", "speed", "milliseconds", "fast"]
+enter = "Start"
+icon = "zap"
+keywords = [
+  "reflex", "speed", "milliseconds", "fast", "reaction test", "reflex test", "reaction speed",
+]
 kind = "funny"
 group = "games"
 view = "own"
@@ -4248,7 +4679,9 @@ number = 79
 id = "test-my-typing-speed"
 title = "Test my typing speed"
 does = "Type dignified nonsense for 30 seconds to get words per minute and accuracy"
-keywords = ["wpm", "words per minute", "keyboard", "touch typing"]
+enter = "Start"
+icon = "keyboard"
+keywords = ["wpm", "words per minute", "keyboard", "touch typing", "typing test", "type faster"]
 kind = "funny"
 group = "games"
 view = "own"
@@ -4281,7 +4714,9 @@ number = 80
 id = "settle-an-argument"
 title = "Settle an argument"
 does = "Takes two names and issues a formal ruling at random, with no appeals"
-keywords = ["judge", "dispute", "decide", "verdict", "referee"]
+enter = "Settle"
+icon = "gavel"
+keywords = ["judge", "dispute", "decide", "verdict", "referee", "who is right", "tie breaker"]
 kind = "funny"
 group = "games"
 view = "form"
@@ -4314,7 +4749,12 @@ number = 81
 id = "invent-a-meeting-excuse"
 title = "Invent a meeting excuse"
 does = "Choose believable, doubtful, or outrageous"
-keywords = ["skip a meeting", "apology", "decline", "cannot attend", "running late"]
+enter = "Invent"
+icon = "message-circle-off"
+keywords = [
+  "skip a meeting", "apology", "decline", "cannot attend", "running late", "excuse generator",
+  "get out of a meeting",
+]
 kind = "funny"
 group = "office"
 view = "form"
@@ -4347,7 +4787,9 @@ number = 82
 id = "give-myself-a-promotion"
 title = "Give myself a promotion"
 does = "Each press makes your job title longer and grander, until it collapses"
-keywords = ["job title", "career", "senior", "boss"]
+enter = "Promote"
+icon = "trending-up"
+keywords = ["job title", "career", "senior", "boss", "new job title", "pay raise"]
 kind = "funny"
 group = "office"
 view = "form"
@@ -4375,7 +4817,12 @@ number = 83
 id = "translate-to-office-speak"
 title = "Translate to office speak"
 does = "Swaps blunt phrases for office ones. \"No\" becomes a paragraph about capacity"
-keywords = ["jargon", "corporate", "buzzwords", "business english", "polite"]
+enter = "Translate"
+icon = "briefcase"
+keywords = [
+  "jargon", "corporate", "buzzwords", "business english", "polite", "corporate speak",
+  "business speak",
+]
 kind = "funny"
 group = "office"
 view = "form"
@@ -4407,7 +4854,11 @@ number = 84
 id = "price-this-meeting"
 title = "Price this meeting"
 does = "Enter people and their average hourly rate, then watch the cost climb"
-keywords = ["meeting cost", "money", "salary", "expensive"]
+enter = "Price"
+icon = "coins"
+keywords = [
+  "meeting cost", "money", "salary", "expensive", "meeting cost calculator", "cost of a meeting",
+]
 kind = "funny"
 group = "office"
 view = "form"
@@ -4441,7 +4892,7 @@ accepts = { kind = "text", longest = 40 }
 name = "currency"
 label = "Currency"
 about = "A currency code such as EUR. Empty means the currency of this region"
-accepts = { kind = "text", longest = 3 }
+accepts = { kind = "text", longest = 40 }
 optional = true
 
 [[action.operations]]
@@ -4467,7 +4918,12 @@ number = 85
 id = "estimate-a-project-honestly"
 title = "Estimate a project honestly"
 does = "Multiplies your estimate by pi and rounds up to a whole number"
-keywords = ["estimation", "deadline", "planning", "pi", "how long"]
+enter = "Estimate"
+icon = "pi"
+keywords = [
+  "estimation", "deadline", "planning", "pi", "how long", "how long will it take",
+  "project estimate",
+]
 kind = "funny"
 group = "office"
 view = "form"
@@ -4496,7 +4952,12 @@ number = 86
 id = "assign-blame"
 title = "Assign blame"
 does = "Picks a culprit, such as time zones, caching, or the printer"
-keywords = ["culprit", "whose fault", "scapegoat", "excuse", "who did it"]
+enter = "Assign"
+icon = "pointer"
+keywords = [
+  "culprit", "whose fault", "scapegoat", "excuse", "who did it", "who broke it",
+  "it is not my fault",
+]
 kind = "funny"
 group = "office"
 view = "result"
@@ -4518,7 +4979,11 @@ number = 87
 id = "write-an-honest-commit-message"
 title = "Write an honest commit message"
 does = "Offers confessions like \"Remove the clever part\". It does not read your code"
-keywords = ["confession", "changelog", "version control", "repository"]
+enter = "Write"
+icon = "git-commit-horizontal"
+keywords = [
+  "confession", "changelog", "version control", "repository", "funny commit message", "git commit",
+]
 kind = "funny"
 group = "office"
 view = "result"
@@ -4540,7 +5005,9 @@ number = 88
 id = "play-meeting-bingo"
 title = "Play meeting bingo"
 does = "Deals a five-by-five card of office phrases to mark as you hear them"
-keywords = ["buzzword", "card", "office", "conference call"]
+enter = "Play"
+icon = "grid-3x3"
+keywords = ["buzzword", "card", "office", "conference call", "buzzword bingo", "bingo card"]
 kind = "funny"
 group = "office"
 view = "own"
@@ -4584,7 +5051,12 @@ number = 89
 id = "look-busy"
 title = "Look busy"
 does = "Shows a very serious progress screen that measures nothing"
-keywords = ["progress bar", "pretend to work", "loading", "fake work", "boss"]
+enter = "Look busy"
+icon = "loader"
+keywords = [
+  "progress bar", "pretend to work", "loading", "fake work", "boss", "fake progress bar",
+  "fake loading screen", "appear busy",
+]
 kind = "funny"
 group = "office"
 view = "own"
@@ -4602,7 +5074,9 @@ number = 90
 id = "resign-from-something-small"
 title = "Resign from something small"
 does = "Writes a formal letter to a printer, a spreadsheet, or anything you type"
-keywords = ["resignation letter", "quit", "formal letter", "farewell"]
+enter = "Write"
+icon = "door-open"
+keywords = ["resignation letter", "quit", "formal letter", "farewell", "i quit", "quit my job"]
 kind = "funny"
 group = "office"
 view = "form"
@@ -4639,7 +5113,11 @@ number = 91
 id = "make-text-sarcastic"
 title = "Make text sarcastic"
 does = "Alternates small and capital letters, lIkE tHiS"
-keywords = ["mocking text", "alternating caps", "mixed case", "mock"]
+enter = "Change"
+icon = "case-upper"
+keywords = [
+  "mocking text", "alternating caps", "mixed case", "mock", "sarcasm", "alternating letters",
+]
 kind = "funny"
 group = "silly"
 view = "form"
@@ -4671,7 +5149,9 @@ number = 92
 id = "flip-text-upside-down"
 title = "Flip text upside down"
 does = "Swaps in look-alike letters and reverses them, so it reads upside down"
-keywords = ["mirror", "reverse", "rotate", "upside-down letters"]
+enter = "Flip"
+icon = "flip-vertical-2"
+keywords = ["mirror", "reverse", "rotate", "upside-down letters", "mirror text"]
 kind = "funny"
 group = "silly"
 view = "form"
@@ -4704,7 +5184,12 @@ number = 93
 id = "rewrite-as-a-pirate"
 title = "Rewrite as a pirate"
 does = "Swaps everyday words for pirate ones, such as friend for matey"
-keywords = ["ahoy", "matey", "arr", "translate", "sea"]
+enter = "Rewrite"
+icon = "anchor"
+keywords = [
+  "ahoy", "matey", "arr", "translate", "sea", "talk like a pirate", "pirate translator",
+  "pirate speak",
+]
 kind = "funny"
 group = "silly"
 view = "form"
@@ -4736,7 +5221,12 @@ number = 94
 id = "translate-to-or-from-morse-code"
 title = "Translate to or from Morse code"
 does = "Uses International Morse code, with optional beeps"
-keywords = ["dots and dashes", "sos", "telegraph", "beep", "signal"]
+enter = "Translate"
+icon = "radio"
+keywords = [
+  "dots and dashes", "sos", "telegraph", "beep", "signal", "morse code translator",
+  "morse translator",
+]
 kind = "funny"
 group = "silly"
 view = "form"
@@ -4803,7 +5293,11 @@ number = 95
 id = "curse-this-text"
 title = "Curse this text"
 does = "Adds stacked accents until it looks haunted"
-keywords = ["glitch text", "creepy", "haunted", "accents", "spooky", "corrupted"]
+enter = "Curse"
+icon = "skull"
+keywords = [
+  "glitch text", "creepy", "haunted", "accents", "spooky", "corrupted", "cursed text", "scary text",
+]
 kind = "funny"
 group = "silly"
 view = "form"
@@ -4844,7 +5338,11 @@ number = 96
 id = "ask-the-rubber-duck"
 title = "Ask the rubber duck"
 does = "The duck asks debugging questions until you solve it. It takes the credit"
-keywords = ["debug", "stuck", "problem", "talk it through", "bug"]
+enter = "Ask"
+icon = "bird"
+keywords = [
+  "debug", "stuck", "problem", "talk it through", "bug", "debugging help", "stuck on a bug",
+]
 kind = "funny"
 group = "silly"
 view = "own"
@@ -4885,7 +5383,11 @@ number = 97
 id = "hold-a-tiny-parade"
 title = "Hold a tiny parade"
 does = "Sends small marching shapes across the screen for three seconds"
-keywords = ["celebrate", "confetti", "party", "hooray", "congratulations"]
+enter = "Start"
+icon = "party-popper"
+keywords = [
+  "celebrate", "confetti", "party", "hooray", "congratulations", "celebration", "well done",
+]
 kind = "funny"
 group = "silly"
 view = "overlay"
@@ -4906,7 +5408,9 @@ number = 98
 id = "race-a-glacier"
 title = "Race a glacier"
 does = "A small glacier crosses the screen in one hour. Finish your task first"
-keywords = ["ice", "slow", "one hour", "countdown", "motivation"]
+enter = "Start"
+icon = "mountain-snow"
+keywords = ["ice", "slow", "one hour", "countdown", "motivation", "hour timer", "race against time"]
 kind = "funny"
 group = "silly"
 view = "overlay"
@@ -4926,7 +5430,12 @@ number = 99
 id = "play-a-tiny-trombone"
 title = "Play a tiny trombone"
 does = "Plays a short, sad tune for minor disasters"
-keywords = ["sad trombone", "fail", "sound effect", "oh no", "disappointed", "music"]
+enter = "Play"
+icon = "music"
+keywords = [
+  "sad trombone", "fail", "sound effect", "oh no", "disappointed", "music", "wah wah", "fail sound",
+  "sad music",
+]
 kind = "funny"
 group = "silly"
 view = "none"
@@ -4947,7 +5456,9 @@ number = 100
 id = "do-nothing"
 title = "Do nothing"
 does = "Does nothing, then reports that it worked"
-keywords = ["idle", "rest", "break", "pause"]
+enter = "Do nothing"
+icon = "circle-dashed"
+keywords = ["idle", "rest", "break", "pause", "take a break", "relax"]
 kind = "funny"
 group = "silly"
 view = "result"

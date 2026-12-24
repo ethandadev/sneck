@@ -12,6 +12,8 @@ number = 5
 id = "send-a-word"
 title = "Send a word"
 does = "Sends one word to a dictionary"
+enter = "Send"
+icon = "send"
 kind = "useful"
 group = "text"
 view = "form"
@@ -85,6 +87,18 @@ fn each_mistake_is_named() {
             "\"  \"",
             "does is empty",
         ),
+        ("enter = \"Send\"", "enter = \"\"", "enter is empty"),
+        (
+            "enter = \"Send\"",
+            "enter = { macos = \"Send\", windows = \"Send it off now\" }",
+            "enter is over",
+        ),
+        ("icon = \"send\"", "icon = \"\"", "no name of a Lucide icon"),
+        (
+            "icon = \"send\"",
+            "icon = \"send.svg\"",
+            "no name of a Lucide icon",
+        ),
         // Only one of the two systems has the mistake.
         (
             "\"Send a word\"",
@@ -120,6 +134,21 @@ fn each_mistake_is_named() {
             count,
             "{ kind = \"choice\", options = [] }",
             "nothing to choose from",
+        ),
+        (
+            count,
+            "{ kind = \"choice\", options = [{ value = \" \", title = \"One\" }] }",
+            "a choice without a value",
+        ),
+        (
+            count,
+            "{ kind = \"choice\", options = [{ value = \"one\", title = \"\" }] }",
+            "no title to show for one",
+        ),
+        (
+            count,
+            "{ kind = \"choice\", options = [{ value = \"one\", title = \"One\" }, { value = \"one\", title = \"Two\" }] }",
+            "two choices are called one",
         ),
         ("\"Send a word\"", "\"Send a word; quickly\"", "semicolon"),
         (
@@ -182,6 +211,11 @@ fn each_mistake_is_named() {
             "run as you type",
         ),
         ("timeout_ms = 1000", "timeout_ms = 0", "timeout_ms is 0"),
+        (
+            "timeout_ms = 1000",
+            "timeout_ms = 3600001",
+            "waiting for the person does not count",
+        ),
         (
             "group = \"text\"",
             "group = \"text\"\nundo = true",

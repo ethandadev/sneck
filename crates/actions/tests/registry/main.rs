@@ -10,8 +10,10 @@
 )]
 
 mod mistakes;
+mod operations;
 mod reads;
 mod rules;
+mod searches;
 mod words;
 
 use rules::{Milestone, Registry};

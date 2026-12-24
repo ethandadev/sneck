@@ -2,10 +2,11 @@
 
 use sneck_contracts::action::Outcome;
 use sneck_contracts::action::{
-    ActionHandlers, ActionKind, AiUse, FillFrom, Group, LinkKind, OfInput, Reach, ReadSource, Risk,
-    SendsHost, SendsTo, State, calculate,
+    ActionHandlers, ActionKind, ActionSpec, AiUse, FieldKind, FillFrom, Group, LauncherWindow,
+    LinkKind, OfInput, OperationSpec, Reach, ReadSource, Risk, SendsHost, SendsTo, State, ViewKind,
+    calculate,
 };
-use sneck_contracts::names::{ActionId, FieldName, HostName, OperationId};
+use sneck_contracts::names::{ActionId, FieldName, HostName};
 use sneck_contracts::system::{PerSystem, System};
 
 use crate::rules::{Milestone, Registry};
@@ -22,6 +23,12 @@ fn finds(fault: &str, mistake: impl FnOnce(&mut Registry)) {
 
 fn same(text: &str) -> PerSystem<String> {
     PerSystem::Same(text.to_owned())
+}
+
+fn operation<'a>(all: &'a mut Registry, number: u16, id: &str) -> &'a mut OperationSpec {
+    let mut operations = all.action(number).operations.iter_mut();
+    let found = operations.find(|operation| operation.id.as_str() == id);
+    found.unwrap_or_else(|| panic!("{number} has no {id}"))
 }
 
 fn does_nothing() -> impl sneck_contracts::action::Handler {
@@ -67,24 +74,52 @@ fn names() {
     finds("does not run on both systems", |all| {
         all.action(27).platforms = vec![System::Macos];
     });
-    finds("33 empty-the-trash-or-recycle-bin: only 33 and 40", |all| {
-        all.action(33).title = same("Empty it");
-    });
-    finds("Restart Finder has the word of another system", |all| {
-        all.action(40).title = PerSystem::Each {
-            macos: "Restart File Explorer".to_owned(),
-            windows: "Restart Finder".to_owned(),
-        };
-    });
-    finds(
-        "Restart File Explorer has the word of another system",
-        |all| {
-            all.action(40).title = PerSystem::Each {
-                macos: "Restart File Explorer".to_owned(),
-                windows: "Restart Finder".to_owned(),
-            };
+    for wrong in [
+        same("Empty it"),
+        PerSystem::Each {
+            macos: "Empty the Recycle Bin".to_owned(),
+            windows: "Empty the Trash".to_owned(),
         },
-    );
+    ] {
+        finds("33 empty-the-trash-or-recycle-bin: its title", |all| {
+            all.action(33).title = wrong
+        });
+    }
+}
+
+/// The words on a button or in a list, and what happens then.
+#[test]
+fn words_that_say_something_else() {
+    finds("27 lock-the-screen: its title is not", |all| {
+        let sleep = all.action(28).title.clone();
+        let lock = std::mem::replace(&mut all.action(27).title, sleep);
+        all.action(28).title = lock;
+    });
+    finds("describes it in other words", |all| {
+        all.action(33).does = same("You can bring everything back later");
+    });
+    finds("only operations.txt has \"quit \"Quit this app\"", |all| {
+        let force = operation(all, 35, "force-quit").title.take();
+        let quit = std::mem::replace(&mut operation(all, 35, "quit").title, force);
+        operation(all, 35, "force-quit").title = quit;
+    });
+    finds("another button has the words of eject-all", |all| {
+        operation(all, 34, "eject-all").title = Some(same("Eject this drive"));
+    });
+    finds("change/style calls upper Lower case", |all| {
+        let style = &mut all.action(1).operations[0].input[1];
+        let FieldKind::Choice { options } = &mut style.accepts else {
+            panic!("it is a choice");
+        };
+        options[0].title = "Lower case".to_owned();
+    });
+    finds("change/style has two choices called Lower case", |all| {
+        let style = &mut all.action(1).operations[0].input[1];
+        let FieldKind::Choice { options } = &mut style.accepts else {
+            panic!("it is a choice");
+        };
+        options[2].title = "Lower case".to_owned();
+    });
 }
 
 #[test]
@@ -181,7 +216,8 @@ fn copy_in_the_file() {
 fn uk_spelling() {
     let refused = "colour Favourites neighbour behaviour armoury organise recognised \
         customisation analyse centre kilometres centred cancelled travelling labelled modelling \
-        licence catalogue grey programme whilst fulfil";
+        licence catalogue grey programme whilst fulfil unlabelled calibre judgements defences \
+        enrolment artefacts";
     for word in refused.split_whitespace() {
         assert!(!crate::words::faults(word).is_empty(), "{word}");
     }
@@ -195,7 +231,7 @@ fn uk_spelling() {
 
 #[test]
 fn banned_names() {
-    let refused = "Pomodoro timer|Magic 8 Ball|a TypeRacer|zalgo|Spongebob|Dice ware|\
+    let refused = "Pomodoro timer|Magic 8 Ball|magic eight ball|a TypeRacer|zalgo|Spongebob|Dice ware|\
         What the commit|raycast|Vicinae|Open Ray|SuperCmd|Power Toys";
     for name in refused.split('|') {
         let faults = crate::words::faults(name);
@@ -236,17 +272,10 @@ fn plans_and_milestones() {
     finds("1 change-case: it has no file in spec/", |all| {
         all.plans.remove(&1);
     });
-    finds("57 actions are due in milestone First", |all| {
-        all.plans.get_mut(&1).unwrap().milestone = Milestone::SecondA;
-    });
-    finds("10 actions are due in milestone SecondA", |all| {
-        all.plans.get_mut(&1).unwrap().milestone = Milestone::SecondA;
-    });
-    finds("16 actions are due in milestone SecondB", |all| {
-        all.plans.get_mut(&64).unwrap().milestone = Milestone::SecondC;
-    });
-    finds("17 actions are due in milestone SecondC", |all| {
-        all.plans.get_mut(&64).unwrap().milestone = Milestone::SecondC;
+    // The numbers of actions for each milestone stay the same here.
+    finds("61 convert-units: it is due in milestone First", |all| {
+        all.plans.get_mut(&61).unwrap().milestone = Milestone::SecondA;
+        all.plans.get_mut(&62).unwrap().milestone = Milestone::First;
     });
 }
 
@@ -327,105 +356,162 @@ fn code_that_clippy_does_not_see() {
     assert_eq!(fine.faults(), Vec::<String>::new());
 }
 
+/// Each operation without its line, and a line without its operation.
 #[test]
-fn risks() {
-    finds("empty is Change but has to be Destroy", |all| {
-        all.action(33).operations[0].risk = Risk::Change;
+fn operations_that_vanish_or_appear() {
+    for (number, id) in [
+        (26, "stop"),
+        (35, "force-quit"),
+        (51, "list"),
+        (65, "undo-save"),
+    ] {
+        finds(&format!("only operations.txt has \"{id} "), |all| {
+            all.action(number)
+                .operations
+                .retain(|one| one.id.as_str() != id);
+        });
+    }
+    finds("only the catalog has \"lap ", |all| {
+        let lap = operation(all, 52, "lap").clone();
+        all.action(53).operations.push(lap);
     });
-    finds("quit is Read but has to be Change", |all| {
-        all.action(35).operations[1].risk = Risk::Read;
+    // Enter would reset it.
+    finds(
+        "52 start-a-stopwatch: its operations have another order",
+        |all| {
+            all.action(52).operations.rotate_right(2);
+        },
+    );
+}
+
+/// Whatever one of them may do, `operations.txt` says it.
+#[test]
+fn rights() {
+    type Change = fn(&mut OperationSpec);
+    let changes: &[(u16, &str, Change)] = &[
+        (33, "empty", |it| it.risk = Risk::Change),
+        (35, "quit", |it| it.risk = Risk::Read),
+        (71, "flip", |it| it.risk = Risk::Change),
+        // Not offered, offered, and asked for each time.
+        (35, "force-quit", |it| it.ai = AiUse::AlwaysAsks),
+        (71, "flip", |it| it.ai = AiUse::No),
+        (37, "show", |it| it.ai = AiUse::Offered),
+        (6, "paste", |it| it.launcher = LauncherWindow::Stays),
+        (51, "stop", |it| it.unlisted = true),
+        (6, "paste", |it| it.reads.push(ReadSource::Selection)),
+        (48, "find", |it| it.reads = vec![ReadSource::Files]),
+        (59, "export", |it| _ = it.reads.pop()),
+        (1, "change", |it| it.input[0].fill_from.clear()),
+        (41, "create", |it| it.input[1].fill_from.clear()),
+        (70, "look-up", |it| it.sends_to[1].inputs.clear()),
+        (62, "convert", |it| {
+            it.sends_to[0].inputs = vec![FieldName::fixed("amount")];
+        }),
+        (62, "convert", |it| it.sends_to.clear()),
+        (27, "lock", |it| it.opens = vec![LinkKind::Mail]),
+        (29, "switch", |it| it.permissions.clear()),
+        (31, "restart", |it| it.permissions.clear()),
+        (33, "empty", |it| it.permissions.clear()),
+        (51, "undo-stop", |it| it.permissions.clear()),
+        (68, "read", |it| it.permissions[0].optional = true),
+        (47, "merge", |it| _ = it.output.values.pop()),
+        (69, "generate", |it| it.output.secret = false),
+    ];
+    for (number, id, change) in changes {
+        finds(&format!("only operations.txt has \"{id}"), |all| {
+            change(operation(all, *number, id));
+        });
+    }
+    let named = |host| SendsTo {
+        host: SendsHost::Named(HostName::fixed(host)),
+        inputs: Vec::new(),
+    };
+    finds("sends nothing typed to example.com", |all| {
+        operation(all, 1, "change").sends_to = vec![named("example.com")];
     });
-    finds("undo-clean is Read but has to be Change", |all| {
-        all.action(42).operations[1].risk = Risk::Read;
+    finds("sends text to the host in text", |all| {
+        let of_input = FieldName::fixed("text");
+        operation(all, 1, "change").sends_to = vec![SendsTo {
+            host: SendsHost::OfInput(OfInput {
+                of_input: of_input.clone(),
+            }),
+            inputs: vec![of_input],
+        }];
     });
-    finds("flip is Change but has to be Read", |all| {
-        all.action(71).operations[0].risk = Risk::Change;
-    });
-    // One that nobody has put into the table yet.
-    finds("wipe is Destroy but has to be Read", |all| {
-        let operations = &mut all.action(49).operations;
-        operations[1].id = OperationId::fixed("wipe");
-        operations[1].risk = Risk::Destroy;
-    });
+}
+
+#[test]
+fn views_and_reach() {
+    type Change = fn(&mut ActionSpec);
+    let changes: &[(u16, &str, Change)] = &[
+        (27, "27 lock-the-screen: none", |it| {
+            it.view = ViewKind::Overlay
+        }),
+        (71, "71 flip-a-coin: result", |it| it.reach = Reach::None),
+        (100, "100 do-nothing: result", |it| it.reach = Reach::Here),
+    ];
+    for (number, start, change) in changes {
+        finds(&format!("only operations.txt has \"{start}"), |all| {
+            change(all.action(*number));
+        });
+    }
+    finds(
+        "reach is Here, but the first operation reaches Computer",
+        |all| {
+            all.action(27).reach = Reach::Here;
+        },
+    );
+}
+
+#[test]
+fn undo() {
     finds("undo-clean is listed", |all| {
-        all.action(42).operations[1].unlisted = false;
+        operation(all, 42, "undo-clean").unlisted = false;
     });
     finds("undo does not say", |all| all.action(42).undo = false);
     finds("undo does not say", |all| all.action(27).undo = true);
 }
 
-fn to(host: SendsHost) -> SendsTo {
-    let inputs = Vec::new();
-    SendsTo { host, inputs }
-}
-
-#[test]
-fn network() {
-    let named = |host| to(SendsHost::Named(HostName::fixed(host)));
-    finds("it contacts {\"example.com\"} and not []", |all| {
-        all.action(1).operations[0].sends_to = vec![named("example.com")];
-    });
-    finds("70 check-the-weather: it contacts", |all| {
-        all.action(70).operations[1]
-            .sends_to
-            .push(named("example.com"));
-    });
-    finds("62 convert-currency: it contacts {} and not", |all| {
-        all.action(62).operations[0].sends_to.clear();
-    });
-    let of_input = FieldName::fixed("text");
-    finds("change opens a link", |all| {
-        let place = to(SendsHost::OfInput(OfInput { of_input }));
-        all.action(1).operations[0].sends_to = vec![place];
-    });
-    finds("lock opens another app with a link", |all| {
-        all.action(27).operations[0].opens = vec![LinkKind::Mail];
-    });
-}
-
 #[test]
 fn ai() {
-    finds(
-        "68 copy-text-from-the-screen: it is offered to the AI",
-        |all| {
-            let read = &mut all.action(68).operations[0];
-            read.ai = AiUse::AlwaysAsks;
-            read.ai_description = Some("Reads the screen.".to_owned());
-        },
-    );
-    finds("71 flip-a-coin: it is not offered to the AI", |all| {
-        let flip = &mut all.action(71).operations[0];
-        flip.ai = AiUse::No;
-        flip.ai_description = None;
-    });
-    // From the list, from its risk, from what it sends, and one of two operations.
-    for (number, operation) in [
-        (37, "show"),
-        (27, "lock"),
-        (62, "convert"),
-        (16, "hash-file"),
-    ] {
-        finds(&format!("the AI use of {operation} is Offered"), |all| {
-            let mut operations = all.action(number).operations.iter_mut();
-            let found = operations.find(|one| one.id.as_str() == operation);
-            found.unwrap().ai = AiUse::Offered;
+    for (number, id) in [(27, "lock"), (62, "convert")] {
+        finds(&format!("a relaxed rule for reading covers {id}"), |all| {
+            operation(all, number, id).ai = AiUse::Offered;
         });
     }
-    finds("the AI use of flip is AlwaysAsks and not Offered", |all| {
-        all.action(71).operations[0].ai = AiUse::AlwaysAsks;
-    });
     finds("flip: ai_description belongs to", |all| {
-        all.action(71).operations[0].ai_description = None;
+        operation(all, 71, "flip").ai_description = None;
     });
 }
 
 #[test]
 fn inputs_and_permissions() {
-    finds("roll takes the selection or the clipboard", |all| {
-        all.action(72).operations[0].input[0].fill_from = vec![FillFrom::Selection];
+    finds("roll is a joke and looks at something private", |all| {
+        operation(all, 72, "roll").input[0].fill_from = vec![FillFrom::Selection];
     });
-    finds("flip takes the selection or the clipboard", |all| {
-        all.action(71).operations[0].reads = vec![ReadSource::Clipboard];
+    for source in [ReadSource::ClipboardHistory, ReadSource::Processes] {
+        finds("flip is a joke and looks at something private", |all| {
+            operation(all, 71, "flip").reads = vec![source];
+        });
+        finds(
+            "translate is a joke and looks at something private",
+            |all| {
+                operation(all, 83, "translate").reads = vec![source];
+            },
+        );
+    }
+    finds("change takes the clipboard before the selection", |all| {
+        operation(all, 1, "change").input[0].fill_from.reverse();
+    });
+    finds("look-up sends something and runs while you type", |all| {
+        operation(all, 70, "look-up").as_you_type = true;
+    });
+    finds("nobody can type task for start", |all| {
+        all.action(59).operations.remove(0);
+    });
+    finds("nobody can type text for speak", |all| {
+        all.action(64).view = ViewKind::Own;
+        operation(all, 64, "speak").input[0].fill_from.clear();
     });
     let needed = [
         // For the Paste button, because nothing here takes the selection.
@@ -445,32 +531,36 @@ fn inputs_and_permissions() {
 }
 
 #[test]
-fn credits_reach_and_secrets() {
-    finds(
-        "55 convert-time-zones: only the actions with outside sources",
-        |all| {
-            all.action(55).credits.clear();
-        },
-    );
-    finds(
-        "1 change-case: only the actions with outside sources",
-        |all| {
-            all.action(1).credits = vec!["Somebody".to_owned()];
-        },
-    );
-    finds("only action 100 reaches nothing", |all| {
-        all.action(71).reach = Reach::None;
+fn everyday_searches() {
+    finds("disk usage does not find 48", |all| {
+        all.action(48).keywords.clear();
     });
-    finds("only action 100 reaches nothing", |all| {
-        all.action(100).reach = Reach::Here;
+    finds("volume up does not find 30", |all| {
+        let keywords = &mut all.action(30).keywords;
+        keywords.retain(|keyword| !keyword.contains("up"));
     });
-    finds(
-        "reach is Here, but the first operation reaches Computer",
-        |all| {
-            all.action(27).reach = Reach::Here;
-        },
-    );
-    finds("only the password of action 69 is secret", |all| {
-        all.action(69).operations[0].output.secret = false;
+    finds("heic to jpg finds convert-images", |all| {
+        all.action(46).keywords.push("heic".to_owned());
+    });
+}
+
+#[test]
+fn credits_and_limits() {
+    finds("only the actions with outside sources", |all| {
+        all.action(55).credits.clear();
+    });
+    finds("only the actions with outside sources", |all| {
+        all.action(1).credits = vec!["Somebody".to_owned()];
+    });
+    finds("the credits do not name Open-Meteo.com", |all| {
+        all.action(70).credits = vec!["Weather data".to_owned()];
+    });
+    finds("merge has less than a second", |all| {
+        operation(all, 47, "merge").timeout_ms = 1;
+    });
+    finds("a usual password has less than 16 length", |all| {
+        let length = &mut operation(all, 69, "generate").input[1];
+        assert_eq!(length.name.as_str(), "length");
+        length.default = Some(4_u32.into());
     });
 }

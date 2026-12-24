@@ -1,0 +1,300 @@
+# Every operation of the 100 actions in its order, with what it may do. catalog.toml says the same,
+# so no operation appears, disappears or gets another right by accident. A change here is a change
+# of the plan.
+#
+# 30 set-the-volume-or-mute: the view of its first screen, how far Enter reaches
+#   id "Button": risk, use by the AI, marks | fills INPUT from ... | reads ... | sends INPUTS to
+#   HOST | needs PERMISSIONS, with a ? if it works without | returns VALUES
+1 change-case: form, reaches here
+  change: read, offered, as you type | fills text from selection, clipboard | needs accessibility?, clipboard? | returns text
+2 count-words: form, reaches here
+  count: read, offered, as you type | fills text from selection, clipboard | needs accessibility?, clipboard? | returns words, characters, lines, minutes
+3 clean-up-spacing: form, reaches here
+  clean: read, offered, as you type | fills text from selection, clipboard | needs accessibility?, clipboard? | returns text
+4 sort-lines: form, reaches here
+  sort: read, offered, as you type | fills text from selection, clipboard | needs accessibility?, clipboard? | returns text
+5 remove-duplicate-lines: form, reaches here
+  remove: read, offered, as you type | fills text from selection, clipboard | needs accessibility?, clipboard? | returns text, removed
+6 paste-as-plain-text: none, reaches computer
+  paste: change, asks, hides first | reads clipboard, apps | needs accessibility?, clipboard
+7 compare-two-texts: own, reaches here
+  compare: read, asks | reads clipboard-history | needs accessibility?, clipboard? | returns text, added, removed
+8 find-and-replace: form, reaches here
+  replace: read, offered, as you type | fills text from selection, clipboard | needs accessibility?, clipboard? | returns text, matches
+9 extract-links-and-emails: form, reaches here
+  extract: read, offered, as you type | fills text from selection, clipboard | needs accessibility?, clipboard? | returns text, links, emails
+  open "Open this link": change, no AI, unlisted | sends link to the host in link
+10 clean-a-link: form, reaches here
+  clean: read, offered, as you type | fills links from selection, clipboard | needs accessibility?, clipboard? | returns text, removed
+11 format-json: form, reaches here
+  format: read, offered, as you type | fills text from selection, clipboard | needs accessibility?, clipboard? | returns text, warnings
+12 encode-or-decode-base64: form, reaches here
+  convert: read, offered, as you type | fills text from selection, clipboard | needs accessibility?, clipboard? | returns text, bytes
+  save "Save as a file": change, asks | fills folder from front-folder | reads file-names | needs automation-finder?, files-and-folders?
+  undo-save "Remove the saved file": change, no AI, unlisted | reads file-names | needs files-and-folders?
+13 encode-or-decode-a-url: form, reaches here
+  convert: read, offered, as you type | fills text from selection, clipboard | needs accessibility?, clipboard? | returns text
+14 decode-a-jwt: form, reaches here
+  decode: read, asks, as you type | fills token from selection, clipboard | needs accessibility?, clipboard? | returns text, header, claims, expiration
+15 generate-uuids: form, reaches here
+  generate: read, offered | needs accessibility? | returns text
+16 hash-text-or-a-file: form, reaches here
+  hash-text "Hash this text": read, offered, as you type | fills text from selection, clipboard | needs accessibility?, clipboard? | returns text, bytes, matches
+  hash-file "Hash a file": read, asks | fills file from selected-files, clipboard | reads files | needs accessibility?, clipboard?, automation-finder?, files-and-folders? | returns text, bytes, matches
+17 convert-a-timestamp: form, reaches here
+  convert: read, offered, as you type | fills time from selection, clipboard | needs accessibility?, clipboard? | returns text, seconds, milliseconds, local, utc
+18 test-a-regular-expression: form, reaches here
+  test: read, offered, as you type | fills text from selection, clipboard | needs accessibility?, clipboard? | returns matches, stopped
+19 explain-a-cron-schedule: form, reaches here
+  explain: read, offered, as you type | fills schedule from selection, clipboard | needs accessibility?, clipboard? | returns text, runs
+20 convert-a-color: form, reaches here
+  convert: read, offered, as you type | fills color from selection, clipboard | needs accessibility?, clipboard? | returns text, hex, rgb, hsl, oklch, in_srgb
+21 check-color-contrast: form, reaches here
+  check: read, offered, as you type | fills text_color from selection, clipboard | needs accessibility?, clipboard? | returns text, ratio, text_aa, text_aaa, large_text_aa, large_text_aaa, interface_aa
+22 convert-number-bases: form, reaches here
+  convert: read, offered, as you type | fills number from selection, clipboard | needs accessibility?, clipboard? | returns text, binary, octal, decimal, hexadecimal
+23 look-up-an-http-status-code: form, reaches here
+  look-up: read, offered, as you type | fills query from selection, clipboard | needs accessibility?, clipboard? | returns text, codes
+24 find-what-is-using-a-port: form, reaches here
+  find: read, asks | fills port from selection, clipboard | reads processes | needs accessibility?, clipboard? | returns text, processes
+  stop "Stop this process": destroy, asks | reads processes | returns processes
+  force-stop "Force it to stop": destroy, no AI, unlisted | reads processes
+25 convert-json-yaml-or-toml: form, reaches here
+  convert: read, offered, as you type | fills text from selection, clipboard | needs accessibility?, clipboard? | returns text, changes
+26 keep-the-computer-awake: form, reaches computer
+  start: change, asks
+  show "Show how long it stays awake": read, offered | returns awake, until, screen_on
+  stop "Stop keeping it awake": change, asks
+27 lock-the-screen: none, reaches computer
+  lock: change, asks, hides first
+28 put-the-computer-to-sleep: own, reaches computer
+  sleep: change, asks
+29 turn-dark-mode-on-or-off: none, reaches computer
+  switch: change, asks | needs automation-system-events
+  undo-switch "Bring back the earlier mode": change, no AI, unlisted | needs automation-system-events
+30 set-the-volume-or-mute: form, reaches computer
+  set "Set the volume": change, asks | reads computer, saved | returns volume, muted
+  mute "Mute": change, asks | reads computer, saved | returns volume, muted
+  unmute "Unmute": change, asks | reads computer, saved | returns volume, muted
+  undo-volume "Bring back the earlier volume": change, no AI, unlisted | reads computer, saved
+31 restart-shut-down-or-log-out: none, reaches computer
+  restart "Restart": destroy, asks | reads apps | needs automation-login-window
+  shut-down "Shut down": destroy, asks | reads apps | needs automation-login-window
+  log-out "Log out": destroy, asks | reads apps | needs automation-login-window
+32 mute-or-unmute-the-microphone: none, reaches computer
+  switch: change, no AI | reads computer, apps, saved
+  mute "Mute the microphone": change, asks | reads computer, apps, saved | returns live, muted
+  unmute "Unmute the microphone": change, asks | reads computer, apps, saved | returns live, muted
+  undo-mute "Bring back the earlier state": change, no AI, unlisted | reads computer, apps, saved
+33 empty-the-trash-or-recycle-bin: none, reaches computer
+  empty: destroy, asks | reads file-names | needs automation-finder | returns deleted, left
+34 eject-external-drives: own, reaches here
+  list: read, offered | reads computer | returns drives
+  eject "Eject this drive": change, asks | reads computer
+  eject-all "Eject all drives": change, asks | reads computer | returns ejected, not_ejected
+35 quit-an-app: own, reaches here
+  list: read, offered | reads apps | returns apps
+  quit "Quit this app": change, asks | reads apps | returns still_open
+  force-quit "Force quit": destroy, no AI, unlisted | reads apps
+36 quit-all-other-apps: none, reaches computer
+  quit-all: destroy, asks | reads apps | returns closed, still_open
+37 show-computer-details: result, reaches here
+  show: read, asks | reads computer | needs accessibility? | returns text
+38 show-the-busiest-apps: result, reaches here
+  show: read, asks | reads processes, apps | needs accessibility? | returns text
+39 show-network-details: result, reaches here
+  show: read, asks | reads network | needs accessibility? | returns text
+40 restart-finder-or-file-explorer: none, reaches computer
+  restart: destroy, asks | reads apps
+41 create-a-file-here: form, reaches computer
+  create: change, asks | fills folder from front-folder | reads apps, file-names | needs automation-finder?, files-and-folders?
+  undo-create "Remove the new file": change, no AI, unlisted | reads file-names | needs files-and-folders?
+42 remove-hidden-photo-details: form, reaches computer
+  clean: change, asks | fills files from selected-files | reads files | needs automation-finder?, files-and-folders? | returns saved, skipped
+  undo-clean "Remove the new files": change, no AI, unlisted | reads file-names | needs files-and-folders?
+43 rename-several-files: form, reaches here
+  preview "Show the new names": read, offered, as you type | fills files from selected-files | reads file-names | needs automation-finder?, files-and-folders? | returns names, problems
+  rename "Rename the files": change, asks | fills files from selected-files | reads file-names, saved | needs automation-finder?, files-and-folders? | returns renamed
+  undo-rename "Bring back the old names": change, no AI, unlisted | reads file-names, saved | needs files-and-folders?
+44 compress-files: form, reaches computer
+  compress: change, asks | fills files from selected-files | reads files | needs automation-finder?, files-and-folders? | returns file, skipped
+  undo-compress "Remove the new files": change, no AI, unlisted | reads file-names | needs files-and-folders?
+45 resize-images: form, reaches computer
+  resize: change, asks | fills files from selected-files | reads files | needs automation-finder?, files-and-folders? | returns saved, skipped
+  undo-resize "Remove the new files": change, no AI, unlisted | reads file-names | needs files-and-folders?
+46 convert-images: form, reaches computer
+  convert: change, asks | fills files from selected-files | reads files | needs automation-finder?, files-and-folders? | returns saved, skipped
+  undo-convert "Remove the new files": change, no AI, unlisted | reads file-names | needs files-and-folders?
+47 merge-pdfs: form, reaches computer
+  merge: change, asks | fills files from selected-files | reads files | needs automation-finder?, files-and-folders? | returns file, pages, skipped
+  undo-merge "Remove the new files": change, no AI, unlisted | reads file-names | needs files-and-folders?
+48 find-large-files: form, reaches here
+  find: read, asks | reads file-names | needs accessibility?, files-and-folders? | returns text, files, not_read
+49 find-duplicate-files: form, reaches here
+  find: read, asks | reads files | needs files-and-folders? | returns groups, not_checked
+  remove "Move copies to the Trash" or "Move copies to the Recycle Bin": change, asks | reads files | needs files-and-folders? | returns moved, refused
+  undo-remove "Put the copies back": change, no AI, unlisted | reads file-names | needs files-and-folders?
+50 open-a-terminal-here: none, reaches computer
+  open: change, asks | fills folder from front-folder | reads apps, file-names, saved | needs automation-finder?, files-and-folders?
+51 start-a-timer: form, reaches computer
+  start "Start": change, asks | reads saved | needs notifications?
+  list "Show my timers": read, offered | reads saved | returns timers
+  stop "Stop this timer": change, asks | reads saved
+  undo-stop "Start it again": change, no AI, unlisted | reads saved | needs notifications?
+52 start-a-stopwatch: own, reaches computer
+  start "Start": change, asks | reads saved
+  lap "Lap": change, asks | reads saved
+  stop "Stop": change, asks | reads saved
+  show "Show the stopwatch": read, offered | reads saved | needs accessibility? | returns text, total, laps
+  reset "Reset": change, asks | reads saved
+  undo-reset "Bring back the laps": change, no AI, unlisted | reads saved
+53 alternate-work-and-breaks: form, reaches computer
+  start "Start": change, asks | reads saved | needs notifications?
+  show "Show this session": read, offered | reads saved | returns phase, round, left
+  pause "Pause": change, asks | reads saved
+  resume "Go on": change, asks | reads saved | needs notifications?
+  end "End this session": change, asks | reads saved | returns worked
+  undo-end "Go on with it": change, no AI, unlisted | reads saved | needs notifications?
+54 set-a-reminder: form, reaches computer
+  set "Save this reminder": change, asks | reads saved | needs notifications?
+  list "Show my reminders": read, asks | reads saved | returns reminders
+  remove "Remove this reminder": change, asks | reads saved
+  snooze "Snooze": change, no AI, unlisted | reads saved | needs notifications?
+  undo-change "Undo the last change": change, no AI, unlisted | reads saved | needs notifications?
+55 convert-time-zones: form, reaches here
+  convert: read, offered, as you type | needs accessibility? | returns text, times
+56 count-days-between-dates: form, reaches here
+  count: read, offered, as you type | needs accessibility? | returns text, days, weekdays
+  time-left "Show the time left": read, offered, as you type | needs accessibility? | returns text
+57 open-my-to-do-list: own, reaches here
+  list "Show my to-do list": read, asks | reads saved | returns open, done
+  add "Add a task": change, asks | reads saved
+  check-off "Check off": change, asks | reads saved
+  edit "Edit this task": change, asks | reads saved
+  remove "Remove this task": change, asks | reads saved
+  undo-add "Remove what was added": change, no AI, unlisted | reads saved
+  undo-edit "Undo the last edit": change, no AI, unlisted | reads saved
+58 capture-a-note: form, reaches computer
+  add "Add this note": change, asks | reads saved, files | needs files-and-folders?
+  undo-add "Remove the note": change, no AI, unlisted | reads saved, files | needs files-and-folders?
+59 track-time-on-a-task: own, reaches here
+  show "Show the task and its time": read, asks | reads saved | returns task, tracked, today, waiting
+  start "Start timing": change, asks | reads saved
+  stop "Stop timing": change, asks | reads saved
+  count-interruption "Count an interruption": change, asks | reads saved
+  totals "Show daily totals": read, asks | reads saved | needs accessibility? | returns text, days
+  export "Export as CSV": change, asks | fills folder from front-folder | reads saved, file-names | needs automation-finder?, files-and-folders?
+  settle "Settle this time": change, no AI, unlisted | reads saved
+  undo-change "Undo the last change": change, no AI, unlisted | reads saved
+  undo-export "Remove the saved file": change, no AI, unlisted | reads file-names | needs files-and-folders?
+60 show-a-month-calendar: form, reaches here
+  show: read, offered, as you type | needs accessibility? | returns text
+61 convert-units: form, reaches here
+  convert: read, offered, as you type | reads saved | needs accessibility? | returns text
+62 convert-currency: form, reaches outside
+  convert: read, asks, as you type | sends nothing typed to www.ecb.europa.eu | needs accessibility? | returns text, date, saved
+63 split-a-bill: form, reaches here
+  split: read, offered, as you type | needs accessibility? | returns text, tip, total, shares
+64 read-text-aloud: form, reaches here
+  speak "Read it aloud": read, asks | fills text from selection, clipboard | reads computer | needs accessibility?, clipboard?
+  pause "Pause": read, no AI, unlisted
+  resume "Go on": read, no AI, unlisted
+  stop "Stop": read, no AI, unlisted
+65 make-a-qr-code: form, reaches here
+  show: read, offered, as you type | fills text from selection, clipboard | needs accessibility?, clipboard? | returns bytes, bytes_left
+  save "Save as a file": change, asks | fills folder from front-folder | reads file-names | needs automation-finder?, files-and-folders?
+  undo-save "Remove the saved file": change, no AI, unlisted | reads file-names | needs files-and-folders?
+66 read-a-qr-code-on-the-screen: result, reaches here
+  read: read, asks, hides first | reads screen | needs screen-recording, accessibility? | returns text, codes
+  read-area "Read a smaller area": read, no AI, hides first | reads screen | needs screen-recording, accessibility? | returns text, codes
+  open "Open this link": change, no AI, unlisted | sends link to the host in link
+67 pick-a-color-from-the-screen: result, reaches here
+  pick: read, no AI, hides first | reads screen, saved | needs screen-recording, accessibility? | returns text, in_srgb
+68 copy-text-from-the-screen: result, reaches here
+  read: read, no AI, hides first | reads screen | needs screen-recording, accessibility? | returns text
+69 generate-a-password: form, reaches here
+  generate: read, offered | needs accessibility? | returns secret text, bits
+70 check-the-weather: form, reaches outside
+  look-up "Show the weather": read, asks | reads saved | sends place to geocoding-api.open-meteo.com | sends place, unit to api.open-meteo.com | needs accessibility? | returns text, places
+  forecast "Show this place": read, no AI, unlisted | reads saved | sends latitude, longitude, unit to api.open-meteo.com | needs accessibility? | returns text
+71 flip-a-coin: result, reaches here
+  flip: read, offered | needs accessibility? | returns text
+72 roll-dice: form, reaches here
+  roll: read, offered | needs accessibility? | returns text, dice, total
+73 ask-the-oracle: form, reaches here
+  ask: read, offered | needs accessibility? | returns text
+74 pick-for-me: form, reaches here
+  pick "Pick": read, offered | needs accessibility? | returns text
+  retry "Regret it and pick again": read, no AI, unlisted | needs accessibility? | returns text
+  show-lists "Show my saved lists": read, no AI | reads saved
+  pick-saved "Pick from this list": change, no AI, unlisted | reads saved | needs accessibility? | returns text
+  save-list "Save this list": change, no AI | reads saved
+  rename-item "Rename this item": change, no AI, unlisted | reads saved
+  delete-list "Delete this list": change, no AI, unlisted | reads saved
+  undo-list "Bring back the list": change, no AI, unlisted | reads saved
+75 play-rock-paper-scissors: own, reaches here
+  play: read, no AI
+  choose "Choose": read, no AI, unlisted
+76 look-after-a-desk-plant: own, reaches here
+  look "Look at the plant": read, no AI | reads saved
+  water "Water it": change, no AI | reads saved
+  undo-water "Undo the watering": change, no AI, unlisted | reads saved
+77 guess-the-number: own, reaches here
+  start "Start a game": read, no AI
+  guess "Guess": read, no AI, unlisted
+  give-up "Give up": read, no AI, unlisted
+78 test-my-reaction-time: own, reaches here
+  start "Start": read, no AI
+  press "Press": read, no AI, unlisted
+79 test-my-typing-speed: own, reaches here
+  start "Start": read, no AI
+  finish "Finish": read, no AI, unlisted
+80 settle-an-argument: form, reaches here
+  rule "Issue the ruling": read, offered | needs accessibility? | returns text
+81 invent-a-meeting-excuse: form, reaches here
+  invent "Invent one": read, offered | needs accessibility? | returns text
+82 give-myself-a-promotion: form, reaches here
+  promote "Promote": read, no AI | needs accessibility? | returns text
+83 translate-to-office-speak: form, reaches here
+  translate: read, offered, as you type | fills text from selection, clipboard | needs accessibility?, clipboard? | returns text
+84 price-this-meeting: form, reaches here
+  start "Start the meter": read, offered | needs accessibility? | returns text, per_minute
+  show "Show the meter": read, no AI | needs accessibility? | returns text
+  stop "Stop the meter": read, no AI | needs accessibility? | returns text
+85 estimate-a-project-honestly: form, reaches here
+  estimate: read, offered, as you type | needs accessibility? | returns text
+86 assign-blame: result, reaches here
+  assign: read, offered | needs accessibility? | returns text
+87 write-an-honest-commit-message: result, reaches here
+  write: read, offered | needs accessibility? | returns text
+88 play-meeting-bingo: own, reaches here
+  show "Show my card": read, no AI
+  deal "Deal a new card": read, no AI
+  mark "Mark this square": read, no AI, unlisted
+89 look-busy: own, reaches here
+  show: read, no AI
+90 resign-from-something-small: form, reaches here
+  write: read, offered, as you type | needs accessibility? | returns text
+91 make-text-sarcastic: form, reaches here
+  convert: read, offered, as you type | fills text from selection, clipboard | needs accessibility?, clipboard? | returns text
+92 flip-text-upside-down: form, reaches here
+  flip: read, offered, as you type | fills text from selection, clipboard | needs accessibility?, clipboard? | returns text, not_flipped
+93 rewrite-as-a-pirate: form, reaches here
+  rewrite: read, offered, as you type | fills text from selection, clipboard | needs accessibility?, clipboard? | returns text
+94 translate-to-or-from-morse-code: form, reaches here
+  translate: read, offered, as you type | fills text from selection, clipboard | needs accessibility?, clipboard? | returns text, no_code
+  beep "Play beeps": read, asks | reads computer
+95 curse-this-text: form, reaches here
+  curse: read, offered | fills text from selection, clipboard | needs accessibility?, clipboard? | returns text
+96 ask-the-rubber-duck: own, reaches here
+  ask "Talk to the duck": read, no AI
+  answer "Next question": read, no AI, unlisted
+  solved "Solved it": read, no AI, unlisted
+97 hold-a-tiny-parade: overlay, reaches here
+  march: read, asks, hides first
+98 race-a-glacier: overlay, reaches here
+  race: read, no AI, hides first
+99 play-a-tiny-trombone: none, reaches here
+  play: read, asks | reads computer
+100 do-nothing: result, reaches none
+  do "Do nothing": read, offered

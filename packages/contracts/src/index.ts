@@ -110,6 +110,11 @@ export type InterfaceRequests = {
     params: AnswerApproval;
     reply: ApprovalTaken;
   };
+  "approval.answer-result": {
+    from: "approval-window";
+    params: AnswerResult;
+    reply: ApprovalTaken;
+  };
   "operation.start-item": {
     from: "main-window";
     params: StartItem;
@@ -177,6 +182,18 @@ export type InterfaceNotices = {
   "approval.hold": {
     from: "approval-window";
     params: ApprovalHold;
+  };
+  "approval.show-result": {
+    from: "launcher";
+    params: ShowResult;
+  };
+  "approval.result-shown": {
+    from: "approval-window";
+    params: ResultShown;
+  };
+  "approval.close-result": {
+    from: "launcher";
+    params: CloseResult;
   };
   "operation.shown": {
     from: "main-window";
@@ -466,6 +483,7 @@ export type BuilderNotices = {
 
 /** Every setting by its key. */
 export type Settings = {
+  "ai.relaxed-reading": boolean;
   "clipboard.image-megabytes": number;
   "clipboard.keep": boolean;
   "clipboard.skipped-apps": Array<AppId>;
@@ -473,6 +491,9 @@ export type Settings = {
   "look.theme": ThemeChoice;
   "notes.file": string;
   "search.funny-actions": boolean;
+  "terminal.app": string;
+  "units.temperature": TemperatureChoice;
+  "units.us-or-uk": UsOrUk;
 };
 
 /**
@@ -513,7 +534,17 @@ number?: number | null, id: ActionId, title: PerSystem<string>,
 /**
  * What it does, in one plain sentence without a period at the end.
  */
-does: PerSystem<string>, keywords: Array<string>, kind: ActionKind, group: Group, view: ViewKind,
+does: PerSystem<string>,
+/**
+ * The word on the bar, which says what Enter does here, such as "Show",
+ * "Copy" or "Empty". It becomes `enter` of the row.
+ */
+enter: PerSystem<string>,
+/**
+ * A Lucide icon by its name, such as `lock-keyhole`. It becomes the picture
+ * of the row.
+ */
+icon: string, keywords: Array<string>, kind: ActionKind, group: Group, view: ViewKind,
 /**
  * How far Enter reaches, which is how far the first operation reaches.
  */
@@ -574,9 +605,22 @@ problems: { [key in string]: string }, };
 export type AnswerApproval = { id: ApprovalId, choice: ApprovalChoice, };
 
 /**
+ * Works once for each result, and is sent when a key or button goes down. After
+ * a press that was too early the result goes on waiting, and the reply is the
+ * problem `NotApproved`.
+ */
+export type AnswerResult = { chat: ConversationId, tool_call: ToolCallId,
+/**
+ * `false` keeps it. The model then hears that the person kept the result and
+ * nothing else about it.
+ */
+send: boolean, };
+
+/**
  * How the system names an app: a bundle id, an app model id or a path that
  * `is_local_path` accepts. Windows also lists links to web pages among the
- * apps, with the address as the id. Those are no apps and are refused.
+ * apps, with the address as the id, or the file with the link in it. Those
+ * are no apps and are refused.
  */
 export type AppId = string;
 
@@ -784,7 +828,11 @@ on_focus?: HandlerId | null,
  */
 on_leave?: HandlerId | null, };
 
-export type Choice = { value: string, title: string, };
+export type Choice = {
+/**
+ * Never blank, because that is an empty field, and no other one has it.
+ */
+value: string, title: string, };
 
 export type ClearClipboard = Record<symbol, never>;
 
@@ -838,6 +886,11 @@ file?: string | null, };
 export type CloseApproval = { id: ApprovalId, };
 
 /**
+ * The result no longer waits, because the chat was stopped or closed.
+ */
+export type CloseResult = { chat: ConversationId, tool_call: ToolCallId, };
+
+/**
  * Hides the launcher and puts the app before it in front again.
  */
 export type CloseWindow = { clears_search: boolean, next_open: NextOpen, };
@@ -871,6 +924,11 @@ export type CommandName = string;
  * is the problem `NotApproved`.
  */
 export type ConfirmPrepared = { id: PreparedId, };
+
+/**
+ * One chat.
+ */
+export type ConversationId = string;
 
 export type CopyToClipboard = { item: ClipboardItem,
 /**
@@ -1310,7 +1368,8 @@ picture_words?: string | null, title?: string | null, subtitle?: string | null, 
  */
 keywords: Array<string>,
 /**
- * The full path of a file to preview.
+ * The full path of a file on this computer to preview. See
+ * `capability::is_local_path`.
  */
 preview?: string | null, };
 
@@ -1546,7 +1605,8 @@ hint?: string | null, title_hint?: string | null, subtitle_hint?: string | null,
  */
 keywords: Array<string>,
 /**
- * The full path of a file to preview.
+ * The full path of a file on this computer to preview. See
+ * `capability::is_local_path`.
  */
 preview?: string | null, };
 
@@ -1629,6 +1689,8 @@ export type MetadataLink = { label: string, text: string, url: string, };
 export type MetadataTags = { label: string, };
 
 export type MetadataText = { label: string, text?: string | null, picture?: Picture | null, tint?: Tint | null, };
+
+export type ModelGets = { "kind": "output", output: Output, } | { "kind": "worked" } | { "kind": "failed", message: string, };
 
 export type Modifier = "command" | "control" | "option" | "shift" | "windows";
 
@@ -1754,7 +1816,14 @@ opens: Array<LinkKind>, permissions: Array<PermissionNeed>, ai: AiUse,
  * Tells the model what the operation does. The card of an operation without
  * a `prepare` of its own shows it too, so it is for both.
  */
-ai_description?: string | null, timeout_ms: number, state: State,
+ai_description?: string | null,
+/**
+ * How long `prepare` may take, and `execute` too, before it counts as stuck.
+ * At most `LONGEST_TIMEOUT`. While it waits for the person, for the end of
+ * speech or for the computer to wake, no time passes here, so this is only
+ * for the work itself. See `Context::waited`.
+ */
+timeout_ms: number, state: State,
 /**
  * Runs again after each key instead of waiting for Enter. Only for risk
  * `read`, and it stays offline while it does.
@@ -2062,6 +2131,13 @@ tool_input?: Json | null, reads: Array<ReadNote>, targets: Array<Target>, sends:
  */
 notes: Array<string>, };
 
+/**
+ * The result and the way to send it are on the screen now, for the first time
+ * or again after a card or anything else covered them. The launcher refuses to
+ * send what was answered before this or within `CARD_DEAF` after it.
+ */
+export type ResultShown = { chat: ConversationId, tool_call: ToolCallId, };
+
 export type RevealFile = { path: string, };
 
 export type Risk = "read" | "change" | "destroy";
@@ -2082,7 +2158,8 @@ reach: Reach,
  */
 does: string,
 /**
- * The word on the bar, such as "Show" or "Open".
+ * The word on the bar, such as "Show" or "Open". For an action it is `enter`
+ * of its entry.
  */
 enter: string,
 /**
@@ -2225,7 +2302,44 @@ export type Sent = { operation: OperationRef, to: Destination, inputs: Array<Fie
  */
 started_by?: StartedBy | null, };
 
-export type ShowApproval = { card: ApprovalCard, };
+export type ShowApproval = {
+/**
+ * Takes the place of whatever is in the window, a card or a result. The
+ * launcher shows what was there again once this one is over.
+ */
+card: ApprovalCard, };
+
+/**
+ * A step ran after `RunAndShow`, and its model waits until the person says
+ * whether it may have what came out. Like a card this takes the place of
+ * whatever is in the window. The launcher sends it again after a card has
+ * covered it.
+ *
+ * A step of a chat is named by both ids, and each chat has at most one result
+ * that waits.
+ */
+export type ShowResult = { chat: ConversationId, tool_call: ToolCallId,
+/**
+ * The same words as on the card of this step.
+ */
+title: string, model: string,
+/**
+ * Where it goes if the person sends it. See `ApprovalQuestion::result_goes_to`.
+ */
+goes_to?: Destination | null,
+/**
+ * How it went, such as "Deleted 3 items". Only the person reads this.
+ */
+message?: string | null,
+/**
+ * What came out and stays here in any case, such as a new password. Only
+ * the person sees it.
+ */
+stays_here?: Output | null,
+/**
+ * Exactly what the model gets if the person sends it, and all of it.
+ */
+model_gets: ModelGets, };
 
 /**
  * Says how something went after the launcher was hidden. The strip replaces the
@@ -2371,6 +2485,8 @@ shown: Array<string>, };
 
 export type TargetKind = "app" | "clipboard" | "computer" | "device" | "drive" | "extension" | "file" | "folder" | "link" | "process" | "record" | "setting" | "trash" | "window";
 
+export type TemperatureChoice = "system" | "celsius" | "fahrenheit";
+
 export type TextField = { value?: string | null, default?: string | null, hint?: string | null,
 /**
  * Several lines.
@@ -2476,6 +2592,11 @@ export type ToastKind = "working" | "success" | "failure";
 export type Tone = "plain" | "success" | "warning" | "danger";
 
 /**
+ * The model's id for one tool call.
+ */
+export type ToolCallId = string;
+
+/**
  * What a tool gave back. It reaches the model as text it must not trust.
  */
 export type ToolResult = { value: Json, };
@@ -2494,6 +2615,8 @@ export type UndoOffer = { id: UndoId,
  * What it takes back, such as "Renamed 12 files".
  */
 what: string, until: Timestamp, };
+
+export type UsOrUk = "system" | "us" | "uk";
 
 export type UsualApp = {
 /**

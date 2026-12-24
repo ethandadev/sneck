@@ -102,6 +102,10 @@ pub struct OperationSpec {
     /// a `prepare` of its own shows it too, so it is for both.
     #[serde(default)]
     pub ai_description: Option<String>,
+    /// How long `prepare` may take, and `execute` too, before it counts as stuck.
+    /// At most `LONGEST_TIMEOUT`. While it waits for the person, for the end of
+    /// speech or for the computer to wake, no time passes here, so this is only
+    /// for the work itself. See `Context::waited`.
     pub timeout_ms: u32,
     pub state: State,
     /// Runs again after each key instead of waiting for Enter. Only for risk
@@ -115,6 +119,8 @@ pub struct OperationSpec {
     #[serde(default)]
     pub unlisted: bool,
 }
+
+pub const LONGEST_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "kebab-case")]
@@ -323,6 +329,10 @@ impl OperationSpec {
         );
         fault(self.timeout_ms == 0, "timeout_ms is 0");
         fault(
+            self.timeout() > LONGEST_TIMEOUT,
+            "timeout_ms is over an hour, and waiting for the person does not count",
+        );
+        fault(
             self.as_you_type && self.risk != Risk::Read,
             "only an operation of risk read can run as you type",
         );
@@ -507,10 +517,10 @@ impl Operation {
 }
 
 /// Whether the card has words for everything it shows. A person who only looks
-/// something up sees the result and no card.
+/// something up sees the result and no card, unless the call asks something.
 fn has_words(caller: &Caller, call: &ResolvedCall) -> Result<(), String> {
     let is_blank = |text: &str| text.trim().is_empty();
-    let has_a_card = *caller != Caller::Person || call.risk != Risk::Read;
+    let has_a_card = *caller != Caller::Person || call.risk != Risk::Read || call.confirm.is_some();
     if has_a_card && is_blank(&call.does) {
         return Err("it does not say what it does".into());
     }

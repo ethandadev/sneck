@@ -20,7 +20,7 @@
     "Refuse animated images and name the file",
     "Check width, height, and memory before decoding, and cap output at 100 megapixels",
     "WebP allows at most 16383 pixels a side",
-    "Skip cloud-only files, say how many, and offer to download them"
+    "Skip cloud-only files and say how many. Version one never downloads them"
   ],
   "test": "Input: photo.jpg stored as 4000 by 3000 pixels with Exif orientation 6, so it displays as 3000 by 4000. Resize to width 600, twice. Expected: 'photo 600x800.jpg' and then 'photo 600x800 2.jpg', each stored and displayed as 600 by 800 (600 x 4000 / 3000 = 800), upright, with the same color profile and no Exif data. photo.jpg keeps the same SHA-256.",
   "unverified": "The CMYK profile problem comes from the challenge and should get its own test. Quality 90 and the 100 megapixel cap are choices, not sourced limits."

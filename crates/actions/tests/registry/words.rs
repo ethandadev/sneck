@@ -61,9 +61,10 @@ fn banned_name(text: &str) -> Option<&'static str> {
     Some(found.0)
 }
 
-const BANNED: [&str; 12] = [
+const BANNED: [&str; 13] = [
     "Pomodoro",
     "Magic 8",
+    "Magic eight",
     "TypeRacer",
     "Zalgo",
     "SpongeBob",
@@ -105,14 +106,17 @@ fn is_uk_spelling(word: &str) -> bool {
         .iter()
         .any(|end| word.ends_with(end));
     let has_re = leaves(word, "s d", |stem| {
-        ["metre", "litre", "centre", "fibre", "theatre"]
-            .iter()
-            .any(|end| stem.ends_with(end))
+        [
+            "metre", "litre", "centre", "fibre", "theatre", "calibre", "sabre", "spectre",
+            "lustre", "meagre",
+        ]
+        .iter()
+        .any(|end| stem.ends_with(end))
     });
     let has_two_l = ["led", "ler", "lers", "ling"]
         .iter()
         .filter_map(|end| word.strip_suffix(end))
-        .any(|stem| ONE_L.contains(stem));
+        .any(|stem| ONE_L.contains(stem.strip_prefix("un").unwrap_or(stem)));
     has_our || has_ise || has_yse || has_re || has_two_l || OTHERS.contains(word)
 }
 
@@ -139,11 +143,14 @@ static ONE_L: Words = LazyLock::new(|| {
 
 static OTHERS: Words = LazyLock::new(|| {
     words(
-        "aeroplane ageing aluminium amongst analogue catalogue catalogues cheque \
-    cheques cosy defence enrol focussed fulfil grey greyed greys greyscale instalment instalments \
-    jewellery judgement kerb learnt licence licences marvellous maths mould moustache offence \
-    plough practise practised pretence programme programmes pyjamas sceptical skilful sombre spelt \
-    storey towards tyre tyres whilst",
+        "aeroplane aeroplanes ageing aluminium amongst analogue artefact artefacts catalogue \
+    catalogues catalogued cheque cheques cosy defence defences enrol enrols enrolment enrolments \
+    focussed focussing fulfil fulfils fulfilment grey greyed greys greyscale instalment \
+    instalments jewellery judgement judgements kerb kerbs learnt licence licences manoeuvre \
+    manoeuvres marvellous maths mould moulds mouldy moustache moustaches offence offences plough \
+    ploughs practise practised practises practising pretence pretences programme programmes \
+    pyjamas sceptic sceptical sceptics skilful sombre spelt storey storeys towards tyre tyres \
+    whilst",
     )
 });
 

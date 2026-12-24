@@ -87,15 +87,17 @@ impl LinkKind {
     }
 
     /// The same for a link with `{text}` in it, such as a quick link that is not
-    /// used yet. A word stands in for the text, so nothing here means that no
-    /// word would ever work. What is typed never picks the app, so there is no
-    /// `{text}` before the colon. The finished link still goes through `of`.
+    /// used yet. A word, a number and a host name stand in for the text, and one
+    /// of them has to work, because a place can take one of these only, such as a
+    /// port. What is typed never picks the app, so there is no `{text}` before
+    /// the colon. The finished link still goes through `of`.
     pub fn of_template(link: &str) -> Option<Self> {
         let (scheme, _) = link.split_once(':')?;
         if scheme.contains("{text}") {
             return None;
         }
-        Self::of(&link.replace("{text}", "word"))
+        let mut texts = ["word", "80", "example.com"].into_iter();
+        texts.find_map(|text| Self::of(&link.replace("{text}", text)))
     }
 
     pub fn reach(self) -> Reach {
@@ -273,6 +275,15 @@ mod tests {
             ("mailto:?subject={text}&body={text}", Some(LinkKind::Mail)),
             ("ms-settings:{text}", Some(LinkKind::Settings)),
             ("notes://find/{text}", Some(LinkKind::App)),
+            // Only a number or a host name can stand here.
+            ("http://localhost:{text}", Some(LinkKind::Web)),
+            ("http://localhost:{text}/admin", Some(LinkKind::Web)),
+            ("http://192.168.1.10:{text}/", Some(LinkKind::Web)),
+            ("https://example.com:{text}/", Some(LinkKind::Web)),
+            ("http://192.168.1.{text}/", Some(LinkKind::Web)),
+            ("http://[::{text}]/", Some(LinkKind::Web)),
+            ("mailto:?subject=%{text}", Some(LinkKind::Mail)),
+            ("mailto:ann@{text}", Some(LinkKind::Mail)),
             // A whole address goes in with an encoded @, so it never works.
             ("mailto:{text}", None),
             ("{text}", None),

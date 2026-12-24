@@ -4,10 +4,12 @@ use std::fmt::Debug;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use sneck_contracts::capability::{DateOrder, Measures, RegionDetails, Weekday};
 use sneck_contracts::names::{DeviceId, ItemKey, RecordId};
 use sneck_contracts::settings::{
-    ALL, Alias, CLIPBOARD_KEEP, CLIPBOARD_SKIPPED_APPS, Document, Entry, HOTKEY_OPEN, LOOK_THEME,
-    NOTES_FILE, QuickLink, Saved, SavedFile, SettingsError, ThemeChoice,
+    AI_RELAXED_READING, ALL, Alias, CLIPBOARD_KEEP, CLIPBOARD_SKIPPED_APPS, Document, Entry,
+    HOTKEY_OPEN, LOOK_THEME, NOTES_FILE, QuickLink, Saved, SavedFile, SettingsError, SettingsFile,
+    TERMINAL_APP, TemperatureChoice, ThemeChoice, UNITS_TEMPERATURE, UNITS_US_OR_UK, UsOrUk,
 };
 use sneck_contracts::storage::SyncStamp;
 use sneck_contracts::value::Json;
@@ -46,7 +48,10 @@ fn a_value_that_cannot_be_used_gives_the_safe_side_and_stays() {
     let file = Document::parse(FILE).unwrap();
     let reading = file.get(&CLIPBOARD_KEEP);
     assert!(!reading.value);
-    assert!(reading.problem.is_some());
+    assert_eq!(
+        reading.problem.as_deref(),
+        Some("The saved value cannot be read, so nothing is kept.")
+    );
     assert!(file.to_text().contains("keep = \"maybe\""));
 
     let skipped = file.get(&CLIPBOARD_SKIPPED_APPS);
@@ -95,6 +100,25 @@ fn a_section_that_is_none_is_a_problem_for_each_of_its_settings() {
     assert!(!file.get(&CLIPBOARD_KEEP).value);
 }
 
+/// Nobody gets a step without a card by a mistake in the file.
+#[test]
+fn reading_is_relaxed_only_after_a_clear_yes() {
+    assert_eq!(AI_RELAXED_READING.file, SettingsFile::ThisComputer);
+    for (text, value, is_fine) in [
+        ("", false, true),
+        ("ai.relaxed-reading = false", false, true),
+        ("ai.relaxed-reading = true", true, true),
+        ("ai.relaxed-reading = \"true\"", false, false),
+        ("ai.relaxed-reading = 1", false, false),
+        ("[ai.relaxed-reading]", false, false),
+        ("[[ai]]\nrelaxed-reading = true", false, false),
+    ] {
+        let reading = Document::parse(text).unwrap().get(&AI_RELAXED_READING);
+        assert_eq!(reading.value, value, "{text}");
+        assert_eq!(reading.problem.is_none(), is_fine, "{text}");
+    }
+}
+
 /// The action writes to this file, and a path on a server would already connect
 /// there.
 #[test]
@@ -123,6 +147,65 @@ fn the_notes_file_is_on_this_computer() {
     }
     let number = Document::parse("notes.file = 5").unwrap();
     assert!(number.get(&NOTES_FILE).problem.is_some());
+}
+
+#[test]
+fn the_terminal_is_an_app_or_the_one_of_the_system() {
+    let read = |app: &str| {
+        let mut file = Document::new();
+        let set = file.set(&TERMINAL_APP, &app.to_owned());
+        let quoted = toml::Value::from(app);
+        let by_hand = Document::parse(&format!("terminal.app = {quoted}")).unwrap();
+        let reading = by_hand.get(&TERMINAL_APP);
+        assert_eq!(set.is_ok(), reading.problem.is_none(), "{app}");
+        (reading.value, reading.problem.is_some())
+    };
+    for good in [
+        "",
+        "com.example.terminal",
+        r"C:\Program Files\Terminal\terminal.exe",
+        "Example.Terminal_8wekyb3d8bbwe!App",
+    ] {
+        assert_eq!(read(good), (good.to_owned(), false));
+    }
+    for bad in [r"\\evil.example\share\terminal.exe", "https://example.com/"] {
+        assert_eq!(read(bad), (String::new(), true), "{bad}");
+    }
+}
+
+#[test]
+fn the_units_follow_the_system_until_the_person_picks_them() {
+    let region = |measures, fahrenheit| RegionDetails {
+        locale: "en".to_owned(),
+        currency: None,
+        first_weekday: Weekday::Monday,
+        decimal_mark: '.',
+        grouping_mark: None,
+        date_order: DateOrder::DayMonthYear,
+        clock_24: true,
+        fahrenheit,
+        measures,
+    };
+    let file = Document::new();
+    let (temperature, us_or_uk) = (
+        file.get(&UNITS_TEMPERATURE).value,
+        file.get(&UNITS_US_OR_UK).value,
+    );
+    for (measures, says, fahrenheit, uk) in [
+        (Measures::Metric, None, false, false),
+        (Measures::Us, None, true, false),
+        (Measures::Uk, None, false, true),
+        (Measures::Us, Some(false), false, false),
+        (Measures::Metric, Some(true), true, false),
+    ] {
+        let region = region(measures, says);
+        assert_eq!(temperature.is_fahrenheit(&region), fahrenheit, "{region:?}");
+        assert_eq!(us_or_uk.is_uk(&region), uk, "{region:?}");
+        assert!(!TemperatureChoice::Celsius.is_fahrenheit(&region));
+        assert!(TemperatureChoice::Fahrenheit.is_fahrenheit(&region));
+        assert!(!UsOrUk::Us.is_uk(&region));
+        assert!(UsOrUk::Uk.is_uk(&region));
+    }
 }
 
 /// The settings window knows a setting only by its key.

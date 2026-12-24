@@ -2,7 +2,7 @@ use serde_json::json;
 use sneck_contracts::message::common::{Cancel, Hello, Welcome};
 use sneck_contracts::message::extension::view::{ExtensionToastChanged, ExtensionToastClosed};
 use sneck_contracts::message::extension::window::{MessageGone, NextOpen, SayBriefly};
-use sneck_contracts::message::interface::approval::AnswerApproval;
+use sneck_contracts::message::interface::approval::{AnswerApproval, AnswerResult, ResultShown};
 use sneck_contracts::message::interface::strip::{ShowStrip, StripGone, StripOffer};
 use sneck_contracts::message::interface::view::ToastClosed;
 use sneck_contracts::message::{
@@ -62,6 +62,9 @@ fn a_broken_frame_is_never_taken_for_another_kind() {
 #[test]
 fn only_the_approval_window_can_approve() {
     let answer = || Json(json!({"id": "a1", "choice": "run-and-show"}));
+    let step = json!({"chat": "c1", "tool_call": "t1"});
+    let shown = || Json(step.clone());
+    let send = || Json(json!({"chat": "c1", "tool_call": "t1", "send": true}));
     for party in [
         Party::Launcher,
         Party::MainWindow,
@@ -71,13 +74,23 @@ fn only_the_approval_window_can_approve() {
         Party::Extension,
         Party::Builder,
     ] {
-        let refused = read::<AnswerApproval>(party, answer());
-        assert!(
-            matches!(refused, Err(Problem::BadMessage { .. })),
-            "{party:?}"
-        );
+        for refused in [
+            read::<AnswerApproval>(party, answer()).map(drop),
+            read::<ResultShown>(party, shown()).map(drop),
+            read::<AnswerResult>(party, send()).map(drop),
+        ] {
+            assert!(
+                matches!(refused, Err(Problem::BadMessage { .. })),
+                "{party:?}"
+            );
+        }
     }
-    assert!(read::<AnswerApproval>(Party::ApprovalWindow, answer()).is_ok());
+    let window = Party::ApprovalWindow;
+    assert!(read::<AnswerApproval>(window, answer()).is_ok());
+    assert!(read::<ResultShown>(window, shown()).is_ok());
+    assert!(read::<AnswerResult>(window, send()).is_ok());
+    // Without a word about it nothing is sent and nothing is kept.
+    assert!(read::<AnswerResult>(window, shown()).is_err());
 }
 
 /// A press and a closed toast count only from the window that shows them.

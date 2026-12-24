@@ -19,7 +19,7 @@
     "HDR photos can lose their extra brightness, because the gain map data is removed. Say so",
     "The file name and anything visible in the picture can still give away a place or date. Say so once",
     "HEIC, a common iPhone format, is refused by name with a hint to convert it to JPEG first",
-    "Skip cloud-only files, say how many, and offer to download them",
+    "Skip cloud-only files and say how many. Version one never downloads them",
     "Name the copy 'photo without details.jpg', and 'photo without details 2.jpg' if that is taken",
     "Reopen each copy and scan it before reporting success"
   ],

@@ -17,7 +17,7 @@
     "Never follow a link out of the selection, and never include the new zip in itself",
     "Use forward slashes and relative names inside the zip, with no drive letters or user folder names",
     "Say how many hidden files are included",
-    "Skip cloud-only files, say how many, and offer to download them",
+    "Skip cloud-only files and say how many. Version one never downloads them",
     "Finder tags and other extra attributes are not kept",
     "An app bundle selected with other files: ask the user to zip the app by itself",
     "Undo moves the zip to the trash if it is unchanged"

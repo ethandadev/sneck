@@ -63,6 +63,7 @@ pub struct GridItem {
     pub accessory: Option<Box<Accessory>>,
     /// More words that find it.
     pub keywords: Vec<String>,
-    /// The full path of a file to preview.
+    /// The full path of a file on this computer to preview. See
+    /// `capability::is_local_path`.
     pub preview: Option<String>,
 }

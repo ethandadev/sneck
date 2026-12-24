@@ -32,6 +32,7 @@ mod permissions;
 mod ports;
 mod power;
 mod processes;
+mod region;
 mod screen;
 mod secrets;
 mod selection;
@@ -61,6 +62,7 @@ pub use permissions::{MayAsk, PermissionState, Permissions};
 pub use ports::{PortOwner, PortUse, Ports, Protocol};
 pub use power::{AwakeRequest, Power, PowerEvent, SessionEnd, SleepStart};
 pub use processes::{ProcessInfo, ProcessLoad, Processes, StopHow};
+pub use region::{DateOrder, Measures, Region, RegionDetails, Weekday};
 pub use screen::{Bitmap, Picked, PickedColor, RecognizedText, ScreenCapture, TextRecognition};
 pub use secrets::{Secret, SecretName, SecretStore};
 pub use selection::{CopiedSelection, Selected, Selection};
@@ -207,6 +209,9 @@ pub trait Platform: Send + Sync {
     fn processes(&self) -> &dyn Processes {
         &Missing
     }
+    fn region(&self) -> &dyn Region {
+        &Missing
+    }
     fn screen_capture(&self) -> &dyn ScreenCapture {
         &Missing
     }
@@ -260,6 +265,7 @@ impl Permissions for Missing {}
 impl Ports for Missing {}
 impl Power for Missing {}
 impl Processes for Missing {}
+impl Region for Missing {}
 impl ScreenCapture for Missing {}
 impl SecretStore for Missing {}
 impl Selection for Missing {}

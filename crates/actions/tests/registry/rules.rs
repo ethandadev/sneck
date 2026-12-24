@@ -8,12 +8,13 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde::Deserialize;
 use sneck_contracts::action::{
-    ActionHandlers, ActionKind, ActionSpec, AiUse, FieldKind, FillFrom, Group, OperationSpec,
-    Reach, ReadSource, Risk, SendsHost, State,
+    ActionHandlers, ActionKind, ActionSpec, AiUse, Choice, FieldKind, FillFrom, Group,
+    OperationSpec, ReadSource, Risk, State, ViewKind,
 };
 use sneck_contracts::system::{PerSystem, Permission, System};
+use sneck_contracts::value::Value;
 
-use crate::words;
+use crate::{operations, searches, words};
 
 /// Everything that the rules look at. A test changes one thing in it.
 pub struct Registry {
@@ -30,6 +31,8 @@ pub struct Registry {
 pub struct Plan {
     pub number: u16,
     pub id: String,
+    pub title: String,
+    pub does: String,
     pub kind: ActionKind,
     pub group: Group,
     pub milestone: Milestone,
@@ -47,97 +50,47 @@ pub enum Milestone {
     SecondC,
 }
 
-type Table = &'static [(u16, &'static [&'static str])];
-
-/// Cannot be undone, or can lose work.
-const DESTROY: Table = &[
-    (24, &["stop", "force-stop"]),
-    (31, &["restart", "shut-down", "log-out"]),
-    (33, &["empty"]),
-    (35, &["force-quit"]),
-    (36, &["quit-all"]),
-    (40, &["restart"]),
+/// 33 and 40 name the thing itself, which each system calls by another name.
+/// Every other title is the one in `spec/`.
+const TITLES_FOR_EACH_SYSTEM: &[(u16, &str, &str)] = &[
+    (33, "Empty the Trash", "Empty the Recycle Bin"),
+    (40, "Restart Finder", "Restart File Explorer"),
 ];
 
-/// Every other operation that alters something, apart from the ones that undo.
-/// 9 and 66 open a link in the browser. 74 notes the last picks of a saved list.
-const CHANGE: Table = &[
-    (6, &["paste"]),
-    (9, &["open"]),
-    (12, &["save"]),
-    (26, &["start", "stop"]),
-    (27, &["lock"]),
-    (28, &["sleep"]),
-    (29, &["switch"]),
-    (30, &["set", "mute", "unmute"]),
-    (32, &["switch", "mute", "unmute"]),
-    (34, &["eject", "eject-all"]),
-    (35, &["quit"]),
-    (41, &["create"]),
-    (42, &["clean"]),
-    (43, &["rename"]),
-    (44, &["compress"]),
-    (45, &["resize"]),
-    (46, &["convert"]),
-    (47, &["merge"]),
-    (49, &["remove"]),
-    (50, &["open"]),
-    (51, &["start", "stop"]),
-    (52, &["start", "lap", "stop", "reset"]),
-    (53, &["start", "pause", "resume", "end"]),
-    (54, &["set", "remove"]),
-    (57, &["add", "check-off", "edit", "remove"]),
-    (58, &["add"]),
-    (
-        59,
-        &["start", "stop", "count-interruption", "export", "settle"],
-    ),
-    (65, &["save"]),
-    (66, &["open"]),
-    (74, &["pick-saved", "save-list", "delete-list"]),
-    (76, &["water"]),
-];
-
-const NOT_OFFERED: &[u16] = &[67, 68, 75, 76, 77, 78, 79, 82, 88, 89, 96, 98];
-
-/// They ask each time, even if the person relaxed the rule for reading. An empty
-/// list means every operation.
-const ALWAYS_ASKS: Table = &[
-    (7, &[]),
-    (14, &[]),
-    (16, &["hash-file"]),
-    (24, &[]),
-    (37, &[]),
-    (38, &[]),
-    (39, &[]),
-    (48, &[]),
-    (49, &[]),
-    (54, &[]),
-    (57, &[]),
-    (59, &[]),
-    (62, &[]),
-    (64, &[]),
-    (66, &[]),
-    (70, &[]),
-    (94, &["beep"]),
-    (97, &[]),
-    (99, &[]),
-];
-
-const HOSTS: Table = &[
-    (62, &["www.ecb.europa.eu"]),
-    (70, &["api.open-meteo.com", "geocoding-api.open-meteo.com"]),
-];
-
-/// They open a link that they found, wherever it leads.
-const OPEN_A_LINK: &[u16] = &[9, 66];
+/// They show something while the person types, and Enter fetches what is newer.
+const SENDS_ON_ENTER: &[u16] = &[62];
 
 const FUNNY_WITH_THE_SELECTION: &[u16] = &[83, 91, 92, 93, 94, 95];
-const WITH_CREDITS: &[u16] = &[23, 55, 62, 65, 66, 69, 70, 92];
-const TITLES_FOR_EACH_SYSTEM: &[u16] = &[33, 40];
 
-/// Parts of an action that come later than the rest of it.
-const LATER: Table = &[(16, &["hash-file"]), (94, &["beep"])];
+/// What the credits have to name.
+const CREDITS: &[(u16, &[&str])] = &[
+    (23, &["IANA"]),
+    (55, &["GeoNames", "CC BY 4.0"]),
+    (62, &["European Central Bank"]),
+    (65, &["DENSO WAVE"]),
+    (66, &["DENSO WAVE"]),
+    (69, &["Electronic Frontier Foundation", "Attribution 4.0"]),
+    (70, &["Open-Meteo.com", "CC BY 4.0", "GeoNames"]),
+    (92, &["Unicode"]),
+];
+
+/// Operations that come later than the rest of their action.
+const LATER: &[(u16, &str)] = &[(16, "hash-file"), (94, "beep")];
+
+/// Titles that say it in other words than the value.
+const CHOICES: &[(&str, &str)] = &[
+    ("two-spaces", "2 spaces"),
+    ("four-spaces", "4 spaces"),
+    ("as-is", "As they are"),
+    ("crlf", "CR LF"),
+    ("2", "Binary"),
+    ("8", "Octal"),
+    ("10", "Decimal"),
+    ("16", "Hexadecimal"),
+    ("toggle", "Switch"),
+    ("celsius", "°C"),
+    ("fahrenheit", "°F"),
+];
 
 /// `clippy.toml` refuses what goes past the `Context` of a handler. It cannot
 /// see code that is left out of one build, such as that of another system, or of
@@ -156,9 +109,14 @@ const FORBIDS: &str = "#![cfg_attr(
 #![cfg_attr(test, allow(clippy::disallowed_methods, clippy::disallowed_types))]
 ";
 
-fn is_in(table: Table, number: u16, operation: &str) -> bool {
-    let mut rows = table.iter();
-    rows.any(|(row, ids)| *row == number && (ids.is_empty() || ids.contains(&operation)))
+/// `docs/design/action-rules.md` and `docs/plan.md` name them.
+fn due(number: u16) -> Milestone {
+    match number {
+        6 | 7 | 51..=54 | 59 | 62 | 70 => Milestone::SecondA,
+        24 | 26..=40 | 64 => Milestone::SecondB,
+        41..=50 | 66..=68 | 97..=99 => Milestone::SecondC,
+        _ => Milestone::First,
+    }
 }
 
 fn crate_folder() -> &'static Path {
@@ -228,20 +186,20 @@ impl Registry {
     pub fn faults(&self) -> Vec<String> {
         let mut faults = self.numbers();
         faults.extend(self.names());
-        faults.extend(self.milestones());
         faults.extend(self.past_the_guard());
+        faults.extend(searches::missed(&self.specs));
         for spec in &self.specs {
             let number = spec.number.unwrap_or_default();
             let found = [
                 spec.faults(),
                 self.plan(number, spec),
                 self.code(number, spec),
+                operations::faults(number, spec),
                 copy(spec),
-                system_titles(number, spec),
+                choices(spec),
                 keywords(spec),
-                risks(number, spec),
-                network(number, spec),
-                ai(number, spec),
+                undo(spec),
+                ai(spec),
                 inputs(number, spec),
                 permissions(spec),
                 rest(number, spec),
@@ -289,35 +247,34 @@ impl Registry {
         faults
     }
 
-    fn milestones(&self) -> Vec<String> {
-        use Milestone::{First, SecondA, SecondB, SecondC};
-        let expected = [(First, 58), (SecondA, 9), (SecondB, 17), (SecondC, 16)];
-        let count = |due| {
-            self.plans
-                .values()
-                .filter(|plan| plan.milestone == due)
-                .count()
-        };
-        let counts = expected.map(|(due, expected)| (due, count(due), expected));
-        let wrong = counts
-            .iter()
-            .filter(|(_, count, expected)| count != expected);
-        wrong
-            .map(|(due, count, _)| format!("{count} actions are due in milestone {due:?}"))
-            .collect()
-    }
-
+    /// The file in `spec/` says what a person reads and when it is due.
     fn plan(&self, number: u16, spec: &ActionSpec) -> Vec<String> {
-        match self.plans.get(&number) {
-            None => vec!["it has no file in spec/".to_owned()],
-            Some(plan)
-                if (&*plan.id, plan.kind, plan.group)
-                    != (spec.id.as_str(), spec.kind, spec.group) =>
-            {
-                vec!["its file in spec/ has another id, kind or group".to_owned()]
-            }
-            Some(_) => Vec::new(),
+        let Some(plan) = self.plans.get(&number) else {
+            return vec!["it has no file in spec/".to_owned()];
+        };
+        let mut faults = Vec::new();
+        let ids = (&*plan.id, plan.kind, plan.group);
+        if ids != (spec.id.as_str(), spec.kind, spec.group) {
+            faults.push("its file in spec/ has another id, kind or group".to_owned());
         }
+        let mut titles = TITLES_FOR_EACH_SYSTEM.iter();
+        let title = match titles.find(|(row, ..)| *row == number) {
+            None => PerSystem::Same(plan.title.clone()),
+            Some((_, macos, windows)) => PerSystem::Each {
+                macos: (*macos).to_owned(),
+                windows: (*windows).to_owned(),
+            },
+        };
+        if spec.title != title {
+            faults.push(format!("its title is not {title:?}"));
+        }
+        if spec.does != PerSystem::Same(plan.does.clone()) {
+            faults.push("its file in spec/ describes it in other words".to_owned());
+        }
+        if plan.milestone != due(number) {
+            faults.push(format!("it is due in milestone {:?}", due(number)));
+        }
+        faults
     }
 
     fn past_the_guard(&self) -> Vec<String> {
@@ -368,9 +325,9 @@ impl Registry {
         for spec in &self.specs {
             let number = spec.number.unwrap_or_default();
             for operation in &spec.operations {
-                let due = match is_in(LATER, number, operation.id.as_str()) {
+                let due = match LATER.contains(&(number, operation.id.as_str())) {
                     true => Milestone::SecondC,
-                    false => self.plans[&number].milestone,
+                    false => due(number),
                 };
                 if due <= milestone && operation.state != State::Ready {
                     missing.push(format!("{}: {}", spec.id, operation.id));
@@ -379,29 +336,6 @@ impl Registry {
         }
         missing
     }
-}
-
-/// Each system uses its own word for the same thing.
-fn system_titles(number: u16, spec: &ActionSpec) -> Vec<String> {
-    let mut faults = Vec::new();
-    let has_two = matches!(spec.title, PerSystem::Each { .. });
-    if has_two != TITLES_FOR_EACH_SYSTEM.contains(&number) {
-        faults.push("only 33 and 40 have a title for each system".to_owned());
-    }
-    let operations = spec.operations.iter().filter_map(|one| one.title.as_ref());
-    for title in operations.chain([&spec.title]) {
-        let foreign = [
-            (System::Macos, ["Recycle Bin", "File Explorer"]),
-            (System::Windows, ["Trash", "Finder"]),
-        ];
-        for (system, names) in foreign {
-            let title = title.on(system);
-            if names.iter().any(|name| title.contains(name)) {
-                faults.push(format!("{title} has the word of another system"));
-            }
-        }
-    }
-    faults
 }
 
 fn copy(spec: &ActionSpec) -> Vec<String> {
@@ -422,6 +356,12 @@ fn copy(spec: &ActionSpec) -> Vec<String> {
                     faults.push(format!("the title of {id} is over 32 characters"));
                 }
             }
+        }
+        let mut before = spec.operations[..place].iter();
+        if let Some(title) = &operation.title
+            && before.any(|other| other.title.as_ref() == Some(title))
+        {
+            faults.push(format!("another button has the words of {id}"));
         }
         let description = operation.ai_description.as_deref().unwrap_or_default();
         if description.chars().count() > 80 {
@@ -456,26 +396,36 @@ fn keywords(spec: &ActionSpec) -> Vec<String> {
     faults
 }
 
-fn is_undo(operation: &OperationSpec) -> bool {
-    operation.id.as_str().starts_with("undo-")
-}
-
-/// A handler that changes something under risk `read` is stopped by the guard,
-/// which `reads` shows. This is for an entry that has the wrong risk.
-fn risks(number: u16, spec: &ActionSpec) -> Vec<String> {
+/// A person picks the title and the action gets the value.
+fn choices(spec: &ActionSpec) -> Vec<String> {
     let mut faults = Vec::new();
     for operation in &spec.operations {
-        let id = operation.id.as_str();
-        let expected = match () {
-            () if is_in(DESTROY, number, id) => Risk::Destroy,
-            () if is_in(CHANGE, number, id) || is_undo(operation) => Risk::Change,
-            () => Risk::Read,
-        };
-        if operation.risk != expected {
-            let risk = operation.risk;
-            faults.push(format!("{id} is {risk:?} but has to be {expected:?}"));
+        for field in &operation.input {
+            let FieldKind::Choice { options } = &field.accepts else {
+                continue;
+            };
+            let mut titles = BTreeSet::new();
+            for Choice { value, title } in options {
+                let place = format!("{}/{}", operation.id, field.name);
+                let plain = title.to_lowercase().replace(' ', "-");
+                if !plain.contains(value) && !CHOICES.contains(&(value, title)) {
+                    faults.push(format!("{place} calls {value} {title}"));
+                }
+                if !titles.insert(title) {
+                    faults.push(format!("{place} has two choices called {title}"));
+                }
+            }
         }
-        if is_undo(operation) && !operation.unlisted {
+    }
+    faults
+}
+
+fn undo(spec: &ActionSpec) -> Vec<String> {
+    let mut faults = Vec::new();
+    let is_undo = |operation: &OperationSpec| operation.id.as_str().starts_with("undo-");
+    for operation in spec.operations.iter().filter(|one| is_undo(one)) {
+        if !operation.unlisted {
+            let id = &operation.id;
             faults.push(format!("{id} is listed, but only an undo starts it"));
         }
     }
@@ -485,51 +435,17 @@ fn risks(number: u16, spec: &ActionSpec) -> Vec<String> {
     faults
 }
 
-fn network(number: u16, spec: &ActionSpec) -> Vec<String> {
+/// `operations.txt` says which ones look at something private and ask because of
+/// that.
+fn ai(spec: &ActionSpec) -> Vec<String> {
     let mut faults = Vec::new();
-    let mut hosts = BTreeSet::new();
     for operation in &spec.operations {
-        for place in &operation.sends_to {
-            match &place.host {
-                SendsHost::Named(host) => _ = hosts.insert(host.to_string()),
-                SendsHost::OfInput(_) if OPEN_A_LINK.contains(&number) => {}
-                SendsHost::OfInput(_) => faults.push(format!("{} opens a link", operation.id)),
-            }
-        }
-        if !operation.opens.is_empty() {
-            faults.push(format!("{} opens another app with a link", operation.id));
-        }
-    }
-    let row = HOSTS.iter().find(|(row, _)| *row == number);
-    let expected = row.map_or(&[][..], |(_, hosts)| hosts);
-    if !hosts
-        .iter()
-        .map(String::as_str)
-        .eq(expected.iter().copied())
-    {
-        faults.push(format!("it contacts {hosts:?} and not {expected:?}"));
-    }
-    faults
-}
-
-fn ai(number: u16, spec: &ActionSpec) -> Vec<String> {
-    let mut faults = Vec::new();
-    let is_offered = spec.operations.iter().any(|one| one.ai != AiUse::No);
-    if is_offered == NOT_OFFERED.contains(&number) {
-        let is = if is_offered { "is" } else { "is not" };
-        faults.push(format!("it {is} offered to the AI"));
-    }
-    for operation in &spec.operations {
-        let asks = operation.risk != Risk::Read
-            || !operation.sends_to.is_empty()
-            || is_in(ALWAYS_ASKS, number, operation.id.as_str());
-        let expected = match asks {
-            true => AiUse::AlwaysAsks,
-            false => AiUse::Offered,
-        };
-        if operation.ai != AiUse::No && operation.ai != expected {
-            let (id, ai) = (&operation.id, operation.ai);
-            faults.push(format!("the AI use of {id} is {ai:?} and not {expected:?}"));
+        let only_looks = operation.risk == Risk::Read && operation.sends_to.is_empty();
+        if operation.ai == AiUse::Offered && !only_looks {
+            faults.push(format!(
+                "a relaxed rule for reading covers {}",
+                operation.id
+            ));
         }
     }
     faults
@@ -537,21 +453,35 @@ fn ai(number: u16, spec: &ActionSpec) -> Vec<String> {
 
 fn inputs(number: u16, spec: &ActionSpec) -> Vec<String> {
     let mut faults = Vec::new();
-    let is_shy = spec.kind == ActionKind::Funny && !FUNNY_WITH_THE_SELECTION.contains(&number);
+    let is_funny = spec.kind == ActionKind::Funny;
+    let is_shy = is_funny && !FUNNY_WITH_THE_SELECTION.contains(&number);
     for operation in &spec.operations {
+        let id = &operation.id;
+        let fine = [ReadSource::Saved, ReadSource::Computer];
+        let looks = operation.reads.iter().any(|source| !fine.contains(source));
         let fills = operation
             .input
             .iter()
             .any(|field| !field.fill_from.is_empty());
-        let looks = [ReadSource::Selection, ReadSource::Clipboard]
-            .iter()
-            .any(|source| operation.reads.contains(source));
-        if is_shy && (fills || looks) {
-            faults.push(format!(
-                "{} takes the selection or the clipboard",
-                operation.id
-            ));
+        if (is_funny && looks) || (is_shy && fills) {
+            faults.push(format!("{id} is a joke and looks at something private"));
         }
+        let sends = !operation.sends_to.is_empty();
+        if operation.as_you_type && sends && !SENDS_ON_ENTER.contains(&number) {
+            faults.push(format!("{id} sends something and runs while you type"));
+        }
+        let mut fields = operation.input.iter();
+        if fields.any(|field| matches!(field.fill_from[..], [FillFrom::Clipboard, _, ..])) {
+            faults.push(format!("{id} takes the clipboard before the selection"));
+        }
+    }
+    // Only a form has fields, and Enter runs the first operation.
+    let first = &spec.operations[0];
+    let mut fields = first.input.iter();
+    let needs =
+        fields.find(|one| !one.optional && one.default.is_none() && one.fill_from.is_empty());
+    if let Some(field) = needs.filter(|_| spec.view != ViewKind::Form) {
+        faults.push(format!("nobody can type {} for {}", field.name, first.id));
     }
     faults
 }
@@ -600,15 +530,33 @@ fn permissions(spec: &ActionSpec) -> Vec<String> {
 
 fn rest(number: u16, spec: &ActionSpec) -> Vec<String> {
     let mut faults = Vec::new();
-    if spec.credits.is_empty() == WITH_CREDITS.contains(&number) {
+    let sources = CREDITS.iter().find(|(row, _)| *row == number);
+    let sources = sources.map_or(&[][..], |(_, sources)| sources);
+    if spec.credits.is_empty() != sources.is_empty() {
         faults.push("only the actions with outside sources have credits, and all of them".into());
     }
-    if (spec.reach == Reach::None) != (number == 100) {
-        faults.push("only action 100 reaches nothing".to_owned());
+    let credits = spec.credits.join(" ");
+    for source in sources.iter().filter(|source| !credits.contains(**source)) {
+        faults.push(format!("the credits do not name {source}"));
     }
-    let has_secret = spec.operations.iter().any(|one| one.output.secret);
-    if has_secret != (number == 69) {
-        faults.push("only the password of action 69 is secret".to_owned());
+    for operation in &spec.operations {
+        if operation.timeout_ms < 1000 {
+            faults.push(format!("{} has less than a second", operation.id));
+        }
+    }
+    if number == 69 {
+        let lowest = [("length", 16), ("words", 6)];
+        for (name, lowest) in lowest {
+            let mut fields = spec.operations[0].input.iter();
+            let field = fields.find(|field| field.name.as_str() == name);
+            let is_enough = |value| matches!(value, Value::Integer(number) if number >= lowest);
+            if !field
+                .and_then(|field| field.default.clone())
+                .is_some_and(is_enough)
+            {
+                faults.push(format!("a usual password has less than {lowest} {name}"));
+            }
+        }
     }
     faults
 }

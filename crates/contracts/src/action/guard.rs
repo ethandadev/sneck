@@ -1,8 +1,11 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use super::handler::{ScreenSink, Services};
-use super::{Caller, CheckedCall, OperationSpec, ReadSource, Risk, Target, TargetKind, Trigger};
+use super::{
+    Caller, CheckedCall, LinkKind, OperationSpec, ReadSource, Risk, Target, TargetKind, Trigger,
+};
 use crate::capability::{
     Answer, AppInfo, Appearance, Apps, AudioOutput, AwakeRequest, Bitmap, CapabilityError,
     Clipboard, ClipboardContents, CloseResult, Computer, ComputerDetails, Copied, CopiedSelection,
@@ -11,10 +14,11 @@ use crate::capability::{
     Look, MayAsk, Microphone, MicrophoneUse, Missing, NetworkDetails, NetworkState, Notification,
     NotificationAnswer, Notifications, OnPress, OpenTarget, OverlayRequest, Overlays, Paste,
     PasteResult, PermissionState, Permissions, Picked, PickedColor, Platform, PortUse, Ports,
-    Power, PowerEvent, ProcessInfo, ProcessLoad, Processes, RecognizedText, Rect, RunningApp,
-    Screen, ScreenCapture, Secret, SecretName, SecretStore, Selected, Selection, SessionEnd,
-    SleepStart, SoundDevice, Sounds, Speech, SpeechRequest, StopHow, SystemIndex, TextRecognition,
-    Themes, Trash, TrashSummary, Voice, WindowInfo, Windows, is_local_path, is_moment_name,
+    Power, PowerEvent, ProcessInfo, ProcessLoad, Processes, RecognizedText, Rect, Region,
+    RegionDetails, RunningApp, Screen, ScreenCapture, Secret, SecretName, SecretStore, Selected,
+    Selection, SessionEnd, SleepStart, SoundDevice, Sounds, Speech, SpeechRequest, StopHow,
+    SystemIndex, TextRecognition, Themes, Trash, TrashSummary, Voice, WindowInfo, Windows,
+    is_local_path, is_moment_name,
 };
 use crate::clock::Clock;
 use crate::names::{AppId, DeviceName, RecordId};
@@ -38,6 +42,45 @@ pub(super) struct Guard<'a> {
     pub front: Front,
     /// Nothing in `prepare`, where nothing may change and nothing may be sent.
     pub running: Option<Running>,
+    pub waited: Mutex<Waited>,
+}
+
+/// The time in methods that take as long as somebody else needs.
+#[derive(Default)]
+pub(super) struct Waited {
+    over: Duration,
+    /// How many of them run right now, and since when at least one does.
+    now: u32,
+    since: Duration,
+}
+
+/// Counts from here until it is dropped, also when nobody asks for the answer
+/// any more.
+struct Wait<'g> {
+    waited: &'g Mutex<Waited>,
+    clock: &'g dyn Clock,
+}
+
+impl<'g> Wait<'g> {
+    fn start(waited: &'g Mutex<Waited>, clock: &'g dyn Clock) -> Self {
+        let mut all = waited.lock().unwrap_or_else(PoisonError::into_inner);
+        if all.now == 0 {
+            all.since = clock.elapsed();
+        }
+        all.now += 1;
+        Self { waited, clock }
+    }
+}
+
+impl Drop for Wait<'_> {
+    fn drop(&mut self) {
+        let mut all = self.waited.lock().unwrap_or_else(PoisonError::into_inner);
+        all.now -= 1;
+        if all.now == 0 {
+            let took = self.clock.elapsed().saturating_sub(all.since);
+            all.over += took;
+        }
+    }
 }
 
 const ELSEWHERE: &str = "touch anything that is not on this computer";
@@ -68,6 +111,9 @@ enum Need<'a> {
     /// The same, and it asks the system about these paths, so they are on this
     /// computer.
     ReadsAt(ReadSource, Vec<&'a str>),
+    /// Asks the system about a link that `LinkKind::of` refuses, which can be a
+    /// path or lead to a server.
+    AsksAboutNoLink,
     /// Reads, and takes over the screen for it or lets the system ask for a
     /// permission. That needs a person who just pressed something.
     Interrupts(ReadSource),
@@ -105,16 +151,19 @@ enum Thing<'a> {
     New(&'a str),
     /// This file, together with the name that it gets in the same folder.
     Renamed(&'a FileInfo, &'a str),
+    /// Not at all, but this path goes along, so it is on this computer.
+    Along(&'a str),
     /// Not at all, because the system does not say what it is.
     Unknown,
 }
 
-use Thing::{Any, File, Named, New, Opened, Path, Renamed, Same, Unknown};
+use Thing::{Along, Any, File, Named, New, Opened, Path, Renamed, Same, Unknown};
 
 impl<'a> Need<'a> {
     /// Asks about a file, a folder or a link.
     fn asks_about(source: ReadSource, what: &'a OpenTarget) -> Self {
         match what {
+            OpenTarget::Link(link) if LinkKind::of(link).is_none() => Self::AsksAboutNoLink,
             OpenTarget::Link(_) => Self::Reads(source),
             OpenTarget::Path(path) => Self::ReadsAt(source, vec![path]),
         }
@@ -140,6 +189,12 @@ impl<'a> Need<'a> {
             MayAsk::Yes => Self::Interrupts(ReadSource::Selection),
             MayAsk::No => Self::Copies,
         }
+    }
+
+    fn puts_on_the_clipboard(contents: &'a ClipboardContents) -> Self {
+        let mut things = vec![Any(TargetKind::Clipboard)];
+        things.extend(contents.files.iter().map(|path| Along(path)));
+        Self::changes(things)
     }
 
     fn changes(things: impl Into<Vec<Thing<'a>>>) -> Self {
@@ -212,6 +267,7 @@ impl Running {
                 Some(None) => any(&|target| is_at(target, &renamed(&file.path, name))),
                 None => false,
             },
+            Along(_) => true,
             Unknown => false,
         }
     }
@@ -222,7 +278,7 @@ impl Thing<'_> {
     fn is_on_this_computer(&self) -> bool {
         match self {
             File(file) => is_local_path(&file.path),
-            Path(path) | Opened(path) | New(path) => is_local_path(path),
+            Path(path) | Opened(path) | New(path) | Along(path) => is_local_path(path),
             Renamed(file, name) => {
                 let is_plain = !name.is_empty() && !name.contains(['/', '\\']);
                 is_plain && is_local_path(&file.path) && is_local_path(&renamed(&file.path, name))
@@ -282,7 +338,7 @@ impl Guard<'_> {
             Need::Acts(risk, things) => self.open().is_some_and(|running| {
                 running.call.risk >= *risk && things.iter().all(|thing| running.names(thing))
             }),
-            Need::Launcher => false,
+            Need::AsksAboutNoLink | Need::Launcher => false,
         }
     }
 
@@ -299,6 +355,7 @@ impl Guard<'_> {
             }
             Need::Nothing | Need::Reads(_) => "do this".to_owned(),
             Need::ReadsAt(..) => ELSEWHERE.to_owned(),
+            Need::AsksAboutNoLink => "ask about a link that nobody may open".to_owned(),
             Need::Interrupts(source) => format!("interrupt the person to read {source:?}"),
             Need::Copies => "copy in another app".to_owned(),
             Need::Shows => "show anything".to_owned(),
@@ -344,6 +401,31 @@ impl Guard<'_> {
         } else {
             Refuse::refuse(self.refusal(&need))
         }
+    }
+
+    pub(super) fn waited(&self) -> Duration {
+        let all = self.waited.lock().unwrap_or_else(PoisonError::into_inner);
+        let running = match all.now {
+            0 => Duration::ZERO,
+            _ => self.services.clock().elapsed().saturating_sub(all.since),
+        };
+        all.over + running
+    }
+
+    /// Does not count the time until the answer as time that the work takes, if
+    /// the method `waits` for somebody.
+    fn takes_its_time<'a, T: Send + 'a>(
+        &'a self,
+        answer: Later<'a, T>,
+        waits: bool,
+    ) -> Later<'a, T> {
+        if !waits {
+            return answer;
+        }
+        Box::pin(async move {
+            let _wait = Wait::start(&self.waited, self.services.clock());
+            answer.await
+        })
     }
 
     /// Lets the running call go on with a file that it just made, or that it
@@ -450,8 +532,8 @@ guard! {
     }
     Clipboard clipboard {
         change() -> Answer<u64> = Need::Nothing;
-        read(may_ask: MayAsk) -> Later<'a, Copied> = Need::reads(ReadSource::Clipboard, may_ask);
-        write(contents: ClipboardContents, privacy: CopyPrivacy) -> Later<'a, u64> = Need::changes([Any(TargetKind::Clipboard)]);
+        read(may_ask: MayAsk) -> Later<'a, Copied> = Need::reads(ReadSource::Clipboard, may_ask), takes_its_time(may_ask == MayAsk::Yes);
+        write(contents: ClipboardContents, privacy: CopyPrivacy) -> Later<'a, u64> = Need::puts_on_the_clipboard(&contents);
     }
     Computer computer {
         details() -> Later<'a, ComputerDetails> = Need::Reads(ReadSource::Computer);
@@ -461,9 +543,9 @@ guard! {
         eject(drive: &'a Drive) -> Later<'a, ()> = Need::changes([Same(drive.target())]);
     }
     FileManager file_manager {
-        front_folder(front: &'a Front, may_ask: MayAsk) -> Later<'a, FrontFolder> = Need::reads(ReadSource::FileNames, may_ask);
+        front_folder(front: &'a Front, may_ask: MayAsk) -> Later<'a, FrontFolder> = Need::reads(ReadSource::FileNames, may_ask), takes_its_time(may_ask == MayAsk::Yes);
         desktop() -> Later<'a, String> = Need::Reads(ReadSource::FileNames);
-        selected_files(front: &'a Front, may_ask: MayAsk) -> Later<'a, Vec<String>> = Need::reads(ReadSource::FileNames, may_ask);
+        selected_files(front: &'a Front, may_ask: MayAsk) -> Later<'a, Vec<String>> = Need::reads(ReadSource::FileNames, may_ask), takes_its_time(may_ask == MayAsk::Yes);
         reveal(path: &'a str) -> Later<'a, ()> = Need::changes([Path(path)]);
         restart() -> Later<'a, ()> = Need::destroys([Any(TargetKind::App)]);
     }
@@ -521,7 +603,7 @@ guard! {
         stay_awake(request: AwakeRequest) -> Later<'a, ()> = Need::changes([Any(TargetKind::Computer)]);
         allow_sleep() -> Later<'a, ()> = Need::changes([Any(TargetKind::Computer)]);
         can_sleep() -> Later<'a, bool> = Need::Nothing;
-        sleep() -> Later<'a, SleepStart> = Need::changes([Any(TargetKind::Computer)]);
+        sleep() -> Later<'a, SleepStart> = Need::changes([Any(TargetKind::Computer)]), takes_its_time(true);
         watch(on_event: Box<dyn Fn(PowerEvent) + Send + Sync>) -> Answer<()> = Need::Launcher;
         end_session(how: SessionEnd) -> Later<'a, ()> = Need::destroys([Any(TargetKind::Computer)]);
     }
@@ -530,10 +612,13 @@ guard! {
         load() -> Later<'a, Vec<ProcessLoad>> = Need::Reads(ReadSource::Processes);
         stop(process: &'a ProcessInfo, how: StopHow) -> Later<'a, CloseResult> = Need::destroys([Same(process.target())]);
     }
+    Region region {
+        details() -> Answer<RegionDetails> = Need::Nothing;
+    }
     ScreenCapture screen_capture {
         all_screens() -> Later<'a, Vec<(Screen, Bitmap)>> = Need::Reads(ReadSource::Screen);
-        pick_area() -> Later<'a, Picked<(Rect, Bitmap)>> = Need::Interrupts(ReadSource::Screen);
-        pick_color() -> Later<'a, Picked<PickedColor>> = Need::Interrupts(ReadSource::Screen);
+        pick_area() -> Later<'a, Picked<(Rect, Bitmap)>> = Need::Interrupts(ReadSource::Screen), takes_its_time(true);
+        pick_color() -> Later<'a, Picked<PickedColor>> = Need::Interrupts(ReadSource::Screen), takes_its_time(true);
     }
     SecretStore secrets {
         get(name: &'a SecretName) -> Later<'a, Option<Secret>> = Need::Launcher;
@@ -541,15 +626,15 @@ guard! {
         delete(name: &'a SecretName) -> Later<'a, ()> = Need::Launcher;
     }
     Selection selection {
-        text(from: &'a Front, may_ask: MayAsk) -> Later<'a, Selected> = Need::reads(ReadSource::Selection, may_ask);
-        text_by_copying(from: &'a Front, may_ask: MayAsk) -> Later<'a, CopiedSelection> = Need::copies(may_ask);
+        text(from: &'a Front, may_ask: MayAsk) -> Later<'a, Selected> = Need::reads(ReadSource::Selection, may_ask), takes_its_time(may_ask == MayAsk::Yes);
+        text_by_copying(from: &'a Front, may_ask: MayAsk) -> Later<'a, CopiedSelection> = Need::copies(may_ask), takes_its_time(may_ask == MayAsk::Yes);
     }
     Sounds sounds {
         play(samples: Vec<f32>) -> Later<'a, ()> = Need::Shows;
     }
     Speech speech {
         voices() -> Later<'a, Vec<Voice>> = Need::Nothing;
-        speak(request: SpeechRequest) -> Later<'a, ()> = Need::Shows;
+        speak(request: SpeechRequest) -> Later<'a, ()> = Need::Shows, takes_its_time(true);
         set_paused(paused: bool) -> Later<'a, ()> = Need::Shows;
         stop() -> Later<'a, ()> = Need::Shows;
     }
