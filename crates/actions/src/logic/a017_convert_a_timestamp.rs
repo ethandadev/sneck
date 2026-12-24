@@ -10,6 +10,9 @@ use jiff::civil::{Date, DateTime, Time};
 use jiff::tz::{AmbiguousOffset, Offset, TimeZone, TimeZoneDatabase};
 use thiserror::Error;
 
+/// Longer text than this is not a timestamp or a date.
+const MAX_CHARS: usize = 200;
+
 /// What a Unix timestamp counts since 1970.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unit {
@@ -219,6 +222,8 @@ pub enum TimestampError {
          Type a number such as 1798034400, or a date such as 2026-12-23 09:00."
     )]
     NotUnderstood,
+    #[error("This is too long to be a timestamp or a date. Paste only the timestamp or the date.")]
+    TooLong,
     #[error("This date does not exist. Check the month and the day.")]
     NoSuchDate,
     #[error("This time does not exist. Use 00:00:00 to 23:59:59.")]
@@ -271,12 +276,19 @@ pub fn convert(input: &str, unit: Option<Unit>, zone: &str) -> Result<Answer, Ti
     if input.is_empty() {
         return Err(TimestampError::Empty);
     }
+    if is_too_long(input) {
+        return Err(TimestampError::TooLong);
+    }
     // Spreadsheets shorten long numbers to forms such as 1.79803E+12, which have
     // lost digits.
     match Decimal::read(input).filter(|_| !input.contains(['e', 'E'])) {
         Some(number) => from_number(&number, unit, &zone),
         None => from_date(input, &zone),
     }
+}
+
+fn is_too_long(text: &str) -> bool {
+    text.chars().nth(MAX_CHARS).is_some()
 }
 
 /// `None` for a name the built-in data does not have, and for `Etc/Unknown`.
@@ -440,6 +452,8 @@ fn choices(input: &str) -> Result<Option<Vec<String>>, TimestampError> {
     for (month, day) in [(first, second), (second, first)] {
         let choice = format!("{year}-{month:0>2}-{day:0>2}{rest}");
         match read_date(&choice) {
+            // The zeros that were added can make it too long to be converted.
+            Ok(_) if is_too_long(&choice) => return Err(TimestampError::TooLong),
             Ok(_) if choices.contains(&choice) => {}
             Ok(_) => choices.push(choice),
             Err(TimestampError::NoSuchDate) => {}

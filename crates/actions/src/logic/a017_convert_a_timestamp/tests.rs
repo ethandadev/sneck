@@ -125,7 +125,7 @@ fn long_numbers_offer_the_unit_that_fits() {
     assert_eq!(suggested("1798034400000000000", None), nano);
     assert_eq!(suggested("1798034400000000000", micro), nano);
     assert_eq!(suggested("17980344000000000", None), None);
-    assert_eq!(suggested(&"9".repeat(100_000), None), None);
+    assert_eq!(suggested(&"9".repeat(MAX_CHARS), None), None);
     assert_eq!(
         answer("1798034400000000", None, "UTC"),
         [
@@ -437,6 +437,55 @@ fn the_ends_of_the_calendar_have_a_clear_message() {
         only_moment("-0044-03-15 12:00", None, "UTC").utc(),
         "-000044-03-15 12:00:00 UTC"
     );
+}
+
+#[test]
+fn text_that_is_too_long_is_refused_at_once() {
+    let digits = |count: usize| "1".repeat(count - 11);
+    for (input, is_allowed) in [
+        (format!("1700000000.{}", digits(MAX_CHARS)), true),
+        (format!("1700000000.{}", digits(MAX_CHARS + 1)), false),
+        (format!("\n 1700000000.{} ", digits(MAX_CHARS)), true),
+        ("9".repeat(1_000_000), false),
+        ("-".repeat(1_000_000), false),
+        (format!("2026-12-23 {}", ":".repeat(1_000_000)), false),
+        ("\u{5D0}".repeat(MAX_CHARS + 1), false),
+    ] {
+        let result = convert(&input, None, "UTC");
+        assert_eq!(result.is_ok(), is_allowed, "{input:.40}");
+        if !is_allowed {
+            assert_eq!(result, Err(TimestampError::TooLong));
+        }
+    }
+    assert_eq!(
+        error(&"\u{5D0}".repeat(MAX_CHARS), "UTC"),
+        TimestampError::NotUnderstood
+    );
+    assert_eq!(
+        TimestampError::TooLong.to_string(),
+        "This is too long to be a timestamp or a date. Paste only the timestamp or the date."
+    );
+}
+
+/// A choice can be two characters longer than what was typed.
+#[test]
+fn a_choice_is_never_too_long_to_convert() {
+    for length in MAX_CHARS - 3..=MAX_CHARS {
+        let start = "3/4/2026 09:00:00.";
+        let input = format!("{start}{}", "1".repeat(length - start.len()));
+        match convert(&input, None, "UTC") {
+            Ok(Answer::Ask { choices }) => {
+                assert!(length <= MAX_CHARS - 2);
+                for choice in choices {
+                    only_moment(&choice, None, "UTC");
+                }
+            }
+            other => {
+                assert_eq!(other, Err(TimestampError::TooLong));
+                assert!(length > MAX_CHARS - 2);
+            }
+        }
+    }
 }
 
 #[test]
