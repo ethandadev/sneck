@@ -1,7 +1,7 @@
 import {
   Check, CircleDashed, Copy, Info, type LucideIcon, SkipForward, TriangleAlert, X,
 } from "lucide-react";
-import { type Ref, useEffect, useRef, useState } from "react";
+import { type Ref, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { app, type Card, on, type Verdict, type View } from "./bridge";
 
@@ -72,8 +72,9 @@ function CardPage({ card }: { card: Card }) {
 
   // Enter copies the text if there is one, or goes on. A question and a page
   // that waits have no such button, so that a stray Enter answers and stops
-  // nothing. The title gets the focus there.
-  useEffect(() => (main.current ?? title.current)?.focus(), []);
+  // nothing. The title gets the focus there, together with the page itself, so that
+  // no key press is lost.
+  useLayoutEffect(() => (main.current ?? title.current)?.focus(), []);
 
   const leads = !card.exact && goesOn.has(card.buttons[0]?.press ?? "");
   const Tone = card.note && tones[card.note.tone];
