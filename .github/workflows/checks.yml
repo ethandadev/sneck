@@ -55,3 +55,8 @@ jobs:
     name: macOS and Windows
     if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/native.yml
+
+  interface:
+    name: Interface in browsers
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/interface.yml

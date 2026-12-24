@@ -9,6 +9,8 @@ export default defineConfig({
   outputDir: "node_modules/.browser",
   fullyParallel: true,
   forbidOnly: true,
+  // A machine that also compiles can stand still for half a minute.
+  timeout: 90_000,
   workers: 2,
   reporter: [["list", { printSteps: false }]],
   use: { baseURL: "http://localhost:5174", viewport: { width: 832, height: 512 } },

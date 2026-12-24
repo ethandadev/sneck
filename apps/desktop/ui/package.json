@@ -9,6 +9,7 @@
     "dev": "vite",
     "test": "vitest run",
     "test:browser": "playwright test --project=chromium",
+    "test:webkit": "playwright test --project=webkit",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
