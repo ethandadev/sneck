@@ -167,7 +167,7 @@ Every list below has one line for each entry, so nobody has to change a line tha
 
 **A node.** Add a struct in `view`, a variant of `Part` with the parents it may have in `may_hold`, and a sample. An exhaustive `switch` over `kind` in the interface then stops compiling until it handles the new one.
 
-**A setting.** Add a constant and its line in `ALL` in `settings/known.rs`. Settings that differ between computers, such as hotkeys and paths, use `ThisComputer`.
+**A setting.** Add a constant and its line in `ALL` in `settings/known.rs`. Settings that differ between computers, such as hotkeys and paths, use `ThisComputer`. Add its key and its file to the list in `tests/rules/settings.rs` too.
 
 **A kind of record.** Add a variant to `Collection` and to `ALL`, and say in `rules` how long it stays and whether it may sync. A test checks that history never syncs.
 

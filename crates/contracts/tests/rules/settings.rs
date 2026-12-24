@@ -324,6 +324,30 @@ fn every_setting_is_listed_once_as_section_and_name() {
     }
 }
 
+/// What belongs to one computer never gets into the file that all of them share,
+/// so a setting moves to the other file only on purpose.
+#[test]
+fn each_setting_is_in_the_file_that_is_written_here() {
+    use SettingsFile::{Shared, ThisComputer};
+    let files: Vec<_> = ALL.iter().map(|one| (one.key(), one.file())).collect();
+    let expected = [
+        ("ai.relaxed-reading", ThisComputer),
+        ("clipboard.image-megabytes", Shared),
+        ("clipboard.keep", Shared),
+        ("clipboard.skipped-apps", Shared),
+        ("color.format", Shared),
+        ("hotkey.open", ThisComputer),
+        ("look.theme", Shared),
+        ("notes.file", ThisComputer),
+        ("search.funny-actions", Shared),
+        ("terminal.app", ThisComputer),
+        ("units.temperature", Shared),
+        ("units.us-or-uk", Shared),
+        ("window.glass", ThisComputer),
+    ];
+    assert_eq!(files, expected);
+}
+
 #[test]
 fn saved_items_keep_what_a_newer_version_added() {
     let text = "\
