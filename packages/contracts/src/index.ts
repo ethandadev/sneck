@@ -2355,6 +2355,10 @@ name: string,
  * What must still be true when the call runs, for example the size and
  * the time of the last change of a file. Whatever the person decides by
  * has to be here, also when `shown` has a nicer form of it.
+ *
+ * On a file or a folder, `opens` and `new_name` say what the call does with
+ * it. They are part of what gets approved, but they are no facts about the
+ * file, so nothing compares them. See `Target::opened` and `Target::renamed`.
  */
 facts: { [key in string]: Value },
 /**

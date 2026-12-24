@@ -47,8 +47,9 @@ pub enum OpenTarget {
     /// The call has it as a target of kind `link`, with exactly these characters
     /// as its id, and its entry or `sends` says where it leads. See `LinkKind`.
     Link(String),
-    /// The full path of a file or folder that the call has as a target. An
-    /// operation that makes a file and then opens it names the new path too.
+    /// The full path of a file or folder that the call has as a target with
+    /// `Target::opened`. An operation that makes a file and then opens it names
+    /// the new path too.
     Path(String),
 }
 
