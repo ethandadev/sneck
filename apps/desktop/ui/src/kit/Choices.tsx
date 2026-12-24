@@ -23,6 +23,8 @@ interface Props {
   choices: readonly Choice[];
   /** The one that is selected at first. Without it nothing is. */
   startAt?: string | undefined;
+  /** The words that say how to choose. */
+  describedBy?: string | undefined;
   /** An answer is on its way, so nothing can be chosen. */
   busy?: string | undefined;
   /** Ignores all keys and presses for now. */
@@ -39,6 +41,7 @@ export function Choices({
   label,
   choices,
   startAt,
+  describedBy,
   busy,
   deaf = false,
   onChoose,
@@ -87,7 +90,15 @@ export function Choices({
   });
 
   return (
-    <div ref={box} className="choices" data-place={place} role="group" aria-label={label} tabIndex={-1}>
+    <div
+      ref={box}
+      className="choices"
+      data-place={place}
+      role="group"
+      aria-label={label}
+      aria-describedby={describedBy}
+      tabIndex={-1}
+    >
       {choices.map((choice) => {
         const isSelected = choice.id === selected;
         const off = isOff(choice);
@@ -153,6 +164,15 @@ export function Choices({
       })}
     </div>
   );
+}
+
+/** The words on a bar that is held, from what the button for it would say and
+ * what it happens to. "Delete all" becomes "Hold to delete all", and "OK" stays
+ * as it is. */
+export function holdTo(what: string, target?: string): string {
+  const starts = /^\p{Lu}\p{Ll}/u.test(what);
+  const words = starts ? what.charAt(0).toLowerCase() + what.slice(1) : what;
+  return target === undefined ? `Hold to ${words}` : `Hold to ${words} (${target})`;
 }
 
 function enterWords(choice: Choice): string {

@@ -58,7 +58,9 @@ export function Gallery() {
           />
         </Row>
         <Row name="Several lines">
-          <FieldStates control={(ids) => <Lines ids={ids} />} />
+          <FieldStates
+            control={(ids, state) => <Lines ids={ids} isEmpty={state === "empty"} />}
+          />
         </Row>
         <Row name="Select">
           <FieldStates
@@ -177,9 +179,11 @@ function Typed({ ids, start }: { ids: FieldIds; start: string }) {
   return <TextInput {...ids} value={text} onChange={setText} hint="In a few words" />;
 }
 
-function Lines({ ids }: { ids: FieldIds }) {
-  const [text, setText] = useState("The door does not close.\nIt started on Monday.");
-  return <TextArea {...ids} value={text} onChange={setText} />;
+function Lines({ ids, isEmpty }: { ids: FieldIds; isEmpty: boolean }) {
+  const [text, setText] = useState(
+    isEmpty ? "" : "The door does not close.\nIt started on Monday.",
+  );
+  return <TextArea {...ids} value={text} onChange={setText} hint="What happened" />;
 }
 
 function Day({ ids, start }: { ids: FieldIds; start: string }) {
@@ -204,7 +208,11 @@ function CheckboxStates() {
       ))}
       <State name="disabled">{box({ disabledBecause: why })}</State>
       <State name="selected">{box({ checked: true })}</State>
-      <State name="error">{box({ isInvalid: true })}</State>
+      <State name="error">
+        <Field error="Your choice was not saved. The disk is full.">
+          {(ids) => box({ isInvalid: true, describedBy: ids["aria-describedby"] })}
+        </Field>
+      </State>
     </>
   );
 }

@@ -48,6 +48,9 @@ export function FailedState({
         <span>{title}</span>
       </h2>
       {detail && <p className="state-text">{detail}</p>}
+      {mayRetry && !onRetry && onLeave && (
+        <p className="state-text">To try it again, go back and open it once more.</p>
+      )}
       <div className="state-buttons">
         {problem.code === "permission-missing" && onAskPermission && (
           <Button icon={Settings2} onPress={() => onAskPermission(problem)}>

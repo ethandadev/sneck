@@ -10,6 +10,7 @@ import { Frame, Head } from "../kit/Frame";
 import { Keys } from "../kit/Keys";
 import { LeaveLink } from "../kit/Leave";
 import { Notice } from "../kit/Message";
+import { ScrollBar } from "../kit/ScrollBar";
 import { EmptyState, FailedLine, FailedState, Skeleton } from "../kit/State";
 import { AlertPage } from "./AlertPage";
 import { type Primary, primaryOf } from "./actions";
@@ -375,8 +376,11 @@ function Scroller({ name, children }: { name: string; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => focusQuietly(box.current), []);
   return (
-    <div ref={box} className="content-page" role="region" aria-label={name} tabIndex={0}>
-      {children}
+    <div className="scroll">
+      <div ref={box} className="content-page" role="region" aria-label={name} tabIndex={0}>
+        {children}
+      </div>
+      <ScrollBar of={box} />
     </div>
   );
 }
@@ -402,35 +406,38 @@ function FormPage({
     else focusQuietly(box.current);
   }, [hasFields, model]);
   return (
-    <form
-      ref={box}
-      className="content-page form"
-      aria-label={node.title ?? model.title}
-      tabIndex={hasFields ? undefined : 0}
-      noValidate
-      onSubmit={(event) => event.preventDefault()}
-    >
-      {parts.map((part) => {
-        if (isField(part)) {
-          return <FormField key={part.id} node={part} leaves={leaves.has(part.name)} />;
-        }
-        if (part.kind === "list") {
-          return (
-            <div key={part.id} className="form-items">
-              <ListItems ref={items} node={part} narrow onRun={onRun} />
-            </div>
-          );
-        }
-        if (part.kind === "grid") {
-          return (
-            <div key={part.id} className="form-items">
-              <GridItems ref={items} node={part} onRun={onRun} />
-            </div>
-          );
-        }
-        return <Part key={part.id} node={part} />;
-      })}
-    </form>
+    <div className="scroll">
+      <form
+        ref={box}
+        className="content-page form"
+        aria-label={node.title ?? model.title}
+        tabIndex={hasFields ? undefined : 0}
+        noValidate
+        onSubmit={(event) => event.preventDefault()}
+      >
+        {parts.map((part) => {
+          if (isField(part)) {
+            return <FormField key={part.id} node={part} leaves={leaves.has(part.name)} />;
+          }
+          if (part.kind === "list") {
+            return (
+              <div key={part.id} className="form-items">
+                <ListItems ref={items} node={part} narrow onRun={onRun} />
+              </div>
+            );
+          }
+          if (part.kind === "grid") {
+            return (
+              <div key={part.id} className="form-items">
+                <GridItems ref={items} node={part} onRun={onRun} />
+              </div>
+            );
+          }
+          return <Part key={part.id} node={part} />;
+        })}
+      </form>
+      <ScrollBar of={box} />
+    </div>
   );
 }
 
@@ -448,6 +455,7 @@ function CollectionPage({
   const { model } = useView();
   const text = model.text(node);
   const box = useRef<HTMLDivElement>(null);
+  const side = useRef<HTMLDivElement>(null);
   const isEmpty = model.groups(node).length === 0;
   const focusable = node.search == null;
   useLayoutEffect(() => {
@@ -503,12 +511,21 @@ function CollectionPage({
       <div className="split-items">
         <ListItems ref={items} node={node} narrow focusable={focusable} onRun={onRun} />
       </div>
-      <div className="split-detail" tabIndex={0} role="region" aria-label={item?.title ?? "Detail"}>
-        {detail ? (
-          <DetailPage key={item?.key} node={detail} pane />
-        ) : (
-          <p className="quiet">{item ? "This has no more to show." : "Nothing is selected."}</p>
-        )}
+      <div className="scroll split-side">
+        <div
+          ref={side}
+          className="split-detail"
+          tabIndex={0}
+          role="region"
+          aria-label={item?.title ?? "Detail"}
+        >
+          {detail ? (
+            <DetailPage key={item?.key} node={detail} pane />
+          ) : (
+            <p className="quiet">{item ? "This has no more to show." : "Nothing is selected."}</p>
+          )}
+        </div>
+        <ScrollBar of={side} />
       </div>
     </div>
   );

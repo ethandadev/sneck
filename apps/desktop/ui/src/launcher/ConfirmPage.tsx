@@ -1,8 +1,8 @@
 import { useEffect } from "react";
-import { CallFacts, namedTargets } from "../approval/Facts";
+import { affectedBy, CallFacts } from "../approval/Facts";
 import { explain } from "../core/problem";
 import { useSurroundings } from "../core/system";
-import { Choices } from "../kit/Choices";
+import { Choices, holdTo } from "../kit/Choices";
 import { Notice } from "../kit/Message";
 import { ScrollText } from "../kit/ScrollText";
 import type { Asking } from "./launcher";
@@ -52,7 +52,7 @@ export function ConfirmPage({
         choices={[
           {
             id: "yes",
-            title: titleOf(hold_ms != null, destroys, namedTargets(call)),
+            title: hold_ms == null ? "Yes, go on" : holdTo("Go on", affectedBy(call)),
             reach,
             holdMs: hold_ms ?? undefined,
             ...(destroys ? { tone: "danger" as const } : {}),
@@ -65,9 +65,4 @@ export function ConfirmPage({
       />
     </div>
   );
-}
-
-function titleOf(isHeld: boolean, destroys: boolean, what: string): string {
-  if (!isHeld) return "Yes, go on";
-  return destroys ? `Hold to destroy ${what}` : "Hold to go on";
 }

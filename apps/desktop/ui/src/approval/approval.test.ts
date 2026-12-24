@@ -1,4 +1,4 @@
-import { CARD_DEAF_MS } from "@sneck/contracts";
+import { CARD_DEAF_MS, type Target } from "@sneck/contracts";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { FakeCore, Refusal } from "../fake/core";
 import { makeCard } from "../fake/scenes";
@@ -138,9 +138,42 @@ describe("the approval card", () => {
     expect(running).toHaveLength(2);
     for (const choice of running) {
       expect(choice).toMatchObject({ tone: "danger", holdMs: 1200 });
-      expect(choice.title).toContain("214 items");
+      expect(choice.title).toMatch(/^Hold to empty the Trash \(214 items\)/);
     }
     expect(choices.find(({ id }) => id === "skip")?.holdMs).toBeUndefined();
+  });
+
+  // Every operation of the catalog with the level Destroy.
+  const target = (kind: Target["kind"], name: string): Target => ({
+    kind,
+    id: name,
+    name,
+    facts: {},
+    shown: [],
+  });
+  const app = (name: string) => target("app", name);
+  const node = target("process", "node, 812");
+  const words: [title: string, targets: Target[], hold: string][] = [
+    ["Stop this process", [node], "Hold to stop this process (node, 812)"],
+    ["Force it to stop", [node], "Hold to force it to stop (node, 812)"],
+    ["Restart", [], "Hold to restart"],
+    ["Shut down", [], "Hold to shut down"],
+    ["Log out", [], "Hold to log out"],
+    ["Force quit", [app("Notes")], "Hold to force quit (Notes)"],
+    [
+      "Quit all other apps",
+      [app("Notes"), app("Mail"), app("Maps")],
+      "Hold to quit all other apps (3 apps)",
+    ],
+    ["Restart Finder", [app("Finder")], "Hold to restart Finder"],
+    ["Restart File Explorer", [app("File Explorer")], "Hold to restart File Explorer"],
+  ];
+  test.each(words)("%s is held with its own words", (title, targets, hold) => {
+    const card = makeCard("destroys");
+    const { call, question } = card;
+    const other = { ...card, call: { ...call, targets }, question: { ...question, title } };
+    const [run] = choicesOf(other, true);
+    expect(run?.title).toBe(`${hold}, then show me the result`);
   });
 
   test("sending the result is marked as leaving", () => {

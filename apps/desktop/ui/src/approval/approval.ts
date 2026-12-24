@@ -9,8 +9,8 @@ import {
 import type { Link } from "../core/link";
 import { Peer, problemOf } from "../core/peer";
 import { followLauncher } from "../core/system";
-import type { Choice } from "../kit/Choices";
-import { namedTargets } from "./Facts";
+import { type Choice, holdTo } from "../kit/Choices";
+import { affectedBy } from "./Facts";
 
 /** Everything the approval window shows. */
 export class Approval {
@@ -131,7 +131,8 @@ export class Approval {
 export function choicesOf(card: ApprovalCard, hasSeenAll: boolean): Choice[] {
   const { call, question, reach } = card;
   const destroys = call.risk === "destroy";
-  const what = destroys ? `Hold to destroy ${namedTargets(call)}` : "Run it";
+  const { title } = question;
+  const what = destroys ? holdTo(title, affectedBy(call, title)) : "Run it";
   const running = {
     reach,
     disabledBecause: hasSeenAll ? undefined : "Read to the end first",

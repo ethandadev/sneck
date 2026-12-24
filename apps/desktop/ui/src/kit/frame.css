@@ -80,10 +80,12 @@
   margin-block-start: var(--sneck-space-2);
 }
 
-/* Its words stand on the same line as the sentence. */
+/* Its words stand on the same line as the sentence and end where everything
+   else does. Only its ground reaches farther. */
 .head-more {
   flex: none;
   margin-block: calc((var(--sneck-size-small-line) - var(--sneck-control-small)) / 2);
+  margin-inline-end: calc((var(--sneck-space-3) + var(--sneck-stroke-thin)) * -1);
 }
 
 .sentence {
@@ -153,14 +155,9 @@
 }
 
 .content-page {
-  flex: 1;
   width: var(--inside);
-  min-height: 0;
-  overflow: hidden auto;
   overflow-wrap: anywhere;
   padding: var(--sneck-space-1) var(--sneck-space-4) var(--sneck-space-4) var(--sneck-space-5);
-  scrollbar-width: thin;
-  scrollbar-color: var(--sneck-text-secondary) transparent;
 }
 
 .content-page:focus-visible {
@@ -208,7 +205,8 @@
   width: calc(var(--inside) * var(--sneck-reach-here));
 }
 
-.action-words[data-reach="none"] {
+.action-words[data-reach="none"],
+.action-words[data-covered] {
   color: var(--sneck-text);
 }
 

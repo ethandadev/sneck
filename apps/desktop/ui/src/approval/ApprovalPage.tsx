@@ -1,10 +1,12 @@
 import type { ApprovalCard, ApprovalChoice } from "@sneck/contracts";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { clockTime } from "../core/clock";
 import { explain } from "../core/problem";
 import { useSurroundings } from "../core/system";
 import { Choices } from "../kit/Choices";
 import { Frame } from "../kit/Frame";
 import { Notice } from "../kit/Message";
+import { ScrollBar } from "../kit/ScrollBar";
 import { EmptyState, FailedState, Skeleton } from "../kit/State";
 import { type Approval, choicesOf } from "./approval";
 import { CallFacts, Exact, Fact } from "./Facts";
@@ -82,45 +84,48 @@ function Card({ card, approval }: { card: ApprovalCard; approval: Approval }) {
           Request <span className="exact">{card.number}</span>
         </p>
       </header>
-      <main
-        ref={box}
-        className="card-facts"
-        // Scrolling it needs a key, and the rows below use the arrows.
-        tabIndex={0}
-        aria-label="What it wants to do"
-      >
-        <dl>
-          <Fact label="You asked">
-            <Exact text={question.asked} said />
-          </Fact>
-          {question.earlier.length > 0 && (
-            <Fact label="Done">
-              <ol className="card-steps">
-                {question.earlier.map((step, index) => (
-                  <li key={index}>
-                    <span>
-                      {index + 1}. {step.title}
-                    </span>
-                    {step.left_at != null && <LeftAt at={step.left_at} />}
-                  </li>
-                ))}
-              </ol>
+      <div className="scroll">
+        <main
+          ref={box}
+          className="card-facts"
+          // Scrolling it needs a key, and the rows below use the arrows.
+          tabIndex={0}
+          aria-label="What it wants to do"
+        >
+          <dl>
+            <Fact label="You asked">
+              <Exact text={question.asked} said />
             </Fact>
-          )}
-          <CallFacts call={card.call} />
-          <Fact label="Then">
-            {question.result_goes_to == null ? (
-              <p>The result stays on this computer.</p>
-            ) : (
-              <p>
-                {question.model} gets the result only if you send it. It then leaves this computer
-                and goes to <Exact text={question.result_goes_to} />.
-              </p>
+            {question.earlier.length > 0 && (
+              <Fact label="Done">
+                <ol className="card-steps">
+                  {question.earlier.map((step, index) => (
+                    <li key={index}>
+                      <span>
+                        {index + 1}. {step.title}
+                      </span>
+                      {step.left_at != null && <LeftAt at={step.left_at} />}
+                    </li>
+                  ))}
+                </ol>
+              </Fact>
             )}
-          </Fact>
-        </dl>
-        <div ref={end} className="card-end" />
-      </main>
+            <CallFacts call={card.call} />
+            <Fact label="Then">
+              {question.result_goes_to == null ? (
+                <p>The result stays on this computer.</p>
+              ) : (
+                <p>
+                  {question.model} gets the result only if you send it. It then leaves this computer
+                  and goes to <Exact text={question.result_goes_to} />.
+                </p>
+              )}
+            </Fact>
+          </dl>
+          <div ref={end} className="card-end" />
+        </main>
+        <ScrollBar of={box} />
+      </div>
       <div className="card-answer" role="status">
         {explained && (
           <Notice tone={isOver ? "danger" : "warning"}>
@@ -133,10 +138,16 @@ function Card({ card, approval }: { card: ApprovalCard; approval: Approval }) {
           <Notice tone="plain">This request is over. Nothing was run.</Notice>
         )}
       </div>
+      {!isOver && !approval.isTaken && !explained && (
+        <p id="card-how" className="card-how">
+          Press Down to pick, then Enter.
+        </p>
+      )}
       {!isOver && (
         <Choices
           place="card"
           label="Your answer"
+          describedBy="card-how"
           choices={choicesOf(card, hasSeenAll)}
           busy={answering}
           deaf={isDeaf}
@@ -152,12 +163,15 @@ function Card({ card, approval }: { card: ApprovalCard; approval: Approval }) {
 
 /** When something of a step left the computer, on that side of the line. */
 function LeftAt({ at }: { at: number }): ReactNode {
-  const time = new Date(at);
-  const words = [time.getHours(), time.getMinutes()].map((part) => String(part).padStart(2, "0"));
+  const time = clockTime(at);
   return (
-    <time className="card-time" dateTime={time.toISOString()}>
+    <time
+      className="card-time"
+      dateTime={new Date(at).toISOString()}
+      title={`Left this computer at ${time}`}
+    >
       <span className="unseen">Left this computer at </span>
-      {words.join(":")}
+      {time}
     </time>
   );
 }

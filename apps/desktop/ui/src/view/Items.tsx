@@ -2,11 +2,12 @@ import type { LoadState } from "@sneck/contracts";
 import { type Ref, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { useSurroundings } from "../core/system";
 import { explain } from "../core/problem";
+import { useIsCovered } from "../keys/desk";
 import type { Intent } from "../keys/rules";
 import { ToneSign } from "../kit/Message";
 import { RowContent } from "../kit/RowContent";
 import { Rows, type RowsHandle } from "../kit/Rows";
-import { Accessories, accessoryWords } from "./Accessories";
+import { Accessories, accessoryWords, columnsOf } from "./Accessories";
 import { panelOfItem, primaryOf } from "./actions";
 import type { ViewModel } from "./model";
 import { PictureView } from "./Pictures";
@@ -54,6 +55,12 @@ export function ListItems({
     () => (items.some((item) => item.picture) ? null : undefined),
     [items],
   );
+  const columns = useMemo(
+    () => columnsOf(items.map((item) => ("accessories" in item ? item.accessories : []))),
+    [items],
+  );
+  const isCovered = useIsCovered();
+  const isQuiet = narrow || isCovered;
   const at = lines.findIndex((line) => line.kind === "item" && line.item.key === selected);
   const onMore = useMore(model, node, items.length);
 
@@ -84,7 +91,7 @@ export function ListItems({
       }}
       selected={at === -1 ? undefined : at}
       reach={reachOf(model, items, selected)}
-      quiet={narrow}
+      quiet={isQuiet}
       eases={eases}
       restart={model.text(node)}
       moved={moved}
@@ -155,12 +162,12 @@ export function ListItems({
                 subtitle: item.subtitle_hint,
               }}
               subtitle={item.subtitle}
-              end={<Accessories of={item.accessories} />}
+              end={<Accessories of={item.accessories} columns={columns} />}
               enter={narrow ? undefined : primary?.title}
               reach={narrow ? "computer" : (primary?.reach ?? "none")}
               // The dashed line says it once for all of them.
               sign={!narrow && !model.isExtension}
-              selected={isSelected && !narrow}
+              selected={isSelected && !isQuiet}
               working={isSelected && primary?.isWorking === true}
             />
           ),

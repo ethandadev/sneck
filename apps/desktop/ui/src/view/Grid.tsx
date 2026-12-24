@@ -11,6 +11,7 @@ import {
 import { useSurroundings } from "../core/system";
 import { ToneSign } from "../kit/Message";
 import { tokenPixels, useSize } from "../kit/measure";
+import { ScrollBar } from "../kit/ScrollBar";
 import { Accessories, accessoryWords } from "./Accessories";
 import { type ItemsHandle, statusOf, useMore } from "./Items";
 import { PictureView } from "./Pictures";
@@ -122,99 +123,102 @@ export function GridItems({
   }, [top, height, total, onMore]);
 
   return (
-    <div
-      ref={box}
-      id={`items-${node.id}`}
-      className="cells"
-      role="listbox"
-      aria-label={node.title ?? model.title}
-      aria-busy={model.state.state === "loading" || undefined}
-      aria-activedescendant={
-        focusable && selected !== undefined ? `item-${node.id}-${selected}` : undefined
-      }
-      tabIndex={focusable ? 0 : -1}
-      onScroll={(event) => setTop(event.currentTarget.scrollTop)}
-      onMouseDown={(event) => {
-        if (!focusable) event.preventDefault();
-      }}
-    >
-      <div className="cells-all" style={{ "--height": `${total}px` } as CSSProperties}>
-        {shown.map((band) => {
-          const style = { "--top": `${band.top}px` } as CSSProperties;
-          if (band.kind === "heading") {
-            return (
-              <div key={band.top} className="cells-heading" style={style} role="presentation">
-                <span className="row-heading-title">{band.group.title}</span>
-                {band.group.subtitle && (
-                  <span className="row-subtitle">{band.group.subtitle}</span>
-                )}
-              </div>
-            );
-          }
-          if (band.kind === "status") {
-            return (
-              <div key="status" className="cells-heading" style={style} role="presentation">
-                {status && (
-                  <>
-                    <ToneSign tone={status.tone} />
-                    <span className="row-subtitle">{status.words(surroundings)}</span>
-                  </>
-                )}
-              </div>
-            );
-          }
-          const { layout } = band;
-          const shape = {
-            ...style,
-            "--columns": layout.columns,
-            "--shape": `${layout.shape[0]} / ${layout.shape[1]}`,
-          } as CSSProperties;
-          return (
-            <div key={band.top} className="cells-row" style={shape} role="presentation">
-              {band.cells.map((cell) => (
-                <div
-                  key={cell.key}
-                  id={`item-${node.id}-${cell.key}`}
-                  className="cell"
-                  role="option"
-                  aria-selected={cell.key === selected}
-                  aria-label={wordsOf(cell, places.get(cell.key) ?? 0)}
-                  aria-posinset={(places.get(cell.key) ?? 0) + 1}
-                  aria-setsize={cells.length}
-                  onPointerMove={(event) => {
-                    const last = pointer.current;
-                    pointer.current = { x: event.screenX, y: event.screenY };
-                    const hasMoved =
-                      last && (last.x !== event.screenX || last.y !== event.screenY);
-                    if (hasMoved) model.select(node, cell.key);
-                  }}
-                  onClick={(event) => {
-                    const isKnown = cell.key === selected || event.detail === 0;
-                    model.select(node, cell.key);
-                    if (isKnown) onRun();
-                  }}
-                >
-                  <span
-                    className="cell-picture"
-                    data-fit={layout.fit}
-                    data-inset={layout.inset}
-                    title={cell.picture_words ?? undefined}
-                  >
-                    <PictureView large picture={cell.picture} />
-                  </span>
-                  {(cell.title || cell.accessory) && (
-                    <span className="cell-title">
-                      <span className="cell-words">{cell.title}</span>
-                      {cell.accessory && <Accessories of={[cell.accessory]} />}
-                    </span>
+    <div className="scroll">
+      <div
+        ref={box}
+        id={`items-${node.id}`}
+        className="cells"
+        role="listbox"
+        aria-label={node.title ?? model.title}
+        aria-busy={model.state.state === "loading" || undefined}
+        aria-activedescendant={
+          focusable && selected !== undefined ? `item-${node.id}-${selected}` : undefined
+        }
+        tabIndex={focusable ? 0 : -1}
+        onScroll={(event) => setTop(event.currentTarget.scrollTop)}
+        onMouseDown={(event) => {
+          if (!focusable) event.preventDefault();
+        }}
+      >
+        <div className="cells-all" style={{ "--height": `${total}px` } as CSSProperties}>
+          {shown.map((band) => {
+            const style = { "--top": `${band.top}px` } as CSSProperties;
+            if (band.kind === "heading") {
+              return (
+                <div key={band.top} className="cells-heading" style={style} role="presentation">
+                  <span className="row-heading-title">{band.group.title}</span>
+                  {band.group.subtitle && (
+                    <span className="row-subtitle">{band.group.subtitle}</span>
                   )}
-                  {cell.subtitle && <span className="cell-subtitle">{cell.subtitle}</span>}
                 </div>
-              ))}
-            </div>
-          );
-        })}
+              );
+            }
+            if (band.kind === "status") {
+              return (
+                <div key="status" className="cells-heading" style={style} role="presentation">
+                  {status && (
+                    <>
+                      <ToneSign tone={status.tone} />
+                      <span className="row-subtitle">{status.words(surroundings)}</span>
+                    </>
+                  )}
+                </div>
+              );
+            }
+            const { layout } = band;
+            const shape = {
+              ...style,
+              "--columns": layout.columns,
+              "--shape": `${layout.shape[0]} / ${layout.shape[1]}`,
+            } as CSSProperties;
+            return (
+              <div key={band.top} className="cells-row" style={shape} role="presentation">
+                {band.cells.map((cell) => (
+                  <div
+                    key={cell.key}
+                    id={`item-${node.id}-${cell.key}`}
+                    className="cell"
+                    role="option"
+                    aria-selected={cell.key === selected}
+                    aria-label={wordsOf(cell, places.get(cell.key) ?? 0)}
+                    aria-posinset={(places.get(cell.key) ?? 0) + 1}
+                    aria-setsize={cells.length}
+                    onPointerMove={(event) => {
+                      const last = pointer.current;
+                      pointer.current = { x: event.screenX, y: event.screenY };
+                      const hasMoved =
+                        last && (last.x !== event.screenX || last.y !== event.screenY);
+                      if (hasMoved) model.select(node, cell.key);
+                    }}
+                    onClick={(event) => {
+                      const isKnown = cell.key === selected || event.detail === 0;
+                      model.select(node, cell.key);
+                      if (isKnown) onRun();
+                    }}
+                  >
+                    <span
+                      className="cell-picture"
+                      data-fit={layout.fit}
+                      data-inset={layout.inset}
+                      title={cell.picture_words ?? undefined}
+                    >
+                      <PictureView large picture={cell.picture} />
+                    </span>
+                    {(cell.title || cell.accessory) && (
+                      <span className="cell-title">
+                        <span className="cell-words">{cell.title}</span>
+                        {cell.accessory && <Accessories of={[cell.accessory]} />}
+                      </span>
+                    )}
+                    {cell.subtitle && <span className="cell-subtitle">{cell.subtitle}</span>}
+                  </div>
+                ))}
+              </div>
+            );
+          })}
+        </div>
       </div>
+      <ScrollBar of={box} />
     </div>
   );
 }

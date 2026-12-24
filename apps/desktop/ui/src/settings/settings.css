@@ -33,7 +33,8 @@
   min-width: 0;
 }
 
-.settings-name ~ .icon {
+.settings-wrong {
+  display: grid;
   color: var(--sneck-danger);
 }
 

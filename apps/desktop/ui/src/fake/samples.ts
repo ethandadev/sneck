@@ -236,7 +236,7 @@ function form(more: { error?: string; leaves?: boolean } = {}): Draft {
   return draft("form", { title: "Report something broken" }, [
     draft("form-text", {
       title: "What is broken?",
-      text: "This is a sample. Nothing in it is sent anywhere.",
+      text: "This is a sample form.",
     }),
     draft("text-field", {
       name: "title",
@@ -551,7 +551,7 @@ export function file(index: number): Target {
     id: `/Users/sample/.Trash/Old report ${index}.txt`,
     name: `Old report ${index}.txt`,
     facts: { bytes: 1200 * index },
-    shown: [`${index}.2 KB`, "Deleted on December 12"],
+    shown: [`${index}.2 KB`, "deleted on December 12"],
   };
 }
 

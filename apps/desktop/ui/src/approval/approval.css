@@ -15,15 +15,6 @@
   line-height: var(--sneck-size-small-line);
 }
 
-/* It covers both sides, because the times stand on the other one. */
-.card-facts {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--sneck-text-outside) transparent;
-}
-
 .card-facts:focus-visible {
   outline-offset: calc(var(--sneck-stroke-ring) * -1);
 }
@@ -114,14 +105,14 @@
   position: relative;
 }
 
-/* On the other side of the line, beside the step it belongs to. A scrollbar
-   can take the last pixels there. */
+/* On the other side of the line, beside the step it belongs to, and in the
+   middle there as the arrows are. */
 .card-time {
   position: absolute;
   inset-block-start: 0;
-  inset-inline-start: calc(
-    100% + var(--sneck-space-4) + var(--sneck-stroke-line) + var(--sneck-stroke-ring)
-  );
+  inset-inline-start: calc(100% + var(--sneck-space-4) + var(--sneck-stroke-line));
+  width: var(--sneck-window-outside);
+  text-align: center;
   color: var(--sneck-text-outside);
   font-size: var(--sneck-size-note);
   line-height: var(--sneck-size-body-line);
@@ -132,8 +123,15 @@
   display: none;
 }
 
+.card-how,
 .card-answer {
   flex: none;
   width: var(--inside);
   padding: 0 var(--sneck-space-4) var(--sneck-space-2) var(--sneck-space-5);
+}
+
+.card-how {
+  color: var(--sneck-text-secondary);
+  font-size: var(--sneck-size-small);
+  line-height: var(--sneck-size-small-line);
 }

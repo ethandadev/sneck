@@ -1,7 +1,7 @@
 import { type Alert, HOLD_MS } from "@sneck/contracts";
 import { useId, useState } from "react";
 import { Checkbox } from "../kit/Checkbox";
-import { Choices } from "../kit/Choices";
+import { Choices, holdTo } from "../kit/Choices";
 import { ScrollText } from "../kit/ScrollText";
 import type { ViewModel } from "./model";
 import { PictureView } from "./Pictures";
@@ -37,7 +37,7 @@ export function AlertPage({ model, alert }: { model: ViewModel; alert: Alert }) 
         choices={[
           {
             id: "yes",
-            title: alert.yes_is_danger ? `Hold to ${lower(alert.yes)}` : alert.yes,
+            title: alert.yes_is_danger ? holdTo(alert.yes) : alert.yes,
             reach,
             ...(alert.yes_is_danger ? { tone: "danger" as const, holdMs: HOLD_MS } : {}),
           },
@@ -48,9 +48,4 @@ export function AlertPage({ model, alert }: { model: ViewModel; alert: Alert }) 
       />
     </div>
   );
-}
-
-/** "Delete all" becomes "delete all", and "OK" stays as it is. */
-function lower(words: string): string {
-  return /^\p{Lu}\p{Ll}/u.test(words) ? words.charAt(0).toLowerCase() + words.slice(1) : words;
 }

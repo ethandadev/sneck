@@ -80,10 +80,41 @@ export const moments: { [name: string]: Moment } = {
   }),
   "panel-long": launcher("view/long", (page) => page.keyboard.press("Meta+k")),
   dropdown: launcher("view/list", (page) => page.keyboard.press("Alt+ArrowDown")),
+  "menu-in-menu": launcher("view/menus", async (page) => {
+    await page.keyboard.press("Meta+k");
+    await choose(page, /Move it/);
+    // The house is the one to start with, so Enter leads into it at once.
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+  }),
+  "date-day": launcher("view/dates", (page) => page.keyboard.press("Enter")),
+  "date-limits": launcher("view/dates-own", async (page) => {
+    await page.keyboard.press("Meta+d");
+    await page.keyboard.type("2027-03-01");
+    await page.keyboard.press("Enter");
+  }),
+  "date-month": launcher("view/dates", async (page) => {
+    await page.keyboard.press("Meta+d");
+    await button(page, /^Pick from a month/).click();
+  }),
+  "date-answer": launcher("view/dates", async (page) => {
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("2027-01-04");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("The date is 2027-01-04")).toBeVisible();
+  }),
+  "failed-again": launcher("search/failed", async (page) => {
+    await run(/Search tickets/)(page);
+    await expect(button(page, /^Try again/)).toBeVisible();
+  }),
   "grid-panel": launcher("view/grid", (page) => page.keyboard.press("Meta+k")),
   "form-place": launcher("view/form", (page) => page.getByLabel("Place").click()),
   "form-labels": launcher("view/form", (page) => page.getByLabel("Labels").click()),
   "form-day": launcher("view/form", (page) => button(page, /^Pick from a month/).click()),
+  "form-in-field": launcher("view/form-link", async (page) => {
+    await page.getByLabel("Title").fill("");
+    await page.getByLabel("Place").click();
+  }),
   "form-end": launcher("view/form", async (page) => {
     await page.getByLabel("Photos").fill("/Users/Shared/photo.png");
     await button(page, /^Add$/).click();
@@ -106,8 +137,11 @@ export const moments: { [name: string]: Moment } = {
   "card-send": approval("sends", async (page) => {
     await button(page, /^Run it and send/).focus();
   }),
+  "card-home": approval("sends-home", async (page) => {
+    await button(page, /^Run it and send/).focus();
+  }),
   "card-destroy": approval("destroys", async (page) => {
-    await button(page, /^Hold to destroy 214 items and send/).focus();
+    await button(page, /^Hold to empty the Trash \(214 items\) and send/).focus();
   }),
   "card-hidden-read": approval("hidden", async () => {}),
   "settings-search": settings("usual", (page) => button(page, /^Search/).click()),

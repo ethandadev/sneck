@@ -203,6 +203,10 @@ function mainWindow({ scene, system }: Wish): FakeCore {
       await wait(400);
       return { kind: "done", message: "14 degrees and rain, in this sample", undo: null };
     }
+    // The first try stops here, so that there is something to try again.
+    if (scene === "search/failed" && key === "extension:tickets" && count === 0) {
+      return { kind: "opened", view: openByName("failed") };
+    }
     return started[key]?.(core, openByName) ?? { kind: "done", message: null, undo: null };
   });
   const forget = ({ id }: { id: string }) => guards.delete(id);
@@ -241,7 +245,8 @@ function settingsWindow({ scene, system }: Wish): FakeCore {
   greet(core, system);
   let values: { [key: string]: unknown } = {
     "clipboard.image-megabytes": 2048,
-    "clipboard.keep": true,
+    // A damaged value counts as no, as in the settings of the launcher.
+    "clipboard.keep": scene !== "file-problem",
     "clipboard.skipped-apps": [],
     "hotkey.open": { held: ["option"], key: "space" },
     "look.theme": "system",
@@ -367,7 +372,7 @@ const cards: { [scene: string]: () => ApprovalCard } = {
           id: `/Users/sample/Documents/${name}`,
           name,
           facts: {},
-          shown: ["Renamed at 14:01"],
+          shown: ["renamed at 14:01"],
         })),
       }),
       { model: "Model at home", result_goes_to: "192.168.1.20:11434", title: "Take a rename back" },

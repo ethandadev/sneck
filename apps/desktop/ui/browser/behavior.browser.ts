@@ -43,7 +43,9 @@ test.describe("typing and choosing", () => {
 
   test("a missing source is always in view and can be tried again", async ({ browser }) => {
     const { page } = await open(browser, "launcher", "search/failed");
-    await expect(page.getByText("Files: ")).toBeInViewport();
+    await expect(
+      page.getByText("The search in files took too long and was stopped."),
+    ).toBeInViewport();
     const before = (await sent(page, "search.query")).length;
     await page.keyboard.press("F6");
     expect(await focused(page)).toBe("Try again");
@@ -127,7 +129,7 @@ test.describe("holding to confirm", () => {
     await page.keyboard.type("empty the trash");
     await expect(selected(page)).toHaveAccessibleName(/^Empty the Trash/);
     await page.keyboard.press("Enter");
-    await expect(button(page, /^Hold to destroy 214 items/)).toBeFocused();
+    await expect(button(page, /^Hold to go on \(214 items\)/)).toBeFocused();
     await page.waitForTimeout(100);
   };
 
@@ -149,7 +151,7 @@ test.describe("holding to confirm", () => {
   test("works the same with a pointer, and leaving the row ends it", async ({ browser }) => {
     const { page } = await open(browser, "launcher", "search/usual");
     await openTrash(page);
-    const box = await button(page, /^Hold to destroy/).boundingBox();
+    const box = await button(page, /^Hold to go on/).boundingBox();
     if (!box) throw new Error("no row");
     await page.mouse.move(box.x + 100, box.y + 20);
     await page.mouse.down();
@@ -193,7 +195,7 @@ test.describe("the approval card", () => {
   test("a card that is longer than the window has to be read first", async ({ browser }) => {
     const { page } = await open(browser, "approval", "destroys");
     await page.waitForTimeout(800);
-    const run = button(page, /^Hold to destroy 214 items, then/);
+    const run = button(page, /^Hold to empty the Trash \(214 items\), then/);
     await expect(run).toHaveAttribute("aria-disabled", "true");
     await expect(button(page, /^Skip this step/)).not.toHaveAttribute("aria-disabled");
     await page.locator(".card-facts").focus();
@@ -212,7 +214,7 @@ test("the same card shown again starts anew and can be answered", async ({ brows
   const { page } = await open(browser, "approval", "destroys");
   await page.locator(".card-facts").focus();
   await page.keyboard.press("End");
-  const run = button(page, /^Hold to destroy 214 items, then/);
+  const run = button(page, /^Hold to empty the Trash \(214 items\), then/);
   await expect(run).not.toHaveAttribute("aria-disabled");
   await page.evaluate(() => fake.notify("approval.show", fake.last("approval.show")));
   // The end has to be on the screen again, and nothing counts at first.
@@ -402,7 +404,7 @@ test("a long list of what gets destroyed scrolls with the keyboard", async ({ br
   await page.keyboard.type("empty the trash");
   await settle(page);
   await page.keyboard.press("Enter");
-  await expect(button(page, /^Hold to destroy 214 items/)).toBeFocused();
+  await expect(button(page, /^Hold to go on \(214 items\)/)).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   const text = page.locator(".question-text");
   await expect(text).toBeFocused();
@@ -456,6 +458,199 @@ test.describe("undo", () => {
     await button(unsure, /^Undo$/).click();
     await expect(unsure.getByText("It may have happened all the same.")).toBeVisible();
     await expect(unsure.getByRole("button")).toHaveCount(0);
+  });
+});
+
+test("only one bar is solid, and it is the one that Enter runs", async ({ browser }) => {
+  const solid = (page: Page) => page.locator(".bar-ink:visible");
+  const over = [
+    ["view/list", "Meta+k", ".panel"],
+    ["view/list", "Alt+ArrowDown", ".popup"],
+    ["view/detail", "Meta+k", ".panel"],
+    ["view/grid", "Meta+k", ".panel"],
+  ] as const;
+  for (const [scene, keys, menu] of over) {
+    const { page } = await open(browser, "launcher", scene);
+    await expect(solid(page), scene).toHaveCount(1);
+    await page.keyboard.press(keys);
+    await expect(page.locator(menu)).toBeVisible();
+    await expect(solid(page), `${scene} with a menu`).toHaveCount(1);
+    await expect(page.locator(`${menu} .bar-ink`)).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(solid(page), `${scene} without it again`).toHaveCount(1);
+  }
+  const { page } = await open(browser, "launcher", "view/dates");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".panel-date")).toBeVisible();
+  await expect(solid(page)).toHaveCount(0);
+});
+
+test.describe("the bar for scrolling", () => {
+  const parts = (page: Page) =>
+    page.evaluate(() => {
+      const box = (selector: string) =>
+        document.querySelector(selector)?.getBoundingClientRect() ?? new DOMRect();
+      const thumb = box(".scroll-thumb");
+      return { thumb, line: box(".line").right - 4, top: document.querySelector(".rows")?.scrollTop };
+    });
+
+  test("stands left of the line and follows the list", async ({ browser }) => {
+    const { page } = await open(browser, "launcher", "search/many");
+    const start = await parts(page);
+    expect(start.thumb.right).toBeLessThanOrEqual(start.line);
+    expect(start.thumb.height).toBeGreaterThanOrEqual(24);
+    await page.keyboard.press("Meta+ArrowDown");
+    await settle(page);
+    const end = await parts(page);
+    const rows = (await page.locator(".rows").boundingBox()) ?? { y: 0, height: 0 };
+    expect(end.thumb.top).toBeGreaterThan(start.thumb.top);
+    expect(end.thumb.bottom).toBeLessThanOrEqual(rows.y + rows.height);
+    expect(end.thumb.bottom).toBeGreaterThan(rows.y + rows.height - 12);
+  });
+
+  test("can be dragged, and the keyboard stays in the field", async ({ browser }) => {
+    const { page } = await open(browser, "launcher", "search/many");
+    const { thumb } = await parts(page);
+    const x = thumb.left + thumb.width / 2;
+    await page.mouse.move(x, thumb.top + 5);
+    await page.mouse.down();
+    await page.mouse.move(x, thumb.top + 105, { steps: 5 });
+    await page.mouse.up();
+    const after = await parts(page);
+    expect(Math.abs(after.thumb.top - thumb.top - 100)).toBeLessThan(2);
+    expect(after.top).toBeGreaterThan(100_000);
+    // Moving on after letting go does nothing.
+    await page.mouse.move(x, thumb.top + 205);
+    expect((await parts(page)).top).toBe(after.top);
+    await expect(page.locator(".search-field")).toBeFocused();
+    expect(await sent(page, "operation.start-item")).toEqual([]);
+  });
+
+  test("is not there while everything fits", async ({ browser }) => {
+    const { page } = await open(browser, "launcher", "search/usual");
+    await page.keyboard.type("timer");
+    await settle(page);
+    await expect(page.locator(".scroll-bar")).toBeHidden();
+  });
+});
+
+test.describe("what the contracts added", () => {
+  const values = async (page: Page) =>
+    (await sent(page, "view.used")).map(({ params }) => (params as { event: object }).event);
+
+  test("an action asks for its date first and gets it as its value", async ({ browser }) => {
+    const { page } = await open(browser, "launcher", "view/dates");
+    await page.keyboard.press("Enter");
+    await expect(page.getByLabel("Date", { exact: true })).toBeFocused();
+    expect(await values(page)).toEqual([]);
+    await page.keyboard.type("2027-13-40");
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".panel-date .field-error")).toBeVisible();
+    expect(await values(page)).toEqual([]);
+    await page.getByLabel("Date", { exact: true }).fill("2027-01-04");
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".panel-date")).toHaveCount(0);
+    await expect
+      .poll(() => values(page))
+      .toMatchObject([{ handler: "day", value: { kind: "value", value: "2027-01-04" } }]);
+  });
+
+  test("its limits count, and Escape goes back without a date", async ({ browser }) => {
+    const { page } = await open(browser, "launcher", "view/dates");
+    await page.keyboard.press("Meta+d");
+    await page.keyboard.type("2027-03-01");
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".panel-date .field-error")).toBeVisible();
+    // Tab stays inside, because the page below has no keys now.
+    for (let count = 0; count < 8; count += 1) {
+      await page.keyboard.press("Tab");
+      const isInside = await page.evaluate(
+        () => document.activeElement?.closest(".panel-date, .popup") !== null,
+      );
+      expect(isInside).toBe(true);
+    }
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".panel-date")).toHaveCount(0);
+    expect(await values(page)).toEqual([]);
+  });
+
+  test("menus start where they say, and Back leads up one by one", async ({ browser }) => {
+    const { page } = await open(browser, "launcher", "view/menus");
+    const row = page.locator(".panel [aria-selected=true]");
+    // Straight into the innermost one, by its own keys.
+    await page.keyboard.press("Meta+Shift+f");
+    await expect(row).toContainText("Kitchen");
+    for (const [title, name] of [
+      ["First floor", "Into the house"],
+      ["Into the house", "Move it"],
+    ] as const) {
+      await page.keyboard.press("Escape");
+      await expect(row).toContainText(title);
+      await expect(page.getByRole("dialog", { name })).toBeVisible();
+    }
+    await page.keyboard.press("Escape");
+    await expect(row).toContainText("Move it");
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".panel")).toHaveCount(0);
+    // The house was told that it opened, once and only when it was on the screen.
+    expect(await values(page)).toMatchObject([{ handler: "house" }]);
+  });
+
+  test("a form tells which field has the keyboard and can start over", async ({ browser }) => {
+    const { page } = await open(browser, "launcher", "view/form-link");
+    await expect(page.getByText("You are in the field Title")).toBeVisible();
+    const title = page.getByLabel("Title");
+    await title.fill("Something else");
+    await page.getByLabel("What happens").fill("It scrapes");
+    await page.getByLabel("Place").focus();
+    await expect(page.getByText("You are in the field Place")).toBeVisible();
+    await page.keyboard.press("Meta+Shift+x");
+    await expect(title).toHaveValue("Door does not close");
+    await expect(page.getByLabel("What happens")).toHaveValue("");
+  });
+
+  test("the link of a form opens through the launcher", async ({ browser }) => {
+    const { page } = await open(browser, "launcher", "view/form-link");
+    await button(page, /^How to report/).click();
+    const [opened] = await sent(page, "view.open-link");
+    expect(opened?.params).toMatchObject({ url: "https://guide.example/report" });
+  });
+
+  test("a message that is closed says so with its number", async ({ browser }) => {
+    const { page } = await open(browser, "launcher", "view/dates");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("2027-01-04");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("The date is 2027-01-04")).toBeVisible();
+    await button(page, /^Close/).click();
+    await expect(page.getByText("The date is 2027-01-04")).toHaveCount(0);
+    await expect.poll(() => sent(page, "view.toast-closed")).toHaveLength(1);
+  });
+
+  test("the buttons of a closing message work once", async ({ browser }) => {
+    const { page } = await open(browser, "strip", "offers");
+    await button(page, /^Copy its path/).click();
+    await expect.poll(() => sent(page, "strip.gone")).toHaveLength(1);
+    expect((await sent(page, "strip.gone"))[0]?.params).toMatchObject({ pressed: "strip-1" });
+    await page.waitForTimeout(500);
+    expect(await sent(page, "strip.gone")).toHaveLength(1);
+  });
+
+  test("hints are read aloud and shown to a pointer", async ({ browser }) => {
+    const { page } = await open(browser, "launcher", "view/hints");
+    const row = page.locator("[role=option]").first();
+    await expect(row).toHaveAccessibleDescription(/Reported on Monday.*It scrapes at the top/);
+    await expect(row.locator(".row-title")).toHaveAttribute("title", /The whole title/);
+  });
+
+  test("a view that failed starts again from the row that opened it", async ({ browser }) => {
+    const { page } = await open(browser, "launcher", "search/failed");
+    await page.keyboard.type("tickets");
+    await expect(selected(page)).toHaveAccessibleName(/^Search tickets/);
+    await page.keyboard.press("Enter");
+    await button(page, /^Try again/).click();
+    await expect(page.locator("[role=option]").first()).toBeVisible();
+    expect(await sent(page, "operation.start-item")).toHaveLength(2);
   });
 });
 

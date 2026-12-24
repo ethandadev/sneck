@@ -1,6 +1,7 @@
 import type { Reach } from "@sneck/contracts";
 import type { ReactNode } from "react";
-import { Bar } from "./Bar";
+import { useIsCovered } from "../keys/desk";
+import { Bar, ReachSign } from "./Bar";
 
 /** The one main action of a page, drawn as the bar that shows how far it
  * reaches. */
@@ -20,6 +21,7 @@ export function ActionBar({
   isWorking?: boolean;
   onPress: () => void;
 }) {
+  const isCovered = useIsCovered();
   return (
     <button
       type="button"
@@ -31,11 +33,25 @@ export function ActionBar({
         if (!isWorking) onPress();
       }}
     >
-      <Bar reach={reach} tone={isDanger ? "danger" : "ink"} />
-      <span className="action-words" data-reach={reach} data-danger={isDanger || undefined}>
+      {isCovered ? (
+        <span className="rows-outline" />
+      ) : (
+        <Bar reach={reach} tone={isDanger ? "danger" : "ink"} />
+      )}
+      <span
+        className="action-words"
+        data-reach={isCovered ? undefined : reach}
+        data-covered={isCovered || undefined}
+        data-danger={isDanger || undefined}
+      >
         <span className="action-title">{title}</span>
         <span className="action-keys">{isWorking ? "Working" : keys}</span>
       </span>
+      {isCovered && (
+        <span className="row-outside">
+          <ReachSign reach={reach} />
+        </span>
+      )}
     </button>
   );
 }

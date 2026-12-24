@@ -50,6 +50,10 @@
   color: var(--sneck-leave-pressed);
 }
 
+.leave-end {
+  white-space: nowrap;
+}
+
 .leave-link .icon {
   display: inline-block;
   vertical-align: text-bottom;

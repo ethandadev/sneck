@@ -1,11 +1,6 @@
 .rows {
   position: relative;
-  flex: 1;
-  min-height: 0;
-  overflow: hidden auto;
   overflow-anchor: none;
-  scrollbar-width: thin;
-  scrollbar-color: var(--sneck-text-outside) transparent;
   user-select: none;
 }
 

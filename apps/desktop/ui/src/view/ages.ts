@@ -17,8 +17,3 @@ export function age(at: number, now: number): string {
   }
   return "now";
 }
-
-/** The whole date, for the pointer and for reading aloud. */
-export function moment(at: number): string {
-  return new Date(at).toLocaleString("en-US", { dateStyle: "long", timeStyle: "short" });
-}

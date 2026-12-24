@@ -23,6 +23,9 @@ export function LeaveMark({ children }: { children: ReactNode }) {
 /** For the words while they cross the line. */
 export const crossingClass = "leave-crossing";
 
+/** So many letters of an address stay beside its arrow. */
+const END = 8;
+
 /** A link. Its whole address is shown, because a text can say anything about
  * where it leads. */
 export function LeaveLink({
@@ -34,11 +37,18 @@ export function LeaveLink({
   address: string;
   onPress: () => void;
 }) {
+  const isBare = text === address;
   return (
     <button type="button" tabIndex={0} className="leave-link" onClick={onPress}>
-      {text}
-      {text !== address && <span className="exact"> {address}</span>}
-      <Icon of={ArrowUpRight} />
+      {!isBare && <>{text} </>}
+      <span className={isBare ? undefined : "exact"}>
+        {address.slice(0, -END)}
+        {/* The arrow never stands alone on a line. */}
+        <span className="leave-end">
+          {address.slice(-END)}
+          <Icon of={ArrowUpRight} />
+        </span>
+      </span>
       <span className="unseen">, opens in your browser</span>
     </button>
   );

@@ -1,5 +1,13 @@
 import type { System } from "@sneck/contracts";
-import { createContext, type ReactNode, use, useEffect, useLayoutEffect, useRef } from "react";
+import {
+  createContext,
+  type ReactNode,
+  use,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import { useSurroundings } from "../core/system";
 import { isComposing, type Press, readPress } from "./press";
 import { decide, type Focus, type Intent, nameOf, type Place, rules } from "./rules";
@@ -35,6 +43,14 @@ export class Desk {
   system: System = "macos";
   readonly #layers: { current: Layer }[] = [];
   readonly #messages: { current: Layer["combo"] }[] = [];
+  readonly #watchers = new Set<() => void>();
+
+  readonly subscribe = (watcher: () => void): (() => void) => {
+    this.#watchers.add(watcher);
+    return () => this.#watchers.delete(watcher);
+  };
+  readonly isCovered = (): boolean =>
+    this.#layers.some(({ current }) => heights[current.place] > 0);
 
   /** The keys on the buttons of a message. */
   addMessage(combo: { current: Layer["combo"] }): () => void {
@@ -46,9 +62,15 @@ export class Desk {
 
   add(layer: { current: Layer }): () => void {
     this.#layers.push(layer);
+    this.#changed();
     return () => {
       this.#layers.splice(this.#layers.indexOf(layer), 1);
+      this.#changed();
     };
+  }
+
+  #changed(): void {
+    for (const watcher of [...this.#watchers]) watcher();
   }
 
   #top(): Layer | undefined {
@@ -119,6 +141,16 @@ export function KeyDesk({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", current.keyDown, { capture: true });
   }, [current]);
   return <DeskContext value={current}>{children}</DeskContext>;
+}
+
+const never = () => () => {};
+const no = () => false;
+
+/** Whether something such as a menu lies on the page and has its keys. Enter
+ * means something else then, so no bar of the page may be solid. */
+export function useIsCovered(): boolean {
+  const desk = use(DeskContext);
+  return useSyncExternalStore(desk?.subscribe ?? never, desk?.isCovered ?? no);
 }
 
 /** Runs the keys that a message shows on its buttons, while no menu and no

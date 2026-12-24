@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { Bar } from "./Bar";
+import { ScrollBar } from "./ScrollBar";
 import { useSize } from "./measure";
 
 /** `--sneck-window-row` as a number, which a test compares. */
@@ -163,87 +164,90 @@ export function Rows({
   if (selected !== undefined && (selected < from || selected >= to)) places.push(selected);
 
   return (
-    <div
-      ref={box}
-      id={id}
-      className="rows"
-      data-marked={selected !== undefined || undefined}
-      role="listbox"
-      aria-label={label}
-      aria-busy={busy || undefined}
-      aria-activedescendant={focusable ? selectedRow?.id : undefined}
-      // Scrolling with the keyboard is done by moving the selection.
-      tabIndex={focusable ? 0 : -1}
-      onScroll={(event) => setTop(event.currentTarget.scrollTop)}
-      // Keeps the keyboard where the person types.
-      onMouseDown={(event) => {
-        if (!focusable) event.preventDefault();
-      }}
-      onPointerLeave={() => setPressing(undefined)}
-    >
-      <div className="rows-all" style={{ "--rows": count } as CSSProperties}>
-        {selected !== undefined && (
-          <div className="rows-bar" style={{ "--at": selected } as CSSProperties}>
-            {quiet ? (
-              <span className="rows-outline" aria-hidden />
-            ) : (
-              <Bar
-                reach={reach}
-                eases={eases}
-                state={pressing !== undefined && pressing === selectedKey ? "pressed" : undefined}
-              />
-            )}
-          </div>
-        )}
-        {places.map((index) => {
-          const { key, id: rowId, heading, content, words, about } = row(index);
-          const at = { "--at": index } as CSSProperties;
-          if (heading) {
+    <div className="scroll">
+      <div
+        ref={box}
+        id={id}
+        className="rows"
+        data-marked={selected !== undefined || undefined}
+        role="listbox"
+        aria-label={label}
+        aria-busy={busy || undefined}
+        aria-activedescendant={focusable ? selectedRow?.id : undefined}
+        // Scrolling with the keyboard is done by moving the selection.
+        tabIndex={focusable ? 0 : -1}
+        onScroll={(event) => setTop(event.currentTarget.scrollTop)}
+        // Keeps the keyboard where the person types.
+        onMouseDown={(event) => {
+          if (!focusable) event.preventDefault();
+        }}
+        onPointerLeave={() => setPressing(undefined)}
+      >
+        <div className="rows-all" style={{ "--rows": count } as CSSProperties}>
+          {selected !== undefined && (
+            <div className="rows-bar" style={{ "--at": selected } as CSSProperties}>
+              {quiet ? (
+                <span className="rows-outline" aria-hidden />
+              ) : (
+                <Bar
+                  reach={reach}
+                  eases={eases}
+                  state={pressing !== undefined && pressing === selectedKey ? "pressed" : undefined}
+                />
+              )}
+            </div>
+          )}
+          {places.map((index) => {
+            const { key, id: rowId, heading, content, words, about } = row(index);
+            const at = { "--at": index } as CSSProperties;
+            if (heading) {
+              return (
+                <div key={key} className="row row-heading" style={at} role="presentation">
+                  {content}
+                </div>
+              );
+            }
             return (
-              <div key={key} className="row row-heading" style={at} role="presentation">
+              <div
+                key={key}
+                id={rowId}
+                className="row"
+                style={at}
+                role="option"
+                aria-selected={index === selected}
+                aria-label={words}
+                aria-description={about || undefined}
+                aria-posinset={position(index)}
+                aria-setsize={total}
+                onPointerMove={(event) => {
+                  const last = pointer.current;
+                  pointer.current = { x: event.screenX, y: event.screenY };
+                  // Rows that move under a resting pointer report a move too.
+                  if (last && (last.x !== event.screenX || last.y !== event.screenY)) onPoint?.(index);
+                }}
+                onPointerDown={(event) => {
+                  if (event.button === 0) setPressing(key);
+                }}
+                onPointerUp={(event) => {
+                  if (event.button !== 0 || pressing !== key) return;
+                  setPressing(undefined);
+                  // A row that slid under a resting pointer is not the one the
+                  // person saw there, so the first press only selects it.
+                  if (index === selected || event.pointerType !== "mouse") onPress(index);
+                  else onPoint?.(index);
+                }}
+                onClick={(event) => {
+                  // Without a pointer it comes from a screen reader.
+                  if (event.detail === 0) onPress(index);
+                }}
+              >
                 {content}
               </div>
             );
-          }
-          return (
-            <div
-              key={key}
-              id={rowId}
-              className="row"
-              style={at}
-              role="option"
-              aria-selected={index === selected}
-              aria-label={words}
-              aria-description={about || undefined}
-              aria-posinset={position(index)}
-              aria-setsize={total}
-              onPointerMove={(event) => {
-                const last = pointer.current;
-                pointer.current = { x: event.screenX, y: event.screenY };
-                // Rows that move under a resting pointer report a move too.
-                if (last && (last.x !== event.screenX || last.y !== event.screenY)) onPoint?.(index);
-              }}
-              onPointerDown={(event) => {
-                if (event.button === 0) setPressing(key);
-              }}
-              onPointerUp={(event) => {
-                if (event.button !== 0 || pressing !== key) return;
-                setPressing(undefined);
-                // A row that slid under a resting pointer is not the one the
-                // person saw there, so the first press only selects it.
-                if (index === selected || event.pointerType !== "mouse") onPress(index);
-                else onPoint?.(index);
-              }}
-              onClick={(event) => {
-                // Without a pointer it comes from a screen reader.
-                if (event.detail === 0) onPress(index);
-              }}
-            >
-              {content}
-            </div>
-          );
-        })}
+          })}
+        </div>
       </div>
+      <ScrollBar of={box} />
     </div>
   );
 }

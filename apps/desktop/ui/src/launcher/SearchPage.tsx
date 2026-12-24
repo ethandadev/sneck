@@ -235,15 +235,16 @@ function Missing({
   onRetry: () => void;
 }) {
   const surroundings = useSurroundings();
-  const names = upper(listWords(sources.map(({ name }) => name)));
   const [only] = sources.length === 1 ? sources : [];
-  const reason = only ? explain(only.problem, surroundings).title : "This could not be searched";
+  const reason = only && explain(only.problem, surroundings).title;
+  const search = `The search in ${listWords(sources.map(({ name }) => name))}`;
+  const words = reason?.startsWith("This ")
+    ? `${search} ${reason.slice(5)}.`
+    : `${search} did not work.${reason ? ` ${reason}.` : ""}`;
   return (
     <div className="note message-line" role="status" data-part>
       <ToneSign tone="danger" />
-      <p className="note-words message-words">
-        {names}: {reason}
-      </p>
+      <p className="note-words message-words">{words}</p>
       <div className="message-buttons">
         <Button size="small" icon={RotateCw} onPress={onRetry}>
           Try again
@@ -347,8 +348,4 @@ function useMainKey(): boolean {
 function listWords(words: readonly string[]): string {
   if (words.length < 2) return words[0] ?? "";
   return `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
-}
-
-function upper(words: string): string {
-  return words.charAt(0).toUpperCase() + words.slice(1);
 }

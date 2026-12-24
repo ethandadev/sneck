@@ -49,14 +49,17 @@ export function SettingsPage({ model }: { model: SettingsModel }) {
                 aria-current={id === open ? "page" : undefined}
                 onClick={() => setOpen(id)}
               >
-                <Icon of={icon} />
-                <span className="settings-name">{name}</span>
-                {keys.some((key) => model.problems[key] || model.failed.has(key)) && (
-                  <>
+                {/* The warning takes the place of the icon, so the name never
+                    gets narrower and breaks. */}
+                {keys.some((key) => model.problems[key] || model.failed.has(key)) ? (
+                  <span className="settings-wrong">
                     <Icon of={CircleAlert} />
-                    <span className="unseen">, something is wrong here</span>
-                  </>
+                    <span className="unseen">Something is wrong here: </span>
+                  </span>
+                ) : (
+                  <Icon of={icon} />
                 )}
+                <span className="settings-name">{name}</span>
               </button>
             </li>
           ))}
@@ -95,7 +98,7 @@ const themes: { value: ThemeChoice; title: string }[] = [
 
 function Look({ model }: { model: SettingsModel }) {
   return (
-    <Setting model={model} of="look.theme">
+    <Setting model={model} of="look.theme" repair="Pick a theme to replace it.">
       {(error) => (
         <Field label="Theme" error={error}>
           {(ids) => (
@@ -115,7 +118,7 @@ function Look({ model }: { model: SettingsModel }) {
 function SearchSettings({ model }: { model: SettingsModel }) {
   const key = "search.funny-actions";
   return (
-    <Setting model={model} of={key}>
+    <Setting model={model} of={key} repair="Press the box to replace it.">
       {(error) => (
         <Field error={error} info="Such as flipping a coin or growing a plant. Off hides all 30.">
           {(ids) => (
@@ -138,7 +141,11 @@ function Clipboard({ model }: { model: SettingsModel }) {
   const keeps = model.values["clipboard.keep"] ?? true;
   return (
     <>
-      <Setting model={model} of="clipboard.keep">
+      <Setting
+        model={model}
+        of="clipboard.keep"
+        repair="Tick the box to keep what you copy."
+      >
         {(error) => (
           <Field
             error={error}
@@ -157,7 +164,11 @@ function Clipboard({ model }: { model: SettingsModel }) {
           </Field>
         )}
       </Setting>
-      <Setting model={model} of="clipboard.image-megabytes">
+      <Setting
+        model={model}
+        of="clipboard.image-megabytes"
+        repair="Type a number to replace it."
+      >
         {(error) => <Megabytes model={model} error={error} />}
       </Setting>
     </>
@@ -178,7 +189,7 @@ function Megabytes({ model, error }: { model: SettingsModel; error: string | und
       return;
     }
     setProblem(undefined);
-    if (String(value) !== saved) void model.change(key, value);
+    if (String(value) !== saved || model.problems[key]) void model.change(key, value);
   };
   return (
     <Field
@@ -207,18 +218,22 @@ function Megabytes({ model, error }: { model: SettingsModel; error: string | und
 function Setting({
   model,
   of,
+  repair,
   children,
 }: {
   model: SettingsModel;
   of: keyof Settings;
+  /** What to do about a value in the file that cannot be read. */
+  repair: string;
   children: (error: string | undefined) => ReactNode;
 }) {
   const surroundings = useSurroundings();
   const failed = model.failed.get(of);
   const explained = failed && explain(failed.problem, surroundings);
+  const damaged = model.problems[of];
   const error = explained
     ? `${explained.title}. ${explained.detail ?? "Nothing was saved."}`
-    : model.problems[of];
+    : damaged && `${damaged}. ${repair}`;
   return (
     <div className="setting">
       {children(error)}

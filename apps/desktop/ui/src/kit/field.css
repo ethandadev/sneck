@@ -86,6 +86,11 @@
   border-color: var(--sneck-danger);
 }
 
+/* The ring goes around the red border and not over it. */
+.input[aria-invalid]:focus-visible {
+  outline-offset: 0;
+}
+
 .input-lines {
   display: block;
   padding-block: var(--sneck-space-2);

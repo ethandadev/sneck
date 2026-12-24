@@ -67,7 +67,9 @@ export function CallFacts({
   heading?: string;
 }) {
   const inputs = Object.entries(call.input.values);
-  const verb = { read: "Reads", change: "Changes", destroy: "Destroys" }[call.risk];
+  // Not everything that has to be held destroys what it names. Restarting an
+  // app does not, but it can lose work in it.
+  const verb = { read: "Reads", change: "Changes", destroy: "Affects" }[call.risk];
   return (
     <>
       {call.reads.length > 0 && (
@@ -149,13 +151,26 @@ function TargetRow({ target }: { target: Target }) {
   );
 }
 
+const kinds: { [kind in Target["kind"]]?: string } = {
+  app: "apps",
+  extension: "extensions",
+  link: "links",
+  process: "processes",
+  window: "windows",
+};
+
+/** How many there are, such as "3 apps". */
 export function countOf(targets: readonly Target[]): string {
-  return targets.length === 1 ? "1 item" : `${targets.length.toLocaleString("en-US")} items`;
+  const [first] = targets;
+  const isOneKind = targets.every(({ kind }) => kind === first?.kind);
+  const many = (first && isOneKind && kinds[first.kind]) || "items";
+  return targets.length === 1 ? "1 item" : `${targets.length.toLocaleString("en-US")} ${many}`;
 }
 
-/** What gets destroyed, for the words on the bar that is held. */
-export function namedTargets(call: ResolvedCall): string {
+/** The one thing that a call changes or how many there are, for the words on the
+ * bar that is held. Nothing if the title of the call has the name already. */
+export function affectedBy(call: ResolvedCall, title = ""): string | undefined {
   const [first, ...others] = call.targets;
-  if (!first) return "this for good";
+  if (!first || (others.length === 0 && title.includes(first.name))) return undefined;
   return others.length === 0 ? first.name : countOf(call.targets);
 }

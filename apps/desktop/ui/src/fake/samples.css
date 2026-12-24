@@ -4,13 +4,16 @@
   padding: var(--sneck-space-5);
 }
 
-.samples h1 {
-  font-size: var(--sneck-size-title);
-  line-height: var(--sneck-size-title-line);
+.samples > h1 {
+  font-size: var(--sneck-size-search);
+  line-height: var(--sneck-size-search-line);
   font-weight: var(--sneck-weight-strong);
 }
 
-.samples h2 {
+.gallery-row > h2,
+.samples > h2 {
+  font-size: var(--sneck-size-title);
+  line-height: var(--sneck-size-title-line);
   font-weight: var(--sneck-weight-strong);
 }
 

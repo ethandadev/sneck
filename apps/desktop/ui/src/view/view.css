@@ -84,6 +84,32 @@
   max-width: 50%;
 }
 
+/* As wide as the widest thing in its column, which stands in it unseen. */
+.accessory-place {
+  display: inline-grid;
+  grid-template-columns: minmax(0, auto);
+  justify-content: end;
+  justify-items: end;
+  min-width: 0;
+  font-size: var(--sneck-size-small);
+}
+
+.accessory-place[data-longest]::after {
+  content: attr(data-longest);
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  white-space: pre;
+}
+
+.accessory-place[data-pictures]::after {
+  padding-inline-start: calc(var(--sneck-icon-size) + var(--sneck-space-1));
+}
+
+.accessory-place[data-tags]::after {
+  margin-inline: calc(var(--sneck-space-2) + var(--sneck-stroke-thin));
+}
+
 .accessory {
   display: inline-flex;
   gap: var(--sneck-space-1);
@@ -139,8 +165,6 @@
   min-height: 0;
   overflow: hidden auto;
   overflow-anchor: none;
-  scrollbar-width: thin;
-  scrollbar-color: var(--sneck-text-secondary) transparent;
   user-select: none;
 }
 
@@ -297,13 +321,13 @@
   }
 }
 
+.split-side {
+  --inside: 100%;
+}
+
 .split-detail {
-  min-width: 0;
-  overflow: hidden auto;
   padding: var(--sneck-space-2) var(--sneck-space-4) var(--sneck-space-4);
   overflow-wrap: anywhere;
-  scrollbar-width: thin;
-  scrollbar-color: var(--sneck-text-secondary) transparent;
 }
 
 .split-detail:focus-visible {
@@ -761,19 +785,19 @@
   min-height: 0;
 }
 
+/* As high as its words, and the choices follow right below. */
+.question-part {
+  flex: 0 1 auto;
+}
+
 .question-text {
   display: flex;
-  flex: 0 1 auto;
   flex-direction: column;
   gap: var(--sneck-space-3);
   align-items: start;
   width: var(--inside);
-  min-height: 0;
-  overflow: hidden auto;
   padding: var(--sneck-space-5) var(--sneck-space-4) var(--sneck-space-4) var(--sneck-space-5);
   overflow-wrap: anywhere;
-  scrollbar-width: thin;
-  scrollbar-color: var(--sneck-text-secondary) transparent;
 }
 
 .question-text:focus-visible {
