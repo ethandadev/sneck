@@ -210,6 +210,17 @@ test("a copy that cannot start is never put in place", { skip }, async () => {
     /Smart App Control is on, and it blocks programs that are not signed/, place, "0.1.0");
 });
 
+test("going back needs a previous version that starts", { skip }, async () => {
+  const place = setUp();
+  lay(place, { app: "0.2.0", previous: "0.1.0" });
+  rmSync(join(place.previous, "node.exe"));
+  const { status, output } = await run(place, nowhere, "Install -Back");
+  assert.equal(status, 1, output);
+  assert.match(output, /0\.1\.0 does not start on this PC[^]*Nothing was changed/);
+  wholeState(place, "0.2.0", "0.1.0", output);
+  assert.equal(running(place), "", output);
+});
+
 test("a copy that does not answer is ended after a while", { skip }, async () => {
   const place = setUp();
   lay(place, { app: "0.1.0" });
@@ -267,6 +278,23 @@ test("Windows refusing the replacement leaves the installed copy running", { ski
       assert.equal(running(place), "0.2.0");
     }
   }
+});
+
+test("a rename that Windows refuses at first is tried again", { skip }, async () => {
+  // The script waits after each refusal. During the second wait, the folder that is
+  // in the way disappears.
+  const { status, output } = await run(setUp(), "", `
+    $old, $new = 'old', 'new' | ForEach-Object { Join-Path $env:SNECK_TEST_FOLDER $_ }
+    $null = New-Item -ItemType Directory -Path $old, $new
+    $script:waits = 0
+    function Start-Sleep {
+      $script:waits++
+      if ($script:waits -eq 2) { [IO.Directory]::Delete($new) }
+    }
+    Rename-Folder $old $new
+    Write-Host "waits: $script:waits, old: $(Test-Path $old), new: $(Test-Path $new)"`);
+  assert.equal(status, 0, output);
+  assert.equal(output.trim(), "waits: 2, old: False, new: True");
 });
 
 test("a folder that stays locked is named in plain words, and the next run goes on", { skip }, async () => {

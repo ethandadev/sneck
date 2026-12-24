@@ -40,8 +40,9 @@ say() {
   printf '%s\n' "$*"
 }
 
+# Prints an empty line, then each argument on a line of its own.
 stop() {
-  printf '\n%s\n' "$@" >&2
+  printf '%s\n' "" "$@" >&2
   exit 1
 }
 
@@ -220,11 +221,13 @@ running() {
 }
 
 # The copy $1 passes the request on, by default the installed one. Any copy can.
+# If anything had to be closed, was_running says so to stop_refused.
 close_sneck() {
   local waited=0 copy=${1:-$app}
   if [ -z "$(running)" ]; then
     return
   fi
+  was_running=yes
   say "Closing Sneck."
   within 30 "$copy/Contents/MacOS/sneck" --quit >/dev/null 2>&1 || true
   while [ -n "$(running)" ]; do
@@ -239,8 +242,9 @@ close_sneck() {
 
 # Starts the installed app. True if it is still running after a few seconds.
 start_sneck() {
-  local waited=0
-  say "Starting Sneck $(version_of "$app"). This takes a few seconds."
+  local waited=0 version
+  version=$(version_of "$app")
+  say "Starting Sneck${version:+ $version}. This takes a few seconds."
   open "$app" || return 1
   while [ -z "$(running)" ]; do
     if [ "$waited" -ge $((seconds_to_appear * 5)) ]; then
@@ -599,6 +603,26 @@ prepare_signature() {
   fi
 }
 
+# Ends the script after macOS refused to move a copy, which $1 describes. The next
+# run goes on from where this one stopped. Until then, a copy that was closed for
+# this is opened again, if it is still there. A mark next to it means that it is a
+# new one that has just failed to stay open.
+stop_refused() {
+  local state='' version
+  version=$(version_of "$app")
+  if [ -e "$app" ]; then
+    state=" Sneck${version:+ $version} is still there."
+    if [ "$was_running" = yes ] && [ ! -e "$unconfirmed" ]; then
+      start_sneck || true
+    fi
+  elif [ -e "$previous" ]; then
+    state=" Sneck cannot be opened until you run this again, which puts the one from before back."
+  fi
+  stop "$1$state" \
+    "Open System Settings, then Privacy & Security, then App Management, and allow" \
+    "the app you run this in, for example Terminal. Then run this again."
+}
+
 move_in_or_repair() {
   move_in "$@" || {
     repair || true
@@ -609,25 +633,9 @@ move_in_or_repair() {
 # Closes Sneck and puts another copy in place. Nothing changes if macOS refuses,
 # unless it also refuses to put everything back. Then the next run does that.
 replace() {
-  local was_running=no before=''
-  if [ -n "$(running)" ]; then
-    was_running=yes
-  fi
   close_sneck
-  if uninterrupted move_in_or_repair "$@"; then
-    return
-  fi
-  if [ -e "$app" ]; then
-    before=" The one from before is still there."
-    if [ "$was_running" = yes ]; then
-      start_sneck || true
-    fi
-  elif [ -e "$previous" ]; then
-    before=" Sneck cannot be opened until you run this again, which puts the one from before back."
-  fi
-  stop "macOS did not let this script put the new copy in place.$before" \
-    "Open System Settings, then Privacy & Security, then App Management, and allow" \
-    "the app you run this in, for example Terminal. Then run this again."
+  uninterrupted move_in_or_repair "$@" ||
+    stop_refused "macOS did not let this script put the new copy in place."
 }
 
 # After a new copy did not stay open. A copy that was just installed is thrown
@@ -640,7 +648,7 @@ put_back() {
   fi
   close_sneck
   uninterrupted take_out "$place" ||
-    stop "Sneck $failed did not stay open, and macOS did not let this script take it away." "Run this again."
+    stop_refused "Sneck $failed did not stay open, and macOS did not let this script undo the change."
   installed=$(version_of "$app")
   [ -n "$installed" ] || stop "Sneck $failed did not stay open, so it was removed again."
   if start_sneck; then
@@ -694,7 +702,8 @@ update() {
   # works.
   if [ -e "$app" ] && ! is_whole "$app"; then
     close_sneck "$work/new/Sneck.app"
-    uninterrupted take_out "$work/damaged" || stop "The damaged copy could not be taken away. Run this again."
+    uninterrupted take_out "$work/damaged" ||
+      stop_refused "macOS did not let this script replace the damaged copy."
     installed=$(version_of "$app")
   fi
   replace update "$work/new/Sneck.app"
@@ -724,7 +733,8 @@ go_back() {
 clean_up() {
   rm -rf "$work"
   if [ -e "$unconfirmed" ]; then
-    say "" "This stopped before it had seen Sneck stay open. Run it again to finish."
+    say
+    say "This stopped before it had seen Sneck stay open. Run it again to finish."
   fi
 }
 
@@ -733,6 +743,7 @@ main() {
   end_on_interrupt
   wanted_version=
   wanted_identity=
+  was_running=no
   while [ "$#" -gt 0 ]; do
     case $1 in
       --back) back=yes ;;

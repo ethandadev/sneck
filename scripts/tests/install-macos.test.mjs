@@ -95,12 +95,13 @@ function setUp({ identities = [development], notary, system = "26.5" } = {}) {
   };
 }
 
-function bundle(app, version, { behavior = version, inside = version } = {}) {
+function bundle(app, version, { behavior = version, inside = version, node } = {}) {
   const contents = join(app, "Contents");
   for (const name of ["MacOS", "Helpers"]) mkdirSync(join(contents, name), { recursive: true });
   copyFileSync(fakeProgram(), join(contents, "MacOS", "sneck"));
   writeFileSync(join(contents, "MacOS", "behavior.txt"), behavior);
-  copyFileSync(fakeProgram(), join(contents, "Helpers", "node"));
+  if (node) writeFileSync(join(contents, "Helpers", "node"), `#!/bin/bash\n${node}\n`, { mode: 0o755 });
+  else copyFileSync(fakeProgram(), join(contents, "Helpers", "node"));
   writeFileSync(join(contents, "Info.plist"), `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0">
 <dict>
@@ -302,8 +303,16 @@ test("no network and no release change nothing", { skip }, async () => {
 
 test("a copy that cannot start is never put in place", { skip }, async () => {
   const { place, releases, server } = await installed();
-  releases["0.2.0"] = pack(place, "0.2.0", { behavior: "9.9.9" });
-  await stopped(run(place, server.address), /0\.2\.0, or the Node in it, does not start on this Mac/, place, "0.1.0");
+  for (const wrong of [
+    { behavior: "9.9.9" },
+    { node: "exit 1" },
+    // This Node starts, but may not compile, as if its memory rights were missing.
+    { node: 'exec "$SNECK_TEST_NODE" --jitless "$@"' },
+  ]) {
+    releases["0.2.0"] = pack(place, "0.2.0", wrong);
+    await stopped(run(place, server.address), /0\.2\.0, or the Node in it, does not start on this Mac/, place, "0.1.0");
+    assert.ok(!existsSync(join(place.state, "quit")), "Sneck was closed");
+  }
 });
 
 test("a copy that does not answer is ended, by a time limit or by Ctrl+C", { skip }, async () => {
@@ -441,7 +450,9 @@ test("a run that ends while it waits leaves nothing unproven", { skip }, async (
       else waiting.child.kill(signal);
       const ended = await waiting.ended;
       assert.match(ended.output, new RegExp(`Starting Sneck ${started}`), label);
-      if (signal === "SIGINT") assert.match(ended.output, /Run it again to finish/, label);
+      if (signal === "SIGINT") {
+        assert.match(ended.output, /\.\n\nThis stopped before it had seen Sneck stay open\. Run it again to finish\.\n$/, label);
+      }
       assert.equal(version(place.app), behavior, label);
       writeFileSync(join(place.state, "quit"), "");
       rmSync(join(place.state, "started"));
@@ -561,7 +572,7 @@ test("macOS refusing the replacement leaves the installed copy running", { skip 
         eval "real_$(declare -f rename)"
         rename() { moves=$((moves + 1)); [ "$moves" != ${failing} ] && real_rename "$@"; }
         main "$@"`;
-      await stopped(run(place, server.address, options, { body }), /The one from before is still there[^]*App Management/, place, "0.2.0");
+      await stopped(run(place, server.address, options, { body }), /new copy in place\. Sneck 0\.2\.0 is still there[^]*App Management/, place, "0.2.0");
       assert.equal(version(place.previous), "0.1.0", `${options} move ${failing}`);
       assert.equal(running(place), "0.2.0");
     }
@@ -578,6 +589,68 @@ test("macOS refusing the replacement leaves the installed copy running", { skip 
   assert.doesNotMatch(refused.output, /still there/);
   const { output } = await run(place, nowhere);
   wholeState(place, "0.2.0", "0.1.0", output);
+});
+
+test("whatever macOS refuses to move, it says what is there and what to do", { skip }, async () => {
+  const steps = "Open System Settings, then Privacy & Security, then App Management, and allow\n" +
+    "the app you run this in, for example Terminal. Then run this again.\n";
+  const damaged = "macOS did not let this script replace the damaged copy.";
+  const crashed = "Sneck 0.3.0 did not stay open, and macOS did not let this script undo the change.";
+  const gone = "Sneck cannot be opened until you run this again, which puts the one from before back.";
+  // Refuses every rename from a number on. Then come the message, the copy that is
+  // left, whether it is opened again, and what the next run makes of it.
+  for (const [state, number, words, left, opened, after] of [
+    ["damaged", 1, `${damaged} Sneck 0.2.0 is still there.`, "0.2.0", true, ["0.2.0", "0.1.0"]],
+    ["nameless", 1, `${damaged} Sneck is still there.`, "0.2.0", true, ["0.2.0", "0.1.0"]],
+    ["damaged", 2, `${damaged} ${gone}`, undefined, false, ["0.1.0", undefined]],
+    // The damaged copy is gone, and the one before it cannot be replaced.
+    ["damaged", 3, "macOS did not let this script put the new copy in place. Sneck 0.1.0 is still there.",
+      "0.1.0", true, ["0.1.0", undefined]],
+    // The first three renames put a copy in place that does not stay open.
+    ["crashes", 4, `${crashed} Sneck 0.3.0 is still there.`, "0.3.0 crashes", false, ["0.2.0", "0.1.0"]],
+    ["crashes", 5, `${crashed} ${gone}`, undefined, false, ["0.2.0", "0.1.0"]],
+    ["crashes", 6, `${crashed} Sneck 0.2.0 is still there.`, "0.2.0", true, ["0.2.0", "0.1.0"]],
+  ]) {
+    const label = `${state}, rename ${number}`;
+    const place = setUp();
+    lay(place, { app: "0.2.0", previous: "0.1.0" });
+    const behavior = state === "crashes" ? "0.3.0 crashes" : "0.3.0";
+    const { address } = await startServer({ "0.3.0": pack(place, "0.3.0", { behavior }) });
+    if (state === "damaged") writeFileSync(join(place.app, "Contents/damaged"), "");
+    if (state === "nameless") rmSync(join(place.app, "Contents/Info.plist"));
+    const { status, output } = await run(place, address, [], { body: `
+      (app=$APPLICATIONS/Sneck.app; start_sneck)
+      moves=0
+      eval "real_$(declare -f rename)"
+      rename() { moves=$((moves + 1)); [ "$moves" -lt ${number} ] && real_rename "$@"; }
+      main` });
+    assert.equal(status, 1, `${label}: ${output}`);
+    assert.match(output, /Closing Sneck/, label);
+    assert.ok(output.includes(`\n\n${words}\n${steps}`), `${label}: ${output}`);
+    assert.equal(version(place.app), left, `${label}: ${output}`);
+    // Once before the update, perhaps the new copy, and perhaps the one that is left.
+    const starts = 1 + (state === "crashes" ? 1 : 0) + (opened ? 1 : 0);
+    assert.equal(output.match(/Starting Sneck/g).length, starts, `${label}: ${output}`);
+    if (opened) assert.equal(running(place), left, label);
+
+    // Without a network, so that the next run can only repair.
+    const next = await run(place, nowhere);
+    wholeState(place, ...after, `${label}: ${next.output}`);
+  }
+});
+
+test("a rename never merges two folders or replaces a link", { skip }, async () => {
+  const place = setUp();
+  const { status, output } = await run(place, "", [], { body: `
+    cd "$HOME"
+    mkdir from to
+    ln -s nowhere link
+    for target in to link new; do
+      if rename from "$target"; then echo "moved to $target"; else echo "refused $target"; fi
+    done
+    ls to` });
+  assert.equal(status, 0, output);
+  assert.equal(output, "refused to\nrefused link\nmoved to new\n");
 });
 
 test("nested code is signed before the app, each with its own rights", { skip }, async () => {
@@ -648,7 +721,8 @@ test("the deepest code comes first, and only code is signed", { skip }, async ()
 test("without a certificate it stops with steps", { skip }, async () => {
   const place = setUp({ identities: [] });
   const { address, requests } = await startServer({ "0.1.0": pack(place, "0.1.0") });
-  await stopped(run(place, address), /no certificate to sign Sneck with[^]*Manage Certificates/, place, undefined);
+  // One empty line, then no others between the steps.
+  await stopped(run(place, address), /^\n\S.*no certificate to sign Sneck with.*\n\S.*\n(  \d\. .*\n){4}$/, place, undefined);
   assert.deepEqual(requests, ["/releases"]);
 });
 
@@ -817,6 +891,18 @@ test("nothing is asked for without encryption", { skip }, async () => {
     fetch "$ADDRESS/releases" "$HOME/list" || echo "curl refused with $?"` });
   assert.match(output, /curl refused with 1$/m);
   assert.deepEqual(requests, []);
+});
+
+test("a download that stalls is ended", { skip }, async () => {
+  // Waiting for that takes a minute, so this looks at what curl is asked for.
+  const place = setUp();
+  writeFileSync(join(place.fakes, "curl"), '#!/bin/bash\nprintf "%s\\n" "$*" >"$FAKES/curl.log"\n', { mode: 0o755 });
+  const { status, output } = await run(place, "", [], { body: 'work=$HOME; fetch "$ADDRESS/releases" "$HOME/list"' });
+  assert.equal(status, 0, output);
+  const asked = readFileSync(join(place.fakes, "curl.log"), "utf8");
+  for (const limit of ["--connect-timeout 20", "--speed-limit 1000 --speed-time 60", "--retry-max-time 60"]) {
+    assert.ok(asked.includes(` ${limit} `), `${limit} is missing: ${asked}`);
+  }
 });
 
 test("curl ignores the settings of the user", { skip }, async () => {
