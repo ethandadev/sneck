@@ -672,7 +672,12 @@ source: string,
 /**
  * An empty folder for the result.
  */
-output: string, system: System, };
+output: string, system: System,
+/**
+ * The builder compiles no Swift and no Rust. For code that imports a part
+ * that is not here it adds a warning, and calling that part fails.
+ */
+prebuilt: Array<PrebuiltPart>, };
 
 export type BuildProgress = {
 /**
@@ -702,7 +707,12 @@ export type BuiltTool = { file: string, description?: string | null,
 /**
  * A JSON Schema of its input, read from the types in the source.
  */
-input: Json, };
+input: Json,
+/**
+ * It has a question of its own for the person. Sneck does not show that one,
+ * because the approval card asks before every tool.
+ */
+asks: boolean, };
 
 /**
  * Asks to stop a request from the same sender.
@@ -920,7 +930,9 @@ export type Destination = string;
  */
 export type Detail = { title?: string | null,
 /**
- * More of this page is on its way.
+ * More of it is on its way. If it is a whole page, its owner sets this
+ * together with the `LoadState` of the view: true while that is `loading`, or
+ * `partial` and still working.
  */
 loading: boolean,
 /**
@@ -1143,6 +1155,11 @@ lines: boolean, longest: number, } | { "kind": "integer", min: number, max: numb
  * The name of an input, an output value or a form field.
  */
 export type FieldName = string;
+
+/**
+ * The SHA-256 of a file, as 64 hexadecimal digits.
+ */
+export type FileHash = string;
 
 export type FileList = {
 /**
@@ -1440,6 +1457,11 @@ export type KeyTrouble = "missing" | "refused" | "wrong";
 
 /**
  * Runs another command, in a process of its own.
+ *
+ * Sneck has no commands for the menu bar. One of those runs nothing and is
+ * answered with `Unsupported`, whatever the `reason` is and without asking the
+ * person. A command that is not there or that the person switched off is
+ * answered with `Failed`. An extension gets both as an error.
  */
 export type LaunchCommand = {
 /**
@@ -1890,6 +1912,22 @@ export type PictureSource = { "from": "icon", name: string, } | { "from": "asset
 base64: string, } | { "from": "text", text: string, } | { "from": "drawing", name: string, } | { "from": "swatch", color: Tint, };
 
 export type PictureType = "image/png" | "image/jpeg" | "image/webp" | "image/gif" | "image/svg+xml";
+
+/**
+ * A part in Swift or Rust that was built beforehand for this system.
+ */
+export type PrebuiltPart = {
+/**
+ * The folder of its code inside `source`, with `/` between names and none at
+ * either end. An import such as `swift:../swift/Reminders` leads there,
+ * starting from the file with the import.
+ */
+folder: string,
+/**
+ * The built file, as a full path. The builder copies it to the output, and
+ * builds nothing if it does not have this hash.
+ */
+file: string, hash: FileHash, };
 
 /**
  * A resolved call that waits. The interface shows it and can only name it.

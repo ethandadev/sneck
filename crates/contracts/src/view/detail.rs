@@ -14,7 +14,9 @@ use crate::value::{TextRange, Value};
 #[ts(optional_fields = nullable)]
 pub struct Detail {
     pub title: Option<String>,
-    /// More of this page is on its way.
+    /// More of it is on its way. If it is a whole page, its owner sets this
+    /// together with the `LoadState` of the view: true while that is `loading`, or
+    /// `partial` and still working.
     pub loading: bool,
     /// HTML in it is shown as text.
     pub markdown: Option<String>,

@@ -1478,6 +1478,13 @@ export const builderRequests: Requests<sneck.BuilderRequests> = {
         "commit": "0123456789abcdef0123456789abcdef01234567",
         "extension": "color-names",
         "output": "/tmp/output",
+        "prebuilt": [
+          {
+            "file": "/tmp/prebuilt/ports.exe",
+            "folder": "rust",
+            "hash": "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae"
+          }
+        ],
         "source": "/tmp/source",
         "system": "windows"
       }
@@ -1490,6 +1497,7 @@ export const builderRequests: Requests<sneck.BuilderRequests> = {
         "raycast_addresses": [],
         "tools": {
           "search": {
+            "asks": true,
             "description": "Finds a color by its name",
             "file": "tools/search.js",
             "input": {

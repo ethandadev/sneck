@@ -83,7 +83,7 @@ A `View` is a flat map of nodes that name their children, and a list of pages, e
 - A handler is an id. The interface sends back the id and a value, never a call. The reply to `view.used` says how it went.
 - A built-in action gets its handler ids from `Screen::on`. The id comes from the call itself, so an event that arrives late cannot start a different one. `effects` in `view.changed` says how far each handler reaches.
 - Rows are told apart by `key`. Node ids of built-in actions follow the position.
-- `LoadState` says whether the view is ready, loading, partly there or failed. What is already there stays usable.
+- `LoadState` says whether the view is ready, loading, partly there or failed. What is already there stays usable. A `Detail` beside a list has a `loading` of its own. For one that is a whole page its owner sets both, and they agree.
 - An alert belongs to a view and never stands in for an approval. A toast has its own message, because it can outlive the view. It has a number, so that a change that arrives after the person closed it does not bring it back, and `view.toast-closed` tells the extension.
 - `value` of a field is what its owner wants in it. Without one the field keeps what the person typed, starting from `default`. An empty text means no date and no selected item.
 - What the person typed stays when an older answer arrives. `ViewUpdate` has the exact rule. `reset` starts one field over in any case.
@@ -104,6 +104,10 @@ Search results and the reply to Enter follow two numbers. `generation` counts wh
 An extension writes there with `window.say`, with up to two buttons. For each message with buttons it hears once that the message is gone, and whether the person pressed one. A process ends when no toast and no message with buttons is left.
 
 With `offer.quick-link` and `offer.snippet` an extension fills in the launcher's own form for a new one. The form names the extension, and only the person saves it.
+
+`command.launch` runs only what Sneck has. For a command in the menu bar it runs nothing and answers `Unsupported`, whether the person or a schedule wants it.
+
+The builder never compiles Swift or Rust. The launcher names such parts in `prebuilt`, each with the SHA-256 it has to have. A tool with a question of its own says `asks` in the report, and its words are not shown, because the approval card asks before every tool.
 
 | Channel | Limit | Between |
 |---|---|---|

@@ -223,6 +223,8 @@ names! {
     CallHash: |text| hexadecimal(text, 64);
     /// The SHA-256 of a saved entry, as 64 hexadecimal digits.
     ContentHash: |text| hexadecimal(text, 64);
+    /// The SHA-256 of a file, as 64 hexadecimal digits.
+    FileHash: |text| hexadecimal(text, 64);
     /// An approval that waits for an answer. Says nothing about the call.
     ApprovalId: |text| plain(text, 64);
     /// An offer to undo one step.
