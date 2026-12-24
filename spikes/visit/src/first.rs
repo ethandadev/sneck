@@ -94,6 +94,8 @@ pub struct Presses {
     failed: u32,
     failure: Option<Miss>,
     last: Option<Miss>,
+    /// The owner pressed the hotkey, and this app was never told.
+    unheard: bool,
 }
 
 impl Presses {
@@ -108,8 +110,21 @@ impl Presses {
         self.failed < ENOUGH
     }
 
+    /// Whether the system has reported no press at all.
+    pub fn none_seen(&self) -> bool {
+        self.seen == 0
+    }
+
+    /// Only the owner can tell that the hotkey did nothing.
+    pub fn did_nothing(&mut self) {
+        self.unheard = true;
+    }
+
     /// The result if the run never started.
     pub fn without_a_run(&self) -> Outcome {
+        if self.unheard {
+            return Outcome::new(Verdict::Fail).with("first press", "hotkey did nothing");
+        }
         let outcome = match (self.failure, self.last) {
             (Some(miss), _) => Outcome::new(Verdict::Fail).with("first press", miss.word()),
             (None, Some(miss)) => {
@@ -165,6 +180,20 @@ mod tests {
         let outcome = presses.without_a_run();
         assert_eq!(outcome.verdict, Verdict::Fail);
         assert_eq!(outcome.facts()[0], "first press launcher not shown");
+    }
+
+    #[test]
+    fn a_hotkey_that_does_nothing_is_a_failure_and_not_a_skipped_test() {
+        let mut presses = Presses::default();
+        assert!(presses.none_seen());
+        presses.did_nothing();
+        let outcome = presses.without_a_run();
+        assert_eq!(outcome.verdict, Verdict::Fail);
+        assert_eq!(outcome.facts(), ["first press hotkey did nothing"]);
+
+        let mut presses = Presses::default();
+        presses.missed(Miss::OurWindow);
+        assert!(!presses.none_seen());
     }
 
     #[test]

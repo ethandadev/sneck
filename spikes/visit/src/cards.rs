@@ -322,6 +322,17 @@ pub fn not_put_back() -> Card {
         .button(Press::Next, "Give up")
 }
 
+/// Shown if the owner stops a paste test before any press of the hotkey was seen.
+pub fn hotkey_did_nothing(system: System, spare: bool) -> Card {
+    Card::new(format!(
+        "Did you press {}, and nothing happened?",
+        hotkey(system, spare)
+    ))
+    .text("With Yes the test has failed, because the hotkey did not reach Sneck. With No it counts as skipped.")
+    .button(Press::Yes, "Yes")
+    .button(Press::No, "No")
+}
+
 pub fn another_app(system: System, spare: bool) -> Card {
     Card::new("Did another app open too?")
         .text(format!(
@@ -527,6 +538,7 @@ pub fn all(system: System) -> Vec<Card> {
         giving_back(),
         whose_copy(),
         not_put_back(),
+        hotkey_did_nothing(system, false),
         another_app(system, false),
         clicking(),
         seen_circles(1),

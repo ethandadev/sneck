@@ -59,6 +59,7 @@ The test app is installed as Sneck, in the place and with the identity of the la
 | What you see | What to do |
 |---|---|
 | A test ends with "not passed" or "not proved" | That is a result too. Go on, or repeat it if you moved the mouse or pressed a key |
+| The hotkey does nothing | Choose "Stop this test" in the app and answer the question. That is a result too |
 | The test does not stop | Press the hotkey once. It stops before the next paste. Closing the window of the app ends everything too |
 | The browser stays in full screen | Press Control+Command+F, or F11 on Windows, and go back to Sneck |
 | Keys do something strange after the app has closed | Press and release Option, Control and Command once, or Alt and Ctrl on Windows. The app may have ended while it held one down |

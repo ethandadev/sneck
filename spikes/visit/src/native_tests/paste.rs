@@ -342,6 +342,12 @@ impl Real<'_> {
         self.desk.shared().arm(Some(0));
         loop {
             if self.desk.pressed() == Some(Press::Stop) {
+                if self.presses.none_seen() {
+                    let nothing = cards::hotkey_did_nothing(System::HERE, spare);
+                    if self.desk.ask_button(nothing) == Press::Yes {
+                        self.presses.did_nothing();
+                    }
+                }
                 return None;
             }
             if let Some(limit) = alone {
