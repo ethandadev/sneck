@@ -28,16 +28,16 @@ pub fn ask_for_accessibility() {
     }
 }
 
-/// Whether Sneck may ask Finder something. With `ask`, macOS may show its
-/// question and this waits for the answer, so do not call it on the main thread.
-pub fn finder(ask: bool) -> bool {
+/// What macOS says about asking Finder something. 0 means that Sneck may. With `ask`,
+/// macOS may show its question and this waits for the answer, so do not call it on
+/// the main thread.
+pub fn finder(ask: bool) -> i32 {
     let finder =
         NSAppleEventDescriptor::descriptorWithBundleIdentifier(ns_string!("com.apple.finder"));
     // SAFETY: the method takes nothing and returns the description inside
     // `finder`, which outlives this block.
-    let answer = unsafe {
+    unsafe {
         let target: *const AEDesc = msg_send![&finder, aeDesc];
         AEDeterminePermissionToAutomateTarget(target, typeWildCard, typeWildCard, ask)
-    };
-    answer == 0
+    }
 }

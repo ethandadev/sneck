@@ -4,7 +4,7 @@ use objc2::{AnyThread, MainThreadMarker};
 use objc2_foundation::{NSAppleScript, ns_string};
 
 /// Whether Finder said how many of its windows are open. The number is not used.
-/// Call it on the main thread, and only after `permissions::finder` said yes,
+/// Call it on the main thread, and only after `permissions::finder` said 0,
 /// because macOS would ask the owner otherwise.
 pub fn answers() -> bool {
     // The class works only there.

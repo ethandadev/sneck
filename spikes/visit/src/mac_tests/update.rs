@@ -4,13 +4,19 @@
 use std::thread::sleep;
 use std::time::Duration;
 
+use objc2_core_services::{errAEEventNotPermitted, errAEEventWouldRequireUserConsent};
+
 use crate::cards;
 use crate::desk::Desk;
 use crate::guide::Press;
 use crate::native::{finder, permissions, system, test_key};
 use crate::outcome::{Outcome, Verdict};
 use crate::saved::Granted;
-use crate::update::{Parts, judge};
+use crate::update::{self, NOT_PERMITTED, Parts, WOULD_ASK, given, judge};
+
+// `update.rs` is tested on Linux too, where Apple's names are missing.
+const _: () = assert!(NOT_PERMITTED == errAEEventNotPermitted);
+const _: () = assert!(WOULD_ASK == errAEEventWouldRequireUserConsent);
 
 pub fn give(desk: &mut Desk) -> Outcome {
     if !permissions::accessibility() {
@@ -30,7 +36,7 @@ pub fn give(desk: &mut Desk) -> Outcome {
     }
 
     desk.show(cards::wait_for_finder());
-    let automation = finder_answers(desk, true);
+    let automation = automation(desk, true);
     let key: [u8; 32] = desk.random();
     let saved = test_key::save(&key) && test_key::read_quietly().is_ok_and(|read| read == key);
     desk.saved.granted = Some(Granted {
@@ -39,15 +45,12 @@ pub fn give(desk: &mut Desk) -> Outcome {
         automation,
         key: saved.then(|| key.to_vec()),
     });
-    Outcome::passed_if(automation && saved)
-        .with("accessibility", true)
-        .with("automation", automation)
-        .with("test key", saved)
+    given(automation, saved)
 }
 
-/// Whether Finder answers. With `ask`, macOS may ask the owner first.
-fn finder_answers(desk: &Desk, ask: bool) -> bool {
-    permissions::finder(ask) && desk.on_main(finder::answers)
+/// Whether Sneck may ask Finder something. With `ask`, macOS may ask the owner first.
+fn automation(desk: &Desk, ask: bool) -> Option<bool> {
+    update::automation(permissions::finder(ask), || desk.on_main(finder::answers))
 }
 
 /// What the new build finds. Nothing here makes macOS ask.
@@ -61,7 +64,7 @@ pub fn look(desk: &Desk) -> Outcome {
     let read = test_key::read_quietly();
     let now = Parts {
         accessibility: permissions::accessibility(),
-        automation: finder_answers(desk, false),
+        automation: automation(desk, false),
         key: read
             .as_ref()
             .is_ok_and(|key| Some(key) == before.key.as_ref()),

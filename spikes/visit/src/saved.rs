@@ -17,8 +17,8 @@ use crate::plan::{System, Test};
 pub struct Granted {
     pub build: String,
     pub accessibility: bool,
-    /// Whether Finder answered.
-    pub automation: bool,
+    /// See [`crate::update::automation`].
+    pub automation: Option<bool>,
     /// The test key in the keychain. It opens nothing.
     pub key: Option<Vec<u8>>,
 }
@@ -156,7 +156,7 @@ mod tests {
         saved.granted = Some(Granted {
             build: "0.0.1".to_owned(),
             accessibility: true,
-            automation: false,
+            automation: None,
             key: Some(vec![1, 2, 3]),
         });
         store.save(&saved, "the result").unwrap();

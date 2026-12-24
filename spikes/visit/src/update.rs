@@ -26,22 +26,65 @@ pub fn by_itself(desk: &Desk) -> Outcome {
     Outcome::passed_if(yes).with("closed and opened by itself", yes)
 }
 
+/// What macOS says if Sneck may not ask Finder. Apple calls these numbers
+/// `errAEEventNotPermitted` and `errAEEventWouldRequireUserConsent`.
+pub const NOT_PERMITTED: i32 = -1743;
+pub const WOULD_ASK: i32 = -1744;
+
+const NO_ANSWER: &str = "Finder did not answer";
+
+/// Whether Sneck may ask Finder something, or `None` if that was not seen because
+/// Finder is not running or too slow. `status` is what macOS says about it, and 0
+/// means yes. Only then `answers` asks Finder, because macOS would ask the owner
+/// otherwise.
+pub fn automation(status: i32, answers: impl FnOnce() -> bool) -> Option<bool> {
+    match status {
+        NOT_PERMITTED | WOULD_ASK => Some(false),
+        0 if answers() => Some(true),
+        _ => None,
+    }
+}
+
+/// What the first build got. Without accessibility the test does not come this far.
+pub fn given(automation: Option<bool>, key: bool) -> Outcome {
+    let word = match automation {
+        Some(true) => "yes",
+        Some(false) => "no",
+        None => "unknown",
+    };
+    let outcome = Outcome::passed_if(automation != Some(false) && key)
+        .with("accessibility", true)
+        .with("automation", word)
+        .with("test key", key);
+    match automation {
+        None => outcome.doubt(NO_ANSWER),
+        Some(_) => outcome,
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Parts {
     pub accessibility: bool,
-    /// Whether Finder answered.
-    pub automation: bool,
+    /// See [`automation`].
+    pub automation: Option<bool>,
     pub key: bool,
 }
 
 /// `asked` says whether macOS asked the owner anything after the update.
 pub fn judge(before: Parts, now: Parts, asked: bool) -> Outcome {
+    let had_automation = before.automation == Some(true);
     let parts = [
-        ("accessibility", before.accessibility, now.accessibility),
-        ("automation", before.automation, now.automation),
-        ("test key", before.key, now.key),
+        (
+            "accessibility",
+            before.accessibility,
+            Some(now.accessibility),
+        ),
+        ("automation", had_automation, now.automation),
+        ("test key", before.key, Some(now.key)),
     ];
-    let lost = parts.iter().any(|(_, before, now)| *before && !now);
+    let lost = parts
+        .iter()
+        .any(|(_, before, now)| *before && *now == Some(false));
     let untested = parts.iter().any(|(_, before, _)| !before);
     let mut outcome = Outcome::new(if lost || asked {
         Verdict::Fail
@@ -52,18 +95,21 @@ pub fn judge(before: Parts, now: Parts, asked: bool) -> Outcome {
         outcome = outcome.with(
             name,
             match (before, now) {
-                (true, true) => "kept",
-                (true, false) => "LOST",
+                (true, Some(true)) => "kept",
+                (true, Some(false)) => "LOST",
+                (true, None) => "unknown",
                 (false, _) => "not tested",
             },
         );
     }
-    let outcome = outcome.with("macOS asked again", asked);
+    outcome = outcome.with("macOS asked again", asked);
     if untested {
-        outcome.doubt("the first build did not have every part")
-    } else {
-        outcome
+        outcome = outcome.doubt("the first build did not have every part");
     }
+    if had_automation && now.automation.is_none() {
+        outcome = outcome.doubt(NO_ANSWER);
+    }
+    outcome
 }
 
 #[cfg(test)]
@@ -72,14 +118,49 @@ mod tests {
 
     const ALL: Parts = Parts {
         accessibility: true,
-        automation: true,
+        automation: Some(true),
         key: true,
     };
     const ONLY_ACCESSIBILITY: Parts = Parts {
         accessibility: true,
-        automation: false,
+        automation: Some(false),
         key: false,
     };
+
+    #[test]
+    fn only_macos_can_say_that_finder_is_refused() {
+        // Finder is not asked, because that could show the question of macOS.
+        let never = || panic!("Finder was asked");
+        assert_eq!(automation(NOT_PERMITTED, never), Some(false));
+        assert_eq!(automation(WOULD_ASK, never), Some(false));
+        // Finder is not running (procNotFound), or an error that nobody expects.
+        assert_eq!(automation(-600, never), None);
+        assert_eq!(automation(-50, never), None);
+        // It is allowed, but Finder is too slow.
+        assert_eq!(automation(0, || false), None);
+        assert_eq!(automation(0, || true), Some(true));
+    }
+
+    #[test]
+    fn the_first_build_fails_only_without_a_permission_or_a_key() {
+        for (automation, key, verdict) in [
+            (Some(true), true, Verdict::Pass),
+            (Some(true), false, Verdict::Fail),
+            (Some(false), true, Verdict::Fail),
+            (None, true, Verdict::NotProved),
+            (None, false, Verdict::Fail),
+        ] {
+            let outcome = given(automation, key);
+            assert_eq!(outcome.verdict, verdict, "{automation:?}, {key}");
+        }
+        let expected = [
+            "accessibility yes",
+            "automation unknown",
+            "test key yes",
+            "because Finder did not answer",
+        ];
+        assert_eq!(given(None, true).facts(), expected);
+    }
 
     #[test]
     fn everything_kept_without_a_question_passes() {
@@ -99,6 +180,35 @@ mod tests {
             "macOS asked again no",
         ];
         assert_eq!(outcome.facts(), expected);
+    }
+
+    #[test]
+    fn a_finder_that_does_not_answer_is_no_lost_permission() {
+        let silent = Parts {
+            automation: None,
+            ..ALL
+        };
+        let outcome = judge(ALL, silent, false);
+        assert_eq!(outcome.verdict, Verdict::NotProved);
+        let expected = [
+            "accessibility kept",
+            "automation unknown",
+            "test key kept",
+            "macOS asked again no",
+            "because Finder did not answer",
+        ];
+        assert_eq!(outcome.facts(), expected);
+        // Something else went wrong as well.
+        assert_eq!(judge(ALL, silent, true).verdict, Verdict::Fail);
+        let without_key = Parts {
+            key: false,
+            ..silent
+        };
+        assert_eq!(judge(ALL, without_key, false).verdict, Verdict::Fail);
+        // It did not answer before the update either.
+        let outcome = judge(silent, silent, false);
+        assert_eq!(outcome.verdict, Verdict::NotProved);
+        assert_eq!(outcome.facts()[1], "automation not tested");
     }
 
     #[test]
