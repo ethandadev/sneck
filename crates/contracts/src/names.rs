@@ -5,7 +5,7 @@ use std::net::{Ipv4Addr, Ipv6Addr};
 
 use sha2::{Digest, Sha256};
 
-use crate::capability::is_local_path;
+use crate::capability::{is_link_file, is_local_path};
 use crate::random::{RandomError, SecureRandom};
 
 /// Text that breaks the rule of the type it was meant for.
@@ -103,7 +103,8 @@ fn is_folder(text: &str) -> bool {
     dotted(text) && !text.ends_with('.') && !is_device
 }
 
-/// Two slashes together would be a server, also in the middle of a name.
+/// Two slashes together would be a server, also in the middle of a name. A file
+/// that only stands for something else can lead to one too.
 fn is_app(text: &str) -> bool {
     let is_path = match text.as_bytes() {
         [b'/' | b'\\', ..] => true,
@@ -111,7 +112,10 @@ fn is_app(text: &str) -> bool {
         _ => false,
     };
     let mut parts = text.split(['/', '\\']);
+    // Windows names an app by a known folder and the rest of its path too.
+    let is_file = text.contains(['/', '\\']);
     printable(text, 1024)
+        && !(is_file && is_link_file(text))
         && match is_path {
             true => is_local_path(text),
             false => !parts.any(|part| ["", ".", ".."].contains(&part)),
@@ -208,7 +212,8 @@ names! {
     };
     /// How the system names an app: a bundle id, an app model id or a path that
     /// `is_local_path` accepts. Windows also lists links to web pages among the
-    /// apps, with the address as the id. Those are no apps and are refused.
+    /// apps, with the address as the id, or the file with the link in it. Those
+    /// are no apps and are refused.
     AppId: is_app;
     /// How the system names a sound device, a microphone or a drive.
     DeviceName: |text| printable(text, 1024);
@@ -548,6 +553,7 @@ mod tests {
             r"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\cmd.exe",
             r"C:\Program Files\App\app.exe",
             "/Applications/Notes.app",
+            "com.example.url",
         ] {
             assert!(AppId::new(good).is_ok(), "{good}");
         }
@@ -562,6 +568,11 @@ mod tests {
             "https://evil.example/",
             r"shell:\\evil.example\a",
             r"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\..\..\a.exe",
+            // Each of these only stands for something else, which can be anywhere.
+            r"C:\Users\me\Downloads\invoice.url",
+            r"C:\Users\me\Downloads\invoice.lnk",
+            "/Users/me/Downloads/invoice.webloc",
+            r"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\Tool\website.url",
         ] {
             assert!(AppId::new(bad).is_err(), "{bad}");
         }

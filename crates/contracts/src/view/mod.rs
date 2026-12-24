@@ -36,6 +36,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::capability::is_local_path;
 use crate::names::{ActionId, CommandName, ExtensionId, ViewId};
 use crate::value::Generation;
 
@@ -145,6 +146,14 @@ impl Part {
             | Self::Section(_)
             | Self::TagPicker(_)
             | Self::TextField(_) => Vec::new(),
+        }
+    }
+
+    fn preview(&self) -> Option<&str> {
+        match self {
+            Self::GridItem(part) => part.preview.as_deref(),
+            Self::ListItem(part) => part.preview.as_deref(),
+            _ => None,
         }
     }
 
@@ -342,6 +351,8 @@ pub enum ViewError {
     PictureOfAnother,
     #[error("A picture in the view is no base64 or has more than {LARGEST_PICTURE} bytes")]
     PictureData,
+    #[error("A file to preview has no full path on this computer")]
+    PreviewElsewhere,
     #[error("The view has more than {MOST_NODES} nodes")]
     TooLarge,
 }
@@ -367,8 +378,8 @@ impl View {
     /// Applies the changes, drops every node that no root leads to any more, and
     /// checks the result. After an error the view is as it was.
     ///
-    /// Of the pictures it checks only those that come with the changes, because
-    /// one of them can be long. So a receiver starts with an empty view, and
+    /// Of the pictures and previews it checks only those that come with the
+    /// changes, because a picture can be long. So a receiver starts with an empty view, and
     /// everything in it has been through here.
     pub fn apply(&mut self, changes: &[ViewChange], owner: &ViewOwner) -> Result<(), ViewError> {
         let mut draft = Draft {
@@ -506,6 +517,9 @@ impl<'a> Draft<'a> {
             if !reached.insert(root) {
                 return Err(ViewError::TwoParents(root));
             }
+            if reached.len() > MOST_NODES {
+                return Err(ViewError::TooLarge);
+            }
             open.push((root, 0));
         }
         while let Some((id, menus)) = open.pop() {
@@ -519,6 +533,13 @@ impl<'a> Draft<'a> {
             }
             if parent.is_new {
                 parent.part.pictures().into_iter().try_for_each(check)?;
+                if parent
+                    .part
+                    .preview()
+                    .is_some_and(|path| !is_local_path(path))
+                {
+                    return Err(ViewError::PreviewElsewhere);
+                }
             }
             for &child in parent.children {
                 if !parent.part.may_hold(self.node(child)?.part) {

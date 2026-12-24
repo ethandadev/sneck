@@ -3,9 +3,10 @@ use sneck_contracts::names::{ActionId, CommandName, ExtensionId, HandlerId};
 use sneck_contracts::problem::Problem;
 use sneck_contracts::view::{
     ActionPanel, Alert, Checkbox, DEEPEST_MENU, DateField, Detail, Dropdown, Element, Empty, Field,
-    FilePicker, Form, FormText, LARGEST_PICTURE, List, ListItem, LoadState, MOST_NODES,
-    MarkdownPicture, Metadata, Node, NodeId, PanelMenu, PanelSection, Part, Picture, PictureSource,
-    PictureType, Section, TagPicker, TextField, View, ViewChange, ViewError, ViewOwner,
+    FilePicker, Fit, Form, FormText, Grid, GridItem, GridLayout, Inset, LARGEST_PICTURE, List,
+    ListItem, LoadState, MOST_NODES, MarkdownPicture, Metadata, Node, NodeId, PanelMenu,
+    PanelSection, Part, Picture, PictureSource, PictureType, Section, TagPicker, TextField, View,
+    ViewChange, ViewError, ViewOwner,
 };
 
 fn own() -> ViewOwner {
@@ -233,6 +234,17 @@ fn a_view_has_a_size_limit() {
     };
     assert_eq!(rows(MOST_NODES - 1), Ok(()));
     assert_eq!(rows(MOST_NODES), Err(ViewError::TooLarge));
+
+    // Each page counts too.
+    let pages = |count: u32| {
+        let page = |id| node(id, Part::List(List::default()), &[]);
+        let mut update: Vec<_> = (0..count).map(page).collect();
+        update.push(roots(&(0..count).collect::<Vec<_>>()));
+        View::default().apply(&update, &own())
+    };
+    let most = u32::try_from(MOST_NODES).unwrap();
+    assert_eq!(pages(most), Ok(()));
+    assert_eq!(pages(most + 1), Err(ViewError::TooLarge));
 }
 
 /// The way down is shown in one line, and more than three do not fit there.
@@ -375,6 +387,56 @@ fn a_picture_inside_a_view_has_a_size_limit() {
     for bad in ["AAA=", "AAAA", "AA\n="] {
         let refused = draw("A".repeat(digits) + bad);
         assert_eq!(refused, Err(ViewError::PictureData), "{bad}");
+    }
+}
+
+/// The system opens a connection for the look at a path on a server.
+#[test]
+fn a_preview_is_of_a_file_on_this_computer() {
+    let list = |path: &str| {
+        let item = ListItem {
+            preview: Some(path.to_owned()),
+            ..ListItem::default()
+        };
+        View::from(Element::from(List::default()).child(item))
+    };
+    let grid = |path: &str| {
+        let item = GridItem {
+            key: String::new(),
+            picture: PictureSource::Text {
+                text: "a".to_owned(),
+            }
+            .into(),
+            picture_words: None,
+            title: None,
+            subtitle: None,
+            accessory: None,
+            keywords: Vec::new(),
+            preview: Some(path.to_owned()),
+        };
+        let grid = Grid {
+            title: None,
+            search: None,
+            layout: GridLayout {
+                columns: 1,
+                shape: (1, 1),
+                fit: Fit::Contain,
+                inset: Inset::None,
+            },
+            selected: None,
+            on_select: None,
+            on_more: None,
+        };
+        View::from(Element::from(grid).child(item))
+    };
+    for view in [list, grid] {
+        for owner in [own(), extension()] {
+            assert_eq!(check(&view("/tmp/a.pdf"), &owner), Ok(()));
+            for path in [r"\\evil.example\a.pdf", "//evil.example/a.pdf", "a.pdf", ""] {
+                let refused = check(&view(path), &owner);
+                assert_eq!(refused, Err(ViewError::PreviewElsewhere), "{path}");
+            }
+        }
     }
 }
 

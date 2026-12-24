@@ -121,6 +121,21 @@ fn each_mistake_is_named() {
             "{ kind = \"choice\", options = [] }",
             "nothing to choose from",
         ),
+        (
+            count,
+            "{ kind = \"choice\", options = [{ value = \" \", title = \"One\" }] }",
+            "a choice without a value",
+        ),
+        (
+            count,
+            "{ kind = \"choice\", options = [{ value = \"one\", title = \"\" }] }",
+            "no title to show for one",
+        ),
+        (
+            count,
+            "{ kind = \"choice\", options = [{ value = \"one\", title = \"One\" }, { value = \"one\", title = \"Two\" }] }",
+            "two choices are called one",
+        ),
         ("\"Send a word\"", "\"Send a word; quickly\"", "semicolon"),
         (
             "\"Send a word\"",

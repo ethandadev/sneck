@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -80,6 +80,7 @@ const LONGEST_SHORT_TEXT: usize = 4096;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct Choice {
+    /// Never blank, because that is an empty field, and no other one has it.
     pub value: String,
     pub title: String,
 }
@@ -334,8 +335,21 @@ impl InputField {
             {
                 faults.push("this range has nothing in it or is too large for JavaScript".into());
             }
-            FieldKind::Choice { options } if options.is_empty() => {
-                faults.push("nothing to choose from".into());
+            FieldKind::Choice { options } => {
+                if options.is_empty() {
+                    faults.push("nothing to choose from".into());
+                }
+                let mut seen = BTreeSet::new();
+                for Choice { value, title } in options {
+                    if value.trim().is_empty() {
+                        faults.push("a choice without a value".into());
+                    } else if !seen.insert(value) {
+                        faults.push(format!("two choices are called {value}"));
+                    }
+                    if title.trim().is_empty() {
+                        faults.push(format!("no title to show for {value}"));
+                    }
+                }
             }
             _ => {}
         }

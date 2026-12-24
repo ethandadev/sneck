@@ -576,7 +576,8 @@ export type AnswerApproval = { id: ApprovalId, choice: ApprovalChoice, };
 /**
  * How the system names an app: a bundle id, an app model id or a path that
  * `is_local_path` accepts. Windows also lists links to web pages among the
- * apps, with the address as the id. Those are no apps and are refused.
+ * apps, with the address as the id, or the file with the link in it. Those
+ * are no apps and are refused.
  */
 export type AppId = string;
 
@@ -784,7 +785,11 @@ on_focus?: HandlerId | null,
  */
 on_leave?: HandlerId | null, };
 
-export type Choice = { value: string, title: string, };
+export type Choice = {
+/**
+ * Never blank, because that is an empty field, and no other one has it.
+ */
+value: string, title: string, };
 
 export type ClearClipboard = Record<symbol, never>;
 
@@ -1310,7 +1315,8 @@ picture_words?: string | null, title?: string | null, subtitle?: string | null, 
  */
 keywords: Array<string>,
 /**
- * The full path of a file to preview.
+ * The full path of a file on this computer to preview. See
+ * `capability::is_local_path`.
  */
 preview?: string | null, };
 
@@ -1546,7 +1552,8 @@ hint?: string | null, title_hint?: string | null, subtitle_hint?: string | null,
  */
 keywords: Array<string>,
 /**
- * The full path of a file to preview.
+ * The full path of a file on this computer to preview. See
+ * `capability::is_local_path`.
  */
 preview?: string | null, };
 
