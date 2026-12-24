@@ -21,7 +21,6 @@ pub fn run(mut desk: Desk) {
         .build();
     if guide.is_err() {
         eprintln!("the window could not be opened");
-        desk.app.exit(1);
         return;
     }
 

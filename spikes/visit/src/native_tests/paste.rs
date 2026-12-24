@@ -38,6 +38,9 @@ const SETTLE: Duration = Duration::from_millis(30);
 const UNSEEN: Duration = Duration::from_millis(250);
 /// How long the page or the terminal may take to answer.
 const ANSWER: Duration = Duration::from_secs(1);
+/// macOS gets this long to take the icon out of the Dock.
+#[cfg(target_os = "macos")]
+const ICON: Duration = Duration::from_millis(300);
 /// The mark that is pasted into an Electron app before the run, to see whether it
 /// can be copied back.
 const FIRST_MARK: u32 = 0;
@@ -370,8 +373,10 @@ impl Real<'_> {
                     }
                     self.desk
                         .show(card(Some(cards::missed(System::HERE, miss))));
-                    // The other window may cover the reason.
-                    self.desk.show_guide();
+                    if alone.is_none() {
+                        // The other window may cover the reason.
+                        self.desk.show_guide();
+                    }
                 }
             }
         }
@@ -427,6 +432,8 @@ impl Real<'_> {
         }
         // The owner has read the page now, and the right window has been found.
         set_background(self.desk, true);
+        #[cfg(target_os = "macos")]
+        sleep(ICON);
         self.is_back(Miss::IconGone)?;
         Ok(shown)
     }

@@ -255,7 +255,7 @@ pub fn missed(system: System, miss: Miss) -> &'static str {
             "The test pasted one word and could not copy it back. If you see a word that starts with sneck-, delete it. Then use another empty document."
         }
         Miss::JustCopied => {
-            "You copied something after the test had started. Sneck keeps that now and puts it back at the end. Press the hotkey again."
+            "The clipboard changed after the test had started. If you copied something, Sneck keeps that now and puts it back at the end. Press the hotkey again."
         }
         Miss::IconGone => match system {
             System::Macos => {

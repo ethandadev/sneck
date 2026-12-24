@@ -205,11 +205,14 @@ pub fn show_guide(app: &AppHandle) {
 
 /// Ends the app when the test thread ends, also if that was not planned. Otherwise
 /// a window that covers the screen or the hotkey could stay without a guide.
-struct EndsTheApp(AppHandle);
+struct EndsTheApp {
+    app: AppHandle,
+    code: i32,
+}
 
 impl Drop for EndsTheApp {
     fn drop(&mut self) {
-        self.0.exit(1);
+        self.app.exit(self.code);
     }
 }
 
@@ -296,17 +299,19 @@ pub fn main() -> ExitCode {
         let handle = handle.clone();
         // The tests wait a lot, and the main thread has to draw the windows.
         thread::spawn(move || {
-            let _end = EndsTheApp(handle.clone());
+            let mut end = EndsTheApp {
+                app: handle.clone(),
+                code: 1,
+            };
             let paths = handle.path();
             let (Ok(data), Ok(home)) = (paths.app_local_data_dir(), paths.home_dir()) else {
                 eprintln!("the folders of this account could not be found");
-                handle.exit(1);
                 return;
             };
             let store = Store::new(data.join("visit"), &home);
             let desk = Desk::new(handle.clone(), given, received, store);
             if check {
-                handle.exit(run_check(desk));
+                end.code = run_check(desk);
             } else {
                 visit::run(desk);
             }
