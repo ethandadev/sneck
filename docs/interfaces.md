@@ -82,7 +82,7 @@ Web and mail links are ASCII only, so that no letter hides or only looks like an
 
 A file can stand for something else too, such as a `.url`, `.webloc` or `.lnk` file. Nobody sees where it leads before it opens. `is_link_file` knows them by their endings, and every `FileKind::Link` counts too, because it can lead to one of them. A call that opens one reaches `unseen`, also if its entry says less, so the row of such a file says `unseen` before the person presses Enter. For a model `Operation::check` refuses the call before there is a card, and the sentence says why. What a link in a folder leads to can be opened by its own path. The list is not complete, and a program or a script does what it wants anyway once it is open.
 
-A quick link can have `{text}` where the typed words go. `LinkKind::of_template` checks one before anybody has typed something, for the form and for `offer.quick-link`. It tries a word, a number and a host name in that place, so `http://localhost:{text}` counts as a web link. `LinkKind::of` checks the finished link when it opens.
+A quick link can have `{text}` where the typed words go. `LinkKind::of_template` checks one before anybody has typed something, for the form and for `offer.quick-link`. It tries a number and a host name in that place, so `http://localhost:{text}` counts as a web link. `LinkKind::of` checks the finished link when it opens.
 
 Which app opens a link is a question for the system too, so the guard refuses it for a link that nobody may open, also in `prepare`.
 

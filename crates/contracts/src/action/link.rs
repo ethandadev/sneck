@@ -87,16 +87,17 @@ impl LinkKind {
     }
 
     /// The same for a link with `{text}` in it, such as a quick link that is not
-    /// used yet. A word, a number and a host name stand in for the text, and one
-    /// of them has to work, because a place can take one of these only, such as a
-    /// port. What is typed never picks the app, so there is no `{text}` before
-    /// the colon. The finished link still goes through `of`.
+    /// used yet. A number and a host name stand in for the text, and one of them
+    /// has to work, because a place can take one of these only, such as a port.
+    /// Wherever a word works, one of the two does too. What is typed never picks
+    /// the app, so there is no `{text}` before the colon. The finished link still
+    /// goes through `of`.
     pub fn of_template(link: &str) -> Option<Self> {
         let (scheme, _) = link.split_once(':')?;
         if scheme.contains("{text}") {
             return None;
         }
-        let mut texts = ["word", "80", "example.com"].into_iter();
+        let mut texts = ["80", "example.com"].into_iter();
         texts.find_map(|text| Self::of(&link.replace("{text}", text)))
     }
 
