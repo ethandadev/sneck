@@ -22,7 +22,8 @@
   overflow-wrap: anywhere;
 }
 
-.field-leaves {
+.field-leaves,
+.field-busy {
   display: inline-flex;
   align-items: center;
   gap: var(--sneck-space-1);
@@ -75,11 +76,10 @@
   outline-offset: calc(var(--sneck-stroke-thin) * -1);
 }
 
-.input:disabled {
+.input[aria-disabled] {
   border-style: dashed;
   background: transparent;
   color: var(--sneck-text-secondary);
-  opacity: 1;
 }
 
 .input[aria-invalid] {

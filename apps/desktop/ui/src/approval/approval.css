@@ -125,6 +125,7 @@
   color: var(--sneck-text-outside);
   font-size: var(--sneck-size-note);
   line-height: var(--sneck-size-body-line);
+  white-space: nowrap;
 }
 
 .card-answer:empty {

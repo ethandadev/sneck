@@ -21,6 +21,7 @@ export function Frame({
   }, [isCovered]);
   return (
     <div className="window">
+      <div className="outside" aria-hidden />
       <div
         className="window-body"
         inert={isCovered || undefined}

@@ -1,4 +1,6 @@
 import "./show";
+import "../fake/index.css";
+import { Gallery } from "../fake/Gallery";
 import { scenes, type WindowName } from "../fake/scenes";
 import { show } from "./show";
 
@@ -11,7 +13,7 @@ const pages: Record<WindowName, string> = {
 };
 
 /** Links to every sample, for looking at the interface without the app. */
-show(
+const index = (
   <main className="samples">
     <h1>Samples</h1>
     <p>Nothing here is real. Each link opens one state of one window with sample data.</p>
@@ -27,5 +29,8 @@ show(
         </ul>
       </section>
     ))}
-  </main>,
+    <a href="samples.html?show=controls">Every control in every state</a>
+  </main>
 );
+
+show(new URLSearchParams(location.search).get("show") === "controls" ? <Gallery /> : index);

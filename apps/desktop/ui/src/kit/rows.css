@@ -97,7 +97,7 @@
 .row-enter {
   display: flex;
   flex: none;
-  max-width: 30%;
+  max-width: 25%;
   font-size: var(--sneck-size-small);
   line-height: var(--sneck-size-small-line);
   white-space: pre;

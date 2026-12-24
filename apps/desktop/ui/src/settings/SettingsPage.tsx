@@ -171,6 +171,7 @@ function Megabytes({ model, error }: { model: SettingsModel; error: string | und
   return (
     <Field
       label="Room for copied pictures, in megabytes"
+      loading={model.saving.has(key)}
       error={problem ?? error}
       info="When it is full, the oldest pictures go first."
     >
@@ -179,7 +180,6 @@ function Megabytes({ model, error }: { model: SettingsModel; error: string | und
           {...ids}
           value={text}
           inputMode="numeric"
-          loading={model.saving.has(key)}
           onChange={(next) => {
             setText(next);
             setProblem(undefined);

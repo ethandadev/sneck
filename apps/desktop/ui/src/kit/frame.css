@@ -14,35 +14,10 @@
   visibility: hidden;
 }
 
-/* It covers both sides and leaves the line free. */
+/* It stands in the place of the rest, which is hidden for as long. */
 .window-cover {
   position: absolute;
-  z-index: var(--sneck-layer-alert);
   inset: 0;
-}
-
-.window-cover::before,
-.window-cover::after {
-  content: "";
-  position: absolute;
-  inset-block: 0;
-}
-
-.window-cover::before {
-  inset-inline-start: 0;
-  width: var(--inside);
-  background: var(--sneck-ground-inside);
-}
-
-.window-cover::after {
-  inset-inline-end: 0;
-  width: var(--sneck-window-outside);
-  background: var(--sneck-ground-outside);
-}
-
-.window-cover > * {
-  position: relative;
-  z-index: var(--sneck-layer-row);
 }
 
 .head {

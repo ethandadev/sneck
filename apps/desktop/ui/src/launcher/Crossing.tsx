@@ -19,7 +19,7 @@ export function useCrossing(
     const length = tokenPixels(isCalm() ? "--sneck-motion-reduced" : "--sneck-motion-cross");
     const moving = words.flatMap((from) => {
       const { left, top, width } = from.getBoundingClientRect();
-      const text = from.textContent;
+      const text = from.dataset.leaves || from.textContent;
       if (!text || width === 0) return [];
       const copy = document.createElement("span");
       copy.className = crossingClass;

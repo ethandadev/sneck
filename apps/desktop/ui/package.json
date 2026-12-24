@@ -8,6 +8,7 @@
     "preview:fake": "vite preview --mode fake",
     "dev": "vite",
     "test": "vitest run",
+    "test:browser": "playwright test --project=chromium",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {

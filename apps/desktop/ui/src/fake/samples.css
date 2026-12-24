@@ -1,0 +1,45 @@
+.samples {
+  display: grid;
+  gap: var(--sneck-space-5);
+  padding: var(--sneck-space-5);
+}
+
+.samples h1 {
+  font-size: var(--sneck-size-title);
+  line-height: var(--sneck-size-title-line);
+  font-weight: var(--sneck-weight-strong);
+}
+
+.samples h2 {
+  font-weight: var(--sneck-weight-strong);
+}
+
+.gallery-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sneck-space-2);
+}
+
+.gallery-states {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--sneck-width-side), 1fr));
+  gap: var(--sneck-space-4);
+  align-items: start;
+}
+
+.gallery-state {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sneck-space-1);
+  justify-items: start;
+}
+
+.gallery-state > .field,
+.gallery-state > .notice,
+.gallery-state > .state {
+  width: 100%;
+}
+
+.gallery-state > .state {
+  padding: 0;
+}

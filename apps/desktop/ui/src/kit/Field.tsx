@@ -10,6 +10,7 @@ import {
 import { Button } from "./Button";
 import { Icon } from "./Icon";
 import { LeaveArrow } from "./Leave";
+import { ToneSign } from "./Message";
 
 /** What ties the parts of a field together for a screen reader. */
 export interface FieldIds {
@@ -17,6 +18,8 @@ export interface FieldIds {
   "aria-describedby": string | undefined;
   "aria-invalid": true | undefined;
   "aria-labelledby": string | undefined;
+  "aria-disabled": true | undefined;
+  "aria-busy": true | undefined;
 }
 
 /** A label, a control and what there is to say about both. */
@@ -25,6 +28,8 @@ export function Field({
   info,
   error,
   leaves = false,
+  loading = false,
+  disabledBecause,
   children,
 }: {
   label?: string | null | undefined;
@@ -32,13 +37,18 @@ export function Field({
   error?: string | null | undefined;
   /** What is in it leaves the computer when the view runs. */
   leaves?: boolean;
+  /** Its value is on the way or being saved. It can still be read and changed. */
+  loading?: boolean;
+  /** Why it cannot be changed now. */
+  disabledBecause?: string | undefined;
   children: (ids: FieldIds) => ReactNode;
 }) {
   const id = useId();
-  const notes = [info && `${id}-info`, error && `${id}-error`, leaves && `${id}-leaves`];
+  const note = disabledBecause ?? info;
+  const notes = [note && `${id}-info`, error && `${id}-error`, leaves && `${id}-leaves`];
   return (
     <div className="field">
-      {(label || leaves) && (
+      {(label || leaves || loading) && (
         <div className="field-top">
           {label && (
             <label id={`${id}-label`} htmlFor={id} className="field-label">
@@ -51,6 +61,12 @@ export function Field({
               <span data-leaves={label ?? undefined}>Leaves this computer</span>
             </span>
           )}
+          {loading && (
+            <span className="field-busy" role="status">
+              <ToneSign tone="working" />
+              <span>Working</span>
+            </span>
+          )}
         </div>
       )}
       {children({
@@ -58,6 +74,8 @@ export function Field({
         "aria-describedby": notes.filter(Boolean).join(" ") || undefined,
         "aria-invalid": error ? true : undefined,
         "aria-labelledby": label ? `${id}-label` : undefined,
+        "aria-disabled": disabledBecause === undefined ? undefined : true,
+        "aria-busy": loading || undefined,
       })}
       {error && (
         <p id={`${id}-error`} className="field-error">
@@ -65,9 +83,9 @@ export function Field({
           <span>{error}</span>
         </p>
       )}
-      {info && (
+      {note && (
         <p id={`${id}-info`} className="field-info">
-          {info}
+          {note}
         </p>
       )}
     </div>
@@ -82,14 +100,12 @@ interface TextProps {
   hint?: string | undefined;
   secret?: boolean;
   exact?: boolean;
-  disabled?: boolean;
-  loading?: boolean;
   ref?: Ref<HTMLInputElement>;
 }
 
 type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "value">;
 
-/** One line of text. */
+/** One line of text. While it is off it can still be read and copied. */
 export function TextInput({
   value,
   onChange,
@@ -97,8 +113,6 @@ export function TextInput({
   hint,
   secret = false,
   exact = false,
-  disabled = false,
-  loading = false,
   ref,
   ...rest
 }: TextProps & InputProps) {
@@ -111,8 +125,7 @@ export function TextInput({
       type={secret && !isShown ? "password" : "text"}
       value={value}
       placeholder={hint}
-      disabled={disabled}
-      aria-busy={loading || undefined}
+      readOnly={rest["aria-disabled"] === true}
       autoComplete="off"
       autoCapitalize="off"
       autoCorrect="off"
@@ -157,6 +170,7 @@ export function TextArea({
       className={exact ? "input input-lines exact" : "input input-lines"}
       value={value}
       placeholder={hint}
+      readOnly={rest["aria-disabled"] === true}
       rows={3}
       autoComplete="off"
       autoCapitalize="off"

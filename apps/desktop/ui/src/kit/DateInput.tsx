@@ -100,6 +100,7 @@ export function DateInput({
           icon={CalendarDays}
           iconOnly
           selected={isOpen}
+          disabledBecause={ids["aria-disabled"] && "The date cannot be changed now"}
           onPress={() => (isOpen ? close() : setIsOpen(true))}
         >
           Pick from a month
@@ -110,6 +111,7 @@ export function DateInput({
             hint="HH:MM"
             inputMode="numeric"
             aria-label="Time"
+            aria-disabled={ids["aria-disabled"]}
             onChange={(text) => change(dayText, text)}
           />
         )}

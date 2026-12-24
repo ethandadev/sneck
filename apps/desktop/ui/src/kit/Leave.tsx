@@ -14,7 +14,7 @@ export function LeaveArrow() {
 /** Words that leave the computer. They cross the line when they really do. */
 export function LeaveMark({ children }: { children: ReactNode }) {
   return (
-    <span className="leave-mark" data-leaves>
+    <span className="leave-mark" data-leaves="">
       {children}
     </span>
   );

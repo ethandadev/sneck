@@ -26,7 +26,6 @@ interface Props extends Partial<FieldIds> {
   /** Offers a field to find an option. */
   search?: { hint: string; onType?: ((text: string) => void) | undefined; ownerFilters: boolean };
   loading?: boolean;
-  disabledBecause?: string | undefined;
   onLeave?: (() => void) | undefined;
   /** Opens it from outside whenever this changes. */
   openRequest?: number;
@@ -46,7 +45,6 @@ export function Select({
   hint = "Choose",
   search,
   loading = false,
-  disabledBecause,
   onLeave,
   openRequest = 0,
   name,
@@ -77,7 +75,7 @@ export function Select({
   const at = lines.findIndex((line) => "option" in line && line.option.value === active);
 
   const open = () => {
-    if (disabledBecause !== undefined || loading) return;
+    if (ids["aria-disabled"] || loading) return;
     setText("");
     setActive(value[0] ?? options[0]?.value);
     setMoved((count) => count + 1);
@@ -141,9 +139,8 @@ export function Select({
         aria-expanded={isOpen}
         aria-controls={isOpen ? listId : undefined}
         aria-activedescendant={isOpen && !search && at >= 0 ? `${listId}-${at}` : undefined}
-        aria-disabled={disabledBecause !== undefined || loading || undefined}
-        aria-busy={loading || undefined}
-        title={disabledBecause}
+        aria-disabled={ids["aria-disabled"] || loading || undefined}
+        aria-busy={ids["aria-busy"] || loading || undefined}
         onClick={() => (isOpen ? close() : open())}
         onKeyDown={(event) => {
           if (event.key === "ArrowDown" && !isOpen && event.altKey) open();

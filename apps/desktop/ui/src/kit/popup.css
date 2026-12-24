@@ -104,11 +104,6 @@
   cursor: default;
 }
 
-.select-button[aria-disabled] {
-  border-style: dashed;
-  color: var(--sneck-text-secondary);
-}
-
 .select-value {
   display: flex;
   flex: 1;
