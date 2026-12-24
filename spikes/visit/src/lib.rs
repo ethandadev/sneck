@@ -9,10 +9,12 @@
 pub mod app;
 pub mod borrowed;
 pub mod cards;
+pub mod clicks;
 pub mod desk;
 pub mod first;
 pub mod guide;
 pub mod keeper;
+pub mod locked;
 pub mod marks;
 pub mod outcome;
 pub mod plan;

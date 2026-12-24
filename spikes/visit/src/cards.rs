@@ -440,6 +440,14 @@ pub fn seen_question() -> Card {
         .button(Press::Yes, "Yes")
 }
 
+/// Shown if the app saw no lock.
+pub fn has_it_locked() -> Card {
+    Card::new("Did the screen lock?")
+        .text("The app tried three ways and saw no lock. Only you can tell whether there was one.")
+        .button(Press::Yes, "Yes")
+        .button(Press::No, "No")
+}
+
 /// Shown when a test did not pass, with what was measured.
 pub fn problem(test: Test, outcome: &Outcome) -> Card {
     let (word, text, tone) = match outcome.verdict {
@@ -517,6 +525,7 @@ pub fn all(system: System) -> Vec<Card> {
             wait_for_notifications(),
             clipboard_not_kept(Refused::Denied),
             seen_question(),
+            has_it_locked(),
         ]);
     }
     if system == System::Windows {

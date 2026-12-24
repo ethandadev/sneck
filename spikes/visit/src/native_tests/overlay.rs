@@ -1,5 +1,5 @@
 //! Whether clicks go through a see-through window that covers a screen, on every
-//! screen and at every scale.
+//! screen and at every scale. What the counts mean is in `clicks.rs`.
 
 use std::time::{Duration, Instant};
 
@@ -7,10 +7,11 @@ use tauri::{Monitor, WebviewWindow};
 
 use crate::app::{self, OverlayReport, Signal, window};
 use crate::cards;
+use crate::clicks::Counted;
 use crate::desk::Desk;
 use crate::guide::Press;
 use crate::native::{front, keys, panel, system};
-use crate::outcome::{Outcome, Value, Verdict};
+use crate::outcome::Outcome;
 
 /// Where to click in the window below, as parts of its width and height.
 const SPOTS: [(f64, f64); 5] = [(0.5, 0.5), (0.1, 0.1), (0.9, 0.1), (0.1, 0.9), (0.9, 0.9)];
@@ -27,18 +28,6 @@ struct Pair {
     above: WebviewWindow,
 }
 
-pub struct Measured {
-    screens: u32,
-    clicks: u32,
-    arrived: u32,
-    caught: u32,
-    /// Not sent, because another program was at that place.
-    left_out: u32,
-    covered: u32,
-    reduced: bool,
-    motion_follows: bool,
-}
-
 pub fn run(desk: &Desk) -> Outcome {
     #[cfg(target_os = "macos")]
     if !crate::native::permissions::accessibility() {
@@ -48,14 +37,14 @@ pub fn run(desk: &Desk) -> Outcome {
     let Some(pairs) = open(desk) else {
         return Outcome::stopped("the windows did not open");
     };
-    let measured = measure(desk, &pairs);
+    let counted = measure(desk, &pairs);
     for pair in &pairs {
         // It would cover the question. If it stays, the question is still there.
         let _ = pair.below.hide();
     }
-    let seen = desk.ask_button(cards::seen_circles(measured.screens)) == Press::Yes;
+    let seen = desk.ask_button(cards::seen_circles(counted.screens)) == Press::Yes;
     close(desk, pairs);
-    measured.outcome(seen).with("seen on every screen", seen)
+    counted.outcome(seen).with("seen on every screen", seen)
 }
 
 /// The same without the question, for a machine that nobody looks at.
@@ -63,32 +52,9 @@ pub fn unattended(desk: &Desk) -> Outcome {
     let Some(pairs) = open(desk) else {
         return Outcome::stopped("the windows did not open");
     };
-    let measured = measure(desk, &pairs);
+    let counted = measure(desk, &pairs);
     close(desk, pairs);
-    measured.outcome(true)
-}
-
-impl Measured {
-    /// `seen` is what the owner says about the circles.
-    fn outcome(&self, seen: bool) -> Outcome {
-        let good = seen
-            && self.screens > 0
-            && self.arrived + self.left_out == self.clicks
-            && self.covered == self.screens
-            && self.motion_follows;
-        let outcome = Outcome::new(if good { Verdict::Pass } else { Verdict::Fail })
-            .with("clicks through", Value::Of(self.arrived, self.clicks))
-            .with("clicks caught", self.caught)
-            .with("clicks left out", self.left_out)
-            .with("screens covered", Value::Of(self.covered, self.screens))
-            .with("reduced motion", self.reduced)
-            .with("motion follows it", self.motion_follows);
-        if self.left_out > 0 {
-            outcome.doubt("not every click could be sent")
-        } else {
-            outcome
-        }
-    }
+    counted.outcome(true)
 }
 
 fn open(desk: &Desk) -> Option<Vec<Pair>> {
@@ -229,16 +195,12 @@ impl Pair {
     }
 }
 
-fn measure(desk: &Desk, pairs: &[Pair]) -> Measured {
-    let mut measured = Measured {
+fn measure(desk: &Desk, pairs: &[Pair]) -> Counted {
+    let reduced = desk.on_main(system::reduced_motion);
+    let mut counted = Counted {
         screens: u32::try_from(pairs.len()).unwrap_or(u32::MAX),
-        clicks: 0,
-        arrived: 0,
-        caught: 0,
-        left_out: 0,
-        covered: 0,
-        reduced: desk.on_main(system::reduced_motion),
-        motion_follows: true,
+        reduced,
+        ..Counted::default()
     };
     // The windows get a moment to reach their size.
     std::thread::sleep(Duration::from_millis(500));
@@ -252,14 +214,14 @@ fn measure(desk: &Desk, pairs: &[Pair]) -> Measured {
         });
         match report {
             Some(report) => {
-                measured.covered += u32::from(pair.covers(&report));
-                measured.motion_follows &=
-                    report.reduced == measured.reduced && report.moves != measured.reduced;
+                counted.covered += u32::from(pair.covers(&report));
+                let follows = report.reduced == reduced && report.moves != reduced;
+                counted.motion_follows += u32::from(follows);
             }
-            None => measured.motion_follows = false,
+            None => counted.silent += 1,
         }
         for spot in SPOTS {
-            measured.clicks += 1;
+            counted.clicks += 1;
             pair.cover(desk);
             // If our window is not where it should be, the click would do something
             // in another program.
@@ -269,7 +231,7 @@ fn measure(desk: &Desk, pairs: &[Pair]) -> Measured {
                 desk.on_main(move || front::is_ours_at(at))
             });
             let Some(target) = target else {
-                measured.left_out += 1;
+                counted.left_out += 1;
                 continue;
             };
             desk.forget_signals();
@@ -282,15 +244,15 @@ fn measure(desk: &Desk, pairs: &[Pair]) -> Measured {
                 Some((window, x, y)) if window == pair.below.label() => {
                     let near =
                         (x - spot.0 * WIDTH).abs() <= NEAR && (y - spot.1 * HEIGHT).abs() <= NEAR;
-                    measured.arrived += u32::from(near);
+                    counted.arrived += u32::from(near);
                 }
-                Some(_) => measured.caught += 1,
+                Some(_) => counted.caught += 1,
                 None => {}
             }
         }
     }
     keys::move_pointer(pointer);
-    measured
+    counted
 }
 
 fn close(desk: &Desk, pairs: Vec<Pair>) {
