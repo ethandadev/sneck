@@ -378,6 +378,7 @@ fn a_comma_between_two_cells_is_not_a_decimal_comma() {
         "\"€\"",
         "'€'",
         "\"-\"",
+        "--",
         "<ann@example.com>",
         "<b>Anna</b>",
         "Anna (left)",

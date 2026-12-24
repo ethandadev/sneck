@@ -798,6 +798,34 @@ mod tests {
         assert_eq!(count_text(&long, &|| false), Err(CountError::TooLong));
     }
 
+    #[test]
+    fn asks_to_stop_inside_one_long_word_and_inside_long_chinese_text() {
+        let asked = |text: &str| {
+            let asked = Cell::new(0);
+            count_text(text, &|| {
+                asked.set(asked.get() + 1);
+                false
+            })
+            .unwrap();
+            asked.get()
+        };
+        // Counting the 40,000 characters of each asks 4 times. The start of the
+        // word and of every piece asks too, but that alone does not reach 10.
+        let one_word = "a-".repeat(20_000);
+        let chinese = "我喜欢读书".repeat(8000);
+        for text in [&one_word, &chinese] {
+            assert!(asked(text) > 10);
+        }
+
+        // The segmenter reads such a run to its end before it finds a word.
+        for (text, longest) in [(chinese, 30_000), ("ฉันชอบกินข้าว".repeat(1000), 1000)]
+        {
+            let pieces: Vec<_> = split_long_runs(&text).collect();
+            assert_eq!(pieces.concat(), text);
+            assert!(pieces.iter().all(|piece| piece.len() <= longest + 3));
+        }
+    }
+
     proptest! {
         #[test]
         fn the_kind_of_line_break_does_not_matter(text in "[a-c é。,.\n-]{0,60}") {
