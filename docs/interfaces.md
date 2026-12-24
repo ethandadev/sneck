@@ -122,6 +122,8 @@ Search results and the reply to Enter follow two numbers. `generation` counts wh
 
 An extension writes there with `window.say`, with up to two buttons. For each message with buttons it hears once that the message is gone, and whether the person pressed one. Once its view has closed, a process ends when no toast and no message with buttons is left.
 
+The launcher starts each extension process in a process group of its own on macOS, and in a job object of its own on Windows that ends everything in it when it closes. When the process has ended, for whatever reason, the launcher ends the whole group or job. So a program that an extension started ends with the command, also one that is meant to go on, such as one that keeps the computer awake. No message names such programs, and the documentation for extensions says that they end. On macOS a program can leave its group, for example one that Node starts with `detached`. Nothing here finds that one.
+
 With `offer.quick-link` and `offer.snippet` an extension fills in the launcher's own form for a new one. The form names the extension, and only the person saves it.
 
 `command.launch` runs only what Sneck has. For a command in the menu bar it runs nothing and answers `Unsupported`, whether the person or a schedule wants it.
