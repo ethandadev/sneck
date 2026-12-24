@@ -129,6 +129,9 @@ export const moments: { [name: string]: Moment } = {
   "exact-end": launcher("view/exact", async (page) => {
     await page.keyboard.press("End");
   }),
+  "pictures-end": launcher("view/text-pictures", async (page) => {
+    await page.keyboard.press("End");
+  }),
   "card-read": approval("usual", async () => {}),
   "card-run": approval("usual", async (page) => {
     await page.keyboard.press("Tab");
@@ -144,6 +147,7 @@ export const moments: { [name: string]: Moment } = {
     await button(page, /^Hold to empty the Trash \(214 items\) and send/).focus();
   }),
   "card-hidden-read": approval("hidden", async () => {}),
+  "card-renames": approval("renames", async () => {}),
   "settings-search": settings("usual", (page) => button(page, /^Search/).click()),
   "settings-clipboard": settings("usual", (page) => button(page, /^Clipboard/).click()),
   "settings-problem": settings("file-problem", (page) => button(page, /^Clipboard/).click()),
