@@ -293,7 +293,7 @@ pub enum ViewChange {
         ids: Vec<NodeId>,
     },
     /// Puts the keyboard into this field, once. Without it a new form starts at
-    /// its first field.
+    /// its first field. The last one counts.
     Focus {
         id: NodeId,
     },
@@ -330,13 +330,13 @@ pub enum ViewError {
     WrongParent { parent: NodeId, child: NodeId },
     #[error("Node {0:?} cannot be a whole page")]
     WrongRoot(NodeId),
-    #[error("Node {0:?} is reset, but it is no field")]
+    #[error("Node {0:?} gets a reset or the keyboard, but it is no field")]
     NoField(NodeId),
     #[error("More than {DEEPEST_MENU} menus are inside one another")]
     DeepMenu,
     #[error("Only an extension may load pictures from the internet")]
     PictureFromWeb,
-    #[error("A picture is not at a plain path on this computer")]
+    #[error("A picture has no full path on this computer and no plain address on the web")]
     PictureElsewhere,
     #[error("A picture belongs to another extension")]
     PictureOfAnother,
@@ -346,90 +346,88 @@ pub enum ViewError {
     TooLarge,
 }
 
+/// A node as it will be after an update.
+#[derive(Clone, Copy)]
+struct Drawn<'a> {
+    part: &'a Part,
+    children: &'a [NodeId],
+    /// The part came with this update.
+    is_new: bool,
+}
+
+/// A view as it will be after an update, before anything of it is copied.
+struct Draft<'a> {
+    before: &'a BTreeMap<NodeId, Node>,
+    changed: BTreeMap<NodeId, Drawn<'a>>,
+    roots: &'a [NodeId],
+    new_alert: Option<&'a Alert>,
+}
+
 impl View {
     /// Applies the changes, drops every node that no root leads to any more, and
     /// checks the result. After an error the view is as it was.
+    ///
+    /// Of the pictures it checks only those that come with the changes, because
+    /// one of them can be long. So a receiver starts with an empty view, and
+    /// everything in it has been through here.
     pub fn apply(&mut self, changes: &[ViewChange], owner: &ViewOwner) -> Result<(), ViewError> {
-        let mut next = self.clone();
+        let mut draft = Draft {
+            before: &self.nodes,
+            changed: BTreeMap::new(),
+            roots: &self.roots,
+            new_alert: None,
+        };
         let mut focused = None;
-        let mut reset = Vec::new();
+        let mut named = Vec::new();
         for change in changes {
-            match change.clone() {
+            match change {
                 ViewChange::Put { node } => {
-                    next.nodes.insert(node.id, node);
+                    let drawn = Drawn {
+                        part: &node.part,
+                        children: &node.children,
+                        is_new: true,
+                    };
+                    draft.changed.insert(node.id, drawn);
                 }
                 ViewChange::Children { id, children } => {
-                    let node = next.nodes.get_mut(&id).ok_or(ViewError::UnknownNode(id))?;
-                    node.children = children;
+                    let node = draft.node(*id)?;
+                    draft.changed.insert(*id, Drawn { children, ..node });
                 }
-                ViewChange::Roots { ids } => next.roots = ids,
-                ViewChange::Focus { id } => focused = Some(id),
-                ViewChange::Reset { id } => reset.push(id),
-                ViewChange::State { state } => next.state = state,
-                ViewChange::Alert { alert } => next.alert = alert,
+                ViewChange::Roots { ids } => draft.roots = ids,
+                ViewChange::Focus { id } => focused = Some(*id),
+                ViewChange::Reset { id } => named.push(*id),
+                ViewChange::State { .. } => {}
+                ViewChange::Alert { alert } => draft.new_alert = alert.as_ref(),
             }
         }
-        let reached = next.check(owner)?;
-        let mut named = reset.iter().chain(&focused);
-        if let Some(&gone) = named.find(|id| !reached.contains(id)) {
-            return Err(ViewError::UnknownNode(gone));
+        let reached = draft.check(owner)?;
+        named.extend(focused);
+        for id in named {
+            if !reached.contains(&id) {
+                return Err(ViewError::UnknownNode(id));
+            }
+            if !draft.node(id)?.part.is_field() {
+                return Err(ViewError::NoField(id));
+            }
         }
-        if let Some(&other) = reset.iter().find(|id| !next.nodes[id].part.is_field()) {
-            return Err(ViewError::NoField(other));
+        for change in changes {
+            match change {
+                ViewChange::Put { node } => {
+                    self.nodes.insert(node.id, node.clone());
+                }
+                ViewChange::Children { id, children } => {
+                    if let Some(node) = self.nodes.get_mut(id) {
+                        node.children.clone_from(children);
+                    }
+                }
+                ViewChange::Roots { ids } => self.roots.clone_from(ids),
+                ViewChange::Focus { .. } | ViewChange::Reset { .. } => {}
+                ViewChange::State { state } => self.state = state.clone(),
+                ViewChange::Alert { alert } => self.alert.clone_from(alert),
+            }
         }
-        next.nodes.retain(|id, _| reached.contains(id));
-        *self = next;
+        self.nodes.retain(|id, _| reached.contains(id));
         Ok(())
-    }
-
-    /// Checks every tree from its root down and returns the nodes in them.
-    fn check(&self, owner: &ViewOwner) -> Result<BTreeSet<NodeId>, ViewError> {
-        let may_load = matches!(owner, ViewOwner::Extension { .. });
-        let mut reached = BTreeSet::new();
-        let node = |id: NodeId| self.nodes.get(&id).ok_or(ViewError::UnknownNode(id));
-        let check = |picture: &Picture| {
-            let mut sources = picture.sources();
-            sources.try_for_each(|source| source.check_for(owner))
-        };
-        self.alert_picture().map_or(Ok(()), check)?;
-        let mut open = Vec::new();
-        for &root in &self.roots {
-            if !node(root)?.part.may_be_root() {
-                return Err(ViewError::WrongRoot(root));
-            }
-            if !reached.insert(root) {
-                return Err(ViewError::TwoParents(root));
-            }
-            open.push((root, 0));
-        }
-        while let Some((id, menus)) = open.pop() {
-            let parent = node(id)?;
-            let menus = menus + usize::from(matches!(parent.part, Part::PanelMenu(_)));
-            if menus > DEEPEST_MENU {
-                return Err(ViewError::DeepMenu);
-            }
-            if !may_load && matches!(&parent.part, Part::Detail(part) if part.loads_pictures) {
-                return Err(ViewError::PictureFromWeb);
-            }
-            parent.part.pictures().into_iter().try_for_each(check)?;
-            for &child in &parent.children {
-                if !parent.part.may_hold(&node(child)?.part) {
-                    return Err(ViewError::WrongParent { parent: id, child });
-                }
-                if !reached.insert(child) {
-                    return Err(ViewError::TwoParents(child));
-                }
-                if reached.len() > MOST_NODES {
-                    return Err(ViewError::TooLarge);
-                }
-                open.push((child, menus));
-            }
-        }
-        Ok(reached)
-    }
-
-    fn alert_picture(&self) -> Option<&Picture> {
-        self.alert.as_ref()?.picture.as_ref()
     }
 
     /// Whether a window that has this view may load the picture from the
@@ -437,14 +435,15 @@ impl View {
     /// a Markdown counts too, letter for letter, where that may load pictures.
     pub fn shows(&self, source: &PictureSource) -> bool {
         let parts = || self.nodes.values().map(|node| &node.part);
-        let mut pictures = parts().flat_map(Part::pictures).chain(self.alert_picture());
+        let alert = self.alert.iter().flat_map(|alert| &alert.picture);
+        let mut pictures = parts().flat_map(Part::pictures).chain(alert);
         let mut details = parts().filter_map(|part| match part {
             Part::Detail(detail) if detail.loads_pictures => detail.markdown.as_deref(),
             _ => None,
         });
         pictures.any(|picture| picture.sources().any(|one| one == source))
             || matches!(source, PictureSource::Web { url }
-                if !url.is_empty() && details.any(|markdown| markdown.contains(url)))
+                if source.check().is_ok() && details.any(|markdown| markdown.contains(url)))
     }
 
     /// The changes that turn this view into the next one.
@@ -473,6 +472,68 @@ impl View {
             changes.push(ViewChange::Alert { alert });
         }
         changes
+    }
+}
+
+impl<'a> Draft<'a> {
+    fn node(&self, id: NodeId) -> Result<Drawn<'a>, ViewError> {
+        let before = || {
+            self.before.get(&id).map(|node| Drawn {
+                part: &node.part,
+                children: &node.children,
+                is_new: false,
+            })
+        };
+        let node = self.changed.get(&id).copied().or_else(before);
+        node.ok_or(ViewError::UnknownNode(id))
+    }
+
+    /// Checks every tree from its root down and returns the nodes in them.
+    fn check(&self, owner: &ViewOwner) -> Result<BTreeSet<NodeId>, ViewError> {
+        let may_load = matches!(owner, ViewOwner::Extension { .. });
+        let mut reached = BTreeSet::new();
+        let check = |picture: &Picture| {
+            let mut sources = picture.sources();
+            sources.try_for_each(|source| source.check_for(owner))
+        };
+        let alert = self.new_alert.and_then(|alert| alert.picture.as_ref());
+        alert.map_or(Ok(()), check)?;
+        let mut open = Vec::new();
+        for &root in self.roots {
+            if !self.node(root)?.part.may_be_root() {
+                return Err(ViewError::WrongRoot(root));
+            }
+            if !reached.insert(root) {
+                return Err(ViewError::TwoParents(root));
+            }
+            open.push((root, 0));
+        }
+        while let Some((id, menus)) = open.pop() {
+            let parent = self.node(id)?;
+            let menus = menus + usize::from(matches!(parent.part, Part::PanelMenu(_)));
+            if menus > DEEPEST_MENU {
+                return Err(ViewError::DeepMenu);
+            }
+            if !may_load && matches!(parent.part, Part::Detail(part) if part.loads_pictures) {
+                return Err(ViewError::PictureFromWeb);
+            }
+            if parent.is_new {
+                parent.part.pictures().into_iter().try_for_each(check)?;
+            }
+            for &child in parent.children {
+                if !parent.part.may_hold(self.node(child)?.part) {
+                    return Err(ViewError::WrongParent { parent: id, child });
+                }
+                if !reached.insert(child) {
+                    return Err(ViewError::TwoParents(child));
+                }
+                if reached.len() > MOST_NODES {
+                    return Err(ViewError::TooLarge);
+                }
+                open.push((child, menus));
+            }
+        }
+        Ok(reached)
     }
 }
 

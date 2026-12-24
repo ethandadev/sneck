@@ -45,7 +45,8 @@ pub struct PanelAction {
     pub style: PanelStyle,
     /// Gets the values of all fields if the view is a form.
     pub submits: bool,
-    /// Asks for a date before it runs. Then it submits nothing.
+    /// Asks for a date before it runs. Then `on_run` gets that date and not the
+    /// fields of a form.
     pub picks_date: Option<PickDate>,
     /// Selected when its panel or menu opens. Otherwise the first one is.
     pub selected: bool,
