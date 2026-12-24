@@ -7,9 +7,9 @@ use serde_json::json;
 use sneck_contracts::capability::{DateOrder, Measures, RegionDetails, Weekday};
 use sneck_contracts::names::{DeviceId, ItemKey, RecordId};
 use sneck_contracts::settings::{
-    ALL, Alias, CLIPBOARD_KEEP, CLIPBOARD_SKIPPED_APPS, Document, Entry, HOTKEY_OPEN, LOOK_THEME,
-    NOTES_FILE, QuickLink, Saved, SavedFile, SettingsError, TERMINAL_APP, TemperatureChoice,
-    ThemeChoice, UNITS_TEMPERATURE, UNITS_US_OR_UK, UsOrUk,
+    AI_RELAXED_READING, ALL, Alias, CLIPBOARD_KEEP, CLIPBOARD_SKIPPED_APPS, Document, Entry,
+    HOTKEY_OPEN, LOOK_THEME, NOTES_FILE, QuickLink, Saved, SavedFile, SettingsError, SettingsFile,
+    TERMINAL_APP, TemperatureChoice, ThemeChoice, UNITS_TEMPERATURE, UNITS_US_OR_UK, UsOrUk,
 };
 use sneck_contracts::storage::SyncStamp;
 use sneck_contracts::value::Json;
@@ -95,6 +95,25 @@ fn a_section_that_is_none_is_a_problem_for_each_of_its_settings() {
     }
     let file = Document::parse("[[clipboard]]\nkeep = false").unwrap();
     assert!(!file.get(&CLIPBOARD_KEEP).value);
+}
+
+/// Nobody gets a step without a card by a mistake in the file.
+#[test]
+fn reading_is_relaxed_only_after_a_clear_yes() {
+    assert_eq!(AI_RELAXED_READING.file, SettingsFile::ThisComputer);
+    for (text, value, is_fine) in [
+        ("", false, true),
+        ("ai.relaxed-reading = false", false, true),
+        ("ai.relaxed-reading = true", true, true),
+        ("ai.relaxed-reading = \"true\"", false, false),
+        ("ai.relaxed-reading = 1", false, false),
+        ("[ai.relaxed-reading]", false, false),
+        ("[[ai]]\nrelaxed-reading = true", false, false),
+    ] {
+        let reading = Document::parse(text).unwrap().get(&AI_RELAXED_READING);
+        assert_eq!(reading.value, value, "{text}");
+        assert_eq!(reading.problem.is_none(), is_fine, "{text}");
+    }
 }
 
 /// The action writes to this file, and a path on a server would already connect

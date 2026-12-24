@@ -12,6 +12,7 @@ use crate::capability::{KeyCombo, Measures, Modifier, RegionDetails, is_local_pa
 use crate::names::AppId;
 
 pub const ALL: &[&dyn AnySetting] = &[
+    &AI_RELAXED_READING,
     &CLIPBOARD_IMAGE_MEGABYTES,
     &CLIPBOARD_KEEP,
     &CLIPBOARD_SKIPPED_APPS,
@@ -23,6 +24,22 @@ pub const ALL: &[&dyn AnySetting] = &[
     &UNITS_TEMPERATURE,
     &UNITS_US_OR_UK,
 ];
+
+/// Lets a model take a step that only reads without a card, as far as
+/// `UncheckedCall::by_relaxed_read` allows it. A yes on one computer is none for
+/// another one, and a value that cannot be used is taken as no.
+pub const AI_RELAXED_READING: Setting<bool> = Setting {
+    key: "ai.relaxed-reading",
+    file: ThisComputer,
+    default: || false,
+    read: |value, _| match value.as_bool() {
+        Some(value) => Reading::fine(value),
+        None => Reading::bad(
+            false,
+            "The saved value cannot be read, so Sneck asks before each step.",
+        ),
+    },
+};
 
 /// How much space copied images may take before the oldest ones go.
 pub const CLIPBOARD_IMAGE_MEGABYTES: Setting<u32> =

@@ -483,6 +483,7 @@ export type BuilderNotices = {
 
 /** Every setting by its key. */
 export type Settings = {
+  "ai.relaxed-reading": boolean;
   "clipboard.image-megabytes": number;
   "clipboard.keep": boolean;
   "clipboard.skipped-apps": Array<AppId>;
