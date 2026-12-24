@@ -273,21 +273,130 @@ fn a_separator_that_does_not_fit_ends_the_number() {
 fn a_number_can_start_with_the_decimal_separator() {
     assert_eq!(read(".5", POINT), "0.5");
     assert_eq!(read("about -.50", POINT), "-0.5");
-    for text in ["$.50", "€.50", "+.50", "(.50)", "~.5", "=.5"] {
+    for text in [
+        "$.50",
+        "US$.50",
+        "€.50",
+        "-$.50",
+        "+.50",
+        "(.50)",
+        "~.5",
+        "=.5",
+        "p<.5",
+        "p>.5",
+        "≤.5",
+        "x*.5",
+        "a/.5",
+        "a:.5",
+        "<td>.5</td>",
+        "\".5\"",
+        "“.5”",
+        "'-.5'",
+    ] {
         assert_eq!(read(text, POINT), "0.5", "{text}");
     }
-    assert_eq!(read("€,50", COMMA), "0,5");
     let prices = "$1.50\n$.99\n$12";
     let sorted = sort(prices, SortBy::Number(POINT), Direction::Ascending);
     assert_eq!(sorted.text, "$.99\n$1.50\n$12");
 }
 
 #[test]
-fn a_point_behind_a_letter_or_another_point_starts_no_number() {
-    for text in ["v.5", "p.5", "...5", "…5", ",.5", "..5", "(a).5", "[b].5"] {
+fn a_cell_can_start_with_a_decimal_point() {
+    let sorted = sort(
+        "Anna,.5\nBert,1\nCleo,.25",
+        SortBy::Number(POINT),
+        Direction::Ascending,
+    );
+    assert_eq!(sorted.text, "Cleo,.25\nAnna,.5\nBert,1");
+    for text in [",.5", "\"Anna\",.5", "Anna,\".5\"", "Anna;.5", "|.5|"] {
+        assert_eq!(read(text, POINT), "0.5", "{text}");
+    }
+}
+
+#[test]
+fn a_point_behind_a_word_or_another_point_starts_no_number() {
+    for text in [
+        "v.5",
+        "p.5",
+        "...5",
+        "…5",
+        "..5",
+        "(a).5",
+        "[b].5",
+        "\"a\".5",
+        "\"\".5",
+        "“a”.5",
+        "C#.5",
+        "🙂.5",
+    ] {
         assert_eq!(read(text, POINT), "5", "{text}");
     }
-    assert_eq!(read("v,5", COMMA), "5");
+}
+
+#[test]
+fn a_decimal_comma_can_start_a_number() {
+    for text in [
+        ",5",
+        "p < ,5",
+        "p<,5",
+        "p>,5",
+        "€,50",
+        "€-,50",
+        "+,5",
+        "(,5)",
+        "(+,5)",
+        "x=,5",
+        "≈,5",
+        "Anna;,5",
+        "\"Anna\";\",5\"",
+        "„,5“",
+        "'+,5'",
+    ] {
+        assert_eq!(read(text, COMMA), "0,5", "{text}");
+    }
+    assert_eq!(read("-,5", COMMA), "-0,5");
+}
+
+#[test]
+fn a_comma_between_two_cells_is_not_a_decimal_comma() {
+    let sorted = sort(
+        "\"Anna\",12\n\"Bert\",5\n\"Cleo\",100",
+        SortBy::Number(COMMA),
+        Direction::Ascending,
+    );
+    assert_eq!(sorted.text, "\"Bert\",5\n\"Anna\",12\n\"Cleo\",100");
+    for cell in [
+        "Anna",
+        "'Anna'",
+        "Anna’",
+        "“Anna”",
+        "„Anna“",
+        "«Anna»",
+        "\"\"",
+        "\"Anna \"",
+        "\"Anna\",\"Bert \"",
+        "\"€\"",
+        "'€'",
+        "\"-\"",
+        "<ann@example.com>",
+        "<b>Anna</b>",
+        "Anna (left)",
+        "Anna.",
+        "Anna!",
+        "Anna?",
+        "Anna:",
+        "%",
+        "C#",
+        "C+",
+        "C++",
+        "A-",
+        "**Anna**",
+        "_Anna_",
+        "https://example.com/",
+        "🙂",
+    ] {
+        assert_eq!(read(&format!("{cell},12"), COMMA), "12", "{cell}");
+    }
 }
 
 #[test]

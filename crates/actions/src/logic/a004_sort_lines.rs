@@ -40,6 +40,33 @@ const GENERAL_ORDER: [&str; 20] = [
 static DECIMAL_DIGIT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^\p{Nd}$").expect("the pattern is fixed"));
 
+/// What stands before a number that starts with its decimal point, as in $.99,
+/// "Anna",.5 or ".5". In v.5, (a).5 and ...5 the point is something else.
+static BEFORE_POINT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r#"(?x)
+        (?: ^ | [\s \p{Sc} \p{Ps} \p{Pd} \p{Sm} * ^ @ , : ; /] ) $
+        | (?: ^ | [\s \p{Ps} = | , : ; /] ) ["'` \p{Pi} \p{Pf}] $"#,
+    )
+    .expect("the pattern is fixed")
+});
+/// The same for a decimal comma, which can also stand between two cells, as in
+/// "Anna",12. So this has nothing that a cell often ends with, such as the + in
+/// C++,12, the slash of a link or the > in <ann@example.com>,12. A currency sign
+/// can be both, but €,50 is more likely a price.
+static BEFORE_COMMA: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r#"(?x)
+        (?:
+            ^ (?: [^<]* > )?
+            | [\s \p{Sc} \p{Ps} = < ~ ≈ ≤ ≥ ± × | ;]
+            | (?: ^ | [\s \p{Ps} = | ;] ) ["'` \p{Pi} \p{Pf}]
+        )
+        [+ \p{Pd} \u{2212}]? $"#,
+    )
+    .expect("the pattern is fixed")
+});
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SortBy<'a> {
     /// A to Z in the order of a language. This is a BCP 47 tag and can name a
@@ -278,15 +305,9 @@ impl Number {
         let start = line.find(|c| digit(c).is_some())?;
         let (before, mut rest) = line.split_at(start);
 
-        // The number can also start with its decimal separator, as in $.99. In
-        // v.5, (a).5 and ...5 the point is something else.
-        let point = before.strip_suffix(separators.decimal).filter(|text| {
-            !text.ends_with(|c: char| {
-                c.is_alphanumeric()
-                    || matches!(c, '.' | ',' | '…' | ')' | ']' | '}')
-                    || c == separators.decimal
-            })
-        });
+        let point = before
+            .strip_suffix(separators.decimal)
+            .filter(|text| can_start_behind(text, separators.decimal));
         let negative = point
             .unwrap_or(before)
             .strip_suffix(['-', '\u{2212}'])
@@ -351,6 +372,18 @@ impl PartialOrd for Number {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
     }
+}
+
+/// Whether a number can start with its decimal separator directly behind a text.
+fn can_start_behind(text: &str, decimal: char) -> bool {
+    let pattern = if decimal == ',' {
+        &BEFORE_COMMA
+    } else {
+        &BEFORE_POINT
+    };
+    // The second quote in "Anna ",12 looks like an opening one.
+    let closes_cell = text.ends_with('"') && text.matches('"').count().is_multiple_of(2);
+    !closes_cell && pattern.is_match(text)
 }
 
 /// The digits a text starts with, as ASCII, and what follows them.
