@@ -507,6 +507,7 @@ export type Settings = {
   "clipboard.image-megabytes": number;
   "clipboard.keep": boolean;
   "clipboard.skipped-apps": Array<AppId>;
+  "color.format": ColorFormat;
   "hotkey.open": KeyCombo;
   "look.theme": ThemeChoice;
   "notes.file": string;
@@ -936,6 +937,11 @@ export type Collection = "journal" | "chats" | "clipboard" | "extension-data" | 
  * A color as `#RRGGBB`, or as `#RRGGBBAA` with how opaque it is.
  */
 export type ColorCode = string;
+
+/**
+ * The names are those of the choices in the actions.
+ */
+export type ColorFormat = "hex" | "rgb" | "hsl" | "oklch";
 
 /**
  * The extension threw something that nothing caught.

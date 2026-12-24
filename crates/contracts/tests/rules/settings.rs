@@ -7,9 +7,10 @@ use serde_json::json;
 use sneck_contracts::capability::{DateOrder, Measures, RegionDetails, Weekday};
 use sneck_contracts::names::{DeviceId, ItemKey, RecordId};
 use sneck_contracts::settings::{
-    AI_RELAXED_READING, ALL, Alias, CLIPBOARD_KEEP, CLIPBOARD_SKIPPED_APPS, Document, Entry,
-    HOTKEY_OPEN, LOOK_THEME, NOTES_FILE, QuickLink, Saved, SavedFile, SettingsError, SettingsFile,
-    TERMINAL_APP, TemperatureChoice, ThemeChoice, UNITS_TEMPERATURE, UNITS_US_OR_UK, UsOrUk,
+    AI_RELAXED_READING, ALL, Alias, CLIPBOARD_KEEP, CLIPBOARD_SKIPPED_APPS, COLOR_FORMAT,
+    ColorFormat, Document, Entry, HOTKEY_OPEN, LOOK_THEME, NOTES_FILE, QuickLink, Saved, SavedFile,
+    SettingsError, SettingsFile, TERMINAL_APP, TemperatureChoice, ThemeChoice, UNITS_TEMPERATURE,
+    UNITS_US_OR_UK, UsOrUk,
 };
 use sneck_contracts::storage::SyncStamp;
 use sneck_contracts::value::Json;
@@ -205,6 +206,24 @@ fn the_units_follow_the_system_until_the_person_picks_them() {
         assert!(TemperatureChoice::Fahrenheit.is_fahrenheit(&region));
         assert!(!UsOrUk::Us.is_uk(&region));
         assert!(UsOrUk::Uk.is_uk(&region));
+    }
+}
+
+#[test]
+fn colors_are_hex_until_the_person_picks_another_format() {
+    let read = |text: &str| Document::parse(text).unwrap().get(&COLOR_FORMAT);
+    for (text, format, is_fine) in [
+        ("", ColorFormat::Hex, true),
+        ("color.format = \"hex\"", ColorFormat::Hex, true),
+        ("color.format = \"rgb\"", ColorFormat::Rgb, true),
+        ("color.format = \"hsl\"", ColorFormat::Hsl, true),
+        ("color.format = \"oklch\"", ColorFormat::Oklch, true),
+        ("color.format = \"RGB\"", ColorFormat::Hex, false),
+        ("color.format = 3", ColorFormat::Hex, false),
+    ] {
+        let reading = read(text);
+        assert_eq!(reading.value, format, "{text}");
+        assert_eq!(reading.problem.is_none(), is_fine, "{text}");
     }
 }
 
