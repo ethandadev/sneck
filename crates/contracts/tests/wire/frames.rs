@@ -1,9 +1,10 @@
 use serde_json::json;
 use sneck_contracts::message::common::{Cancel, Hello, Welcome};
-use sneck_contracts::message::extension::view::ExtensionToastChanged;
-use sneck_contracts::message::extension::window::{NextOpen, SayBriefly};
+use sneck_contracts::message::extension::view::{ExtensionToastChanged, ExtensionToastClosed};
+use sneck_contracts::message::extension::window::{MessageGone, NextOpen, SayBriefly};
 use sneck_contracts::message::interface::approval::AnswerApproval;
-use sneck_contracts::message::interface::strip::{ShowStrip, StripOffer};
+use sneck_contracts::message::interface::strip::{ShowStrip, StripGone, StripOffer};
+use sneck_contracts::message::interface::view::ToastClosed;
 use sneck_contracts::message::{
     Channel, Frame, Message, Party, RequestId, length_prefix, read, read_length_prefix,
 };
@@ -77,6 +78,15 @@ fn only_the_approval_window_can_approve() {
         );
     }
     assert!(read::<AnswerApproval>(Party::ApprovalWindow, answer()).is_ok());
+}
+
+/// A press and a closed toast count only from the window that shows them.
+#[test]
+fn only_the_window_that_shows_a_message_reports_on_it() {
+    assert_eq!(StripGone::SENDERS, [Party::StripWindow]);
+    assert_eq!(ToastClosed::SENDERS, [Party::MainWindow]);
+    assert_eq!(MessageGone::SENDERS, [Party::Launcher]);
+    assert_eq!(ExtensionToastClosed::SENDERS, [Party::Launcher]);
 }
 
 #[test]

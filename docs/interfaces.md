@@ -89,7 +89,7 @@ A `View` is a flat map of nodes that name their children, and a list of pages, e
 - What the person typed stays when an older answer arrives. `ViewUpdate` has the exact rule. `reset` starts one field over in any case.
 - An action with `picks_date` asks for a date and gets it as its value. A menu can hold menus, up to `DEEPEST_MENU` inside one another. The runner for extensions puts the entries of a deeper one into the third.
 - `Kept` is what the person leaves in a view: the search text, the selected row and the fields. The window hands it over with `view.leave` and `window.clear`, forgets it, and gets it back with `view.opened`.
-- A view of a built-in action cannot load a picture from the internet. A view that names a picture outside of this computer, one of another extension, or one of its own outside of its folder, is refused as a whole, so the runner for extensions leaves such a picture out before. For every other picture that is not in the window already, it asks the launcher at an address with `PICTURE_SCHEME`. The launcher answers if `View::shows` knows the picture.
+- A view of a built-in action cannot load a picture from the internet. A view that names a picture outside of this computer, one of another extension, or one of its own outside of its folder, is refused as a whole, so the runner for extensions leaves such a picture out before. For every other picture that is not in the window already, the window asks the launcher at an address with `PICTURE_SCHEME`. The launcher answers if `View::shows` knows the picture.
 - A small picture can travel inside the message as `data`, up to `LARGEST_PICTURE`. The window draws it with an image element, also an SVG, and never puts it into its page.
 - Markdown names a plain web address as it is, and only with `loads_pictures` it is loaded. Every other picture stands in `pictures` of the `Detail`, and the Markdown says which one with `sneck-picture:/0`. So the address carries nothing to check, and `apply` checks the list like all pictures.
 - An exact color is a `ColorCode`, `#RRGGBB` or `#RRGGBBAA`, so nothing else gets into a style.
@@ -101,7 +101,7 @@ All channels speak JSON-RPC 2.0. The module comment of `message` has the rules f
 
 Search results and the reply to Enter follow two numbers. `generation` counts what the person typed, and `revision` counts the results for it. `operation.start-item` names both. If the call reaches farther than the row said, the launcher does not run it. After the launcher was hidden, `strip.show` says how something went.
 
-An extension writes there with `window.say`, with up to two buttons. For each message with buttons it hears once that the message is gone, and whether the person pressed one. A process ends when no toast and no message with buttons is left.
+An extension writes there with `window.say`, with up to two buttons. For each message with buttons it hears once that the message is gone, and whether the person pressed one. Once its view has closed, a process ends when no toast and no message with buttons is left.
 
 With `offer.quick-link` and `offer.snippet` an extension fills in the launcher's own form for a new one. The form names the extension, and only the person saves it.
 
