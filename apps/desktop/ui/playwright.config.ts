@@ -9,7 +9,7 @@ export default defineConfig({
   outputDir: "node_modules/.browser",
   fullyParallel: true,
   forbidOnly: true,
-  // A machine that also compiles can stand still for half a minute.
+  // On a machine that also compiles, one test took 53 seconds.
   timeout: 90_000,
   workers: 2,
   reporter: [["list", { printSteps: false }]],
