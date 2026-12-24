@@ -345,14 +345,15 @@ function Assert-Starts([string]$Folder, [string]$Expected, [string]$Work) {
 #
 # --disable must come first. It ignores a .curlrc, which may turn off the check of
 # the certificate. A server may ask for a pause before a retry, and an hour of
-# silence is too long.
+# silence is too long. When curl gives up for that reason, some versions (8.14 to
+# 8.18 at least) say that all went well, so only the answer 200 counts.
 function Receive-File($Place, [string]$Address, [string]$File) {
     $result = Invoke-Program $Place.Curl @(
         '--disable', '--proto', $Protocols, '--tlsv1.2', '--fail', '--silent', '--show-error', '--location',
         '--connect-timeout', '20', '--speed-limit', '1000', '--speed-time', '60', '--retry', '2',
         '--retry-max-time', '60', '--write-out', '%{http_code}', '--output', $File, $Address) 1800
     if ($result.Code -ne 0) { Write-Line $result.Errors }
-    @{ Complete = $result.Code -eq 0; Status = $result.Output }
+    @{ Complete = $result.Code -eq 0 -and $result.Output -eq '200'; Status = $result.Output }
 }
 
 # What to do when a download failed. A status below 400 means that no answer came,

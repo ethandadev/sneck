@@ -899,13 +899,25 @@ test("nothing is asked for without encryption", { skip }, async () => {
 test("a download that stalls is ended", { skip }, async () => {
   // Waiting for that takes a minute, so this looks at what curl is asked for.
   const place = setUp();
-  writeFileSync(join(place.fakes, "curl"), '#!/bin/bash\nprintf "%s\\n" "$*" >"$FAKES/curl.log"\n', { mode: 0o755 });
+  writeFileSync(join(place.fakes, "curl"), '#!/bin/bash\nprintf "%s\\n" "$*" >"$FAKES/curl.log"\nprintf 200\n', { mode: 0o755 });
   const { status, output } = await run(place, "", [], { body: 'work=$HOME; fetch "$ADDRESS/releases" "$HOME/list"' });
   assert.equal(status, 0, output);
   const asked = readFileSync(join(place.fakes, "curl.log"), "utf8");
   for (const limit of ["--connect-timeout 20", "--speed-limit 1000 --speed-time 60", "--retry-max-time 60"]) {
     assert.ok(asked.includes(` ${limit} `), `${limit} is missing: ${asked}`);
   }
+});
+
+test("a download counts only if the answer was 200, whatever curl says", { skip }, async () => {
+  const place = setUp();
+  writeFileSync(join(place.fakes, "curl"), '#!/bin/bash\nprintf "%s" "${!#}"\n', { mode: 0o755 });
+  const { status, output } = await run(place, "", [], { body: `
+    work=$HOME
+    for answer in 200 429 000 ""; do
+      if fetch "$answer" "$HOME/list"; then echo complete; else echo "failed $answer"; fi
+    done` });
+  assert.equal(status, 0, output);
+  assert.equal(output, "complete\nfailed 429\nfailed 000\nfailed \n");
 });
 
 test("curl ignores the settings of the user", { skip }, async () => {

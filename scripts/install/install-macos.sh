@@ -283,7 +283,8 @@ is_whole() {
 fetch() {
   curl --disable --proto "$protocols" --tlsv1.2 --fail --silent --show-error --location \
     --connect-timeout 20 --speed-limit 1000 --speed-time 60 --retry 2 --retry-max-time 60 \
-    --write-out '%{http_code}' --output "$2" "$1" >"$work/status"
+    --write-out '%{http_code}' --output "$2" "$1" >"$work/status" &&
+    [ "$(cat "$work/status")" = 200 ]
 }
 
 # What to do when the last download failed. A status below 400 means that no answer

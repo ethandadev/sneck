@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -687,6 +687,15 @@ test("nothing is asked for without encryption", { skip }, async () => {
   assert.deepEqual(requests, []);
 });
 
+test("a download counts only if the answer was 200, whatever curl says", { skip }, async () => {
+  const { status, output } = await run(setUp(), "", `foreach ($answer in '200', '429', '000', '') {
+    function Invoke-Program { @{ Code = 0; Output = $answer; Errors = '' } }
+    Write-Host (Receive-File $folders 'address' 'file').Complete
+  }`);
+  assert.equal(status, 0, output);
+  assert.deepEqual(output.trim().split(/\r?\n/), ["True", "False", "False", "False"]);
+});
+
 test("curl ignores the settings of the user", { skip }, async () => {
   const place = setUp();
   const list = join(place.folder, "list");
@@ -708,7 +717,8 @@ test("the shortcut carries the folder, the app id and the activator", { skip: sk
      Set-Shortcut $at; [Sneck.Shortcut]::Read('${place.shortcut}') | Write-Host`);
   assert.equal(status, 0, output);
   const [program, folder, id, activator] = output.trim().split(/\r?\n/);
-  assert.equal(program.toLowerCase(), join(place.app, "sneck.exe").toLowerCase());
+  // The temporary folder can have a short name, and Windows writes the long one.
+  assert.equal(program.toLowerCase(), realpathSync.native(join(place.app, "sneck.exe")).toLowerCase());
   assert.equal(folder.toLowerCase(), homedir().toLowerCase());
   assert.equal(id, "sneck.launcher");
   assert.equal(activator, "7edcf83a-caa6-4e5b-9c36-ed31d9be9f2a");
