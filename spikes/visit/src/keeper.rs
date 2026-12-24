@@ -7,8 +7,9 @@
 //! A mark tells our entries from others. Two things happen without it: while we
 //! write, the clipboard is empty for a moment, and an app that copies for a test
 //! does not mark anything. So the app says before each change that the next
-//! content is ours, and afterwards that the mark is there again. In between, the
-//! keeper puts the old content back whatever is on the clipboard.
+//! content is ours, whatever it is. When it stops changing the clipboard, also
+//! because a write has failed, it says which state it has left. From then on only
+//! that state is ours, and any entry with our mark.
 //!
 //! Another program may hold the clipboard while something is written, and that
 //! program may be the one with a newer copy. So whoever writes says which state
@@ -32,7 +33,8 @@ const ANSWER: Duration = Duration::from_secs(60);
 
 // What the app says to the keeper, one word in each line.
 const CHANGING: &str = "changing";
-const MARKED: &str = "marked";
+/// The number of the state follows.
+const LEFT: &str = "left";
 const RESTORE: &str = "restore";
 const RESTORE_ANYWAY: &str = "restore-anyway";
 const LEAVE: &str = "leave";
@@ -118,23 +120,20 @@ fn put_back(clipboard: &mut dyn Clipboard, mut state: i64, trying: Duration) -> 
     }
 }
 
-/// How the keeper knows whether the content of the clipboard is ours.
+/// What the keeper may replace with the old content.
 #[derive(Clone, Copy)]
 enum Ours {
-    /// By the mark.
-    Marked,
-    /// The app is changing it, so it is, with or without a mark.
+    /// Whatever is there, because the app is changing it.
     Changing,
-    /// Only in this state, which a try to put the old content back has left.
-    In(i64),
+    /// This state, and any entry with our mark.
+    Left(i64),
 }
 
 impl Ours {
     fn holds(self, clipboard: &mut dyn Clipboard, state: i64) -> bool {
         match self {
-            Self::Marked => clipboard.is_ours(),
             Self::Changing => true,
-            Self::In(ours) => ours == state,
+            Self::Left(ours) => ours == state || clipboard.is_ours(),
         }
     }
 }
@@ -173,24 +172,25 @@ pub(crate) fn keep_for(
         kept.changes, kept.forms, kept.left_out
     ));
 
-    let mut ours = Ours::Marked;
+    // In this state the old content is still there, so nothing has to be done.
+    let untouched = kept.changes;
+    let mut ours = Ours::Left(untouched);
     // The state that was answered with "newer".
     let mut newer = None;
     for line in asked.lines().map_while(Result::ok) {
         let state = clipboard.changes();
-        let may_replace = match line.as_str() {
+        let (word, number) = line.split_once(' ').unwrap_or((&line, ""));
+        let may_replace = match word {
             CHANGING => {
                 ours = Ours::Changing;
                 continue;
             }
-            MARKED => {
-                ours = Ours::Marked;
+            LEFT => {
+                ours = number.parse().map_or(ours, Ours::Left);
                 continue;
             }
             LEAVE => return,
-            RESTORE if matches!(ours, Ours::Marked) && state == kept.changes => {
-                return answer("untouched".to_owned());
-            }
+            RESTORE if state == untouched => return answer("untouched".to_owned()),
             RESTORE => ours.holds(clipboard, state),
             // The owner gave up what was there then, and nothing that came later.
             RESTORE_ANYWAY => newer == Some(state),
@@ -204,13 +204,14 @@ pub(crate) fn keep_for(
         match replaced {
             Replaced::Yes(_) => return answer("restored".to_owned()),
             Replaced::Newer => {
-                ours = Ours::Marked;
+                // An old state never comes back, so without a mark nothing is ours now.
+                ours = Ours::Left(untouched);
                 newer = Some(clipboard.changes());
                 answer("newer".to_owned());
             }
             Replaced::Failed(now) => {
                 // The clipboard may be empty now, which takes the mark away too.
-                ours = Ours::In(now);
+                ours = Ours::Left(now);
                 answer("failed".to_owned());
             }
         }
@@ -218,7 +219,7 @@ pub(crate) fn keep_for(
     // The app is gone without a goodbye.
     clipboard.release_keys();
     let state = clipboard.changes();
-    if ours.holds(clipboard, state) {
+    if state != untouched && ours.holds(clipboard, state) {
         put_back(clipboard, state, trying);
     }
 }
@@ -310,10 +311,11 @@ impl Keeper {
         self.say(CHANGING)
     }
 
-    /// Say it when the clipboard holds our mark again, or what it held before.
-    pub fn marked(&mut self) {
+    /// Say it when nothing is being changed anymore, with the last state that the app
+    /// knows. What comes after that state belongs to somebody else.
+    pub fn left(&mut self, state: i64) {
         // Without a keeper there is nobody to tell, and the next change is refused.
-        let _ = self.say(MARKED);
+        let _ = self.say(&format!("{LEFT} {state}"));
     }
 
     pub fn restore(&mut self) -> Restored {
@@ -403,17 +405,24 @@ mod tests {
         after: Option<After>,
     }
 
+    impl With {
+        /// A test does something as soon as the keeper has looked.
+        fn use_it(&mut self) {
+            if let Some(after) = self.after.take() {
+                self.clipboard.content = after.content;
+                self.clipboard.ours = after.ours;
+                self.clipboard.changes = 5;
+            }
+        }
+    }
+
     impl Clipboard for With {
         fn remember(&mut self) -> Result<Kept, Refused> {
             if let Some(refused) = self.clipboard.refused {
                 return Err(refused);
             }
             self.clipboard.kept = Some(self.clipboard.content);
-            if let Some(after) = self.after.take() {
-                self.clipboard.content = after.content;
-                self.clipboard.ours = after.ours;
-                self.clipboard.changes = 5;
-            }
+            self.use_it();
             Ok(Kept {
                 changes: 4,
                 forms: 2,
@@ -422,7 +431,9 @@ mod tests {
         }
 
         fn changes(&mut self) -> i64 {
-            self.clipboard.changes
+            let now = self.clipboard.changes;
+            self.use_it();
+            now
         }
 
         fn is_ours(&mut self) -> bool {
@@ -489,7 +500,7 @@ mod tests {
         for asked in [
             "restore\n",
             "restore\nleave\n",
-            "changing\nmarked\nrestore\n",
+            "changing\nleft 4\nrestore\n",
         ] {
             let (clipboard, answers) = try_with(before(), Some(NOT_MARKED), asked);
             assert_eq!(clipboard.content, NOT_MARKED.content);
@@ -503,7 +514,12 @@ mod tests {
 
     #[test]
     fn what_an_app_copied_for_a_test_is_not_taken_for_the_owners() {
-        for asked in ["changing\n", "changing\nrestore\n"] {
+        for asked in [
+            "changing\n",
+            "changing\nrestore\n",
+            "changing\nleft 5\n",
+            "changing\nleft 5\nrestore\n",
+        ] {
             let (clipboard, _) = try_with(before(), Some(NOT_MARKED), asked);
             assert_eq!(clipboard.content, "before", "{asked:?}");
         }
@@ -567,9 +583,17 @@ mod tests {
 
     #[test]
     fn nothing_is_written_if_no_test_wrote_anything() {
-        let (clipboard, answers) = try_with(before(), None, "restore\n");
-        assert_eq!(clipboard.content, "before");
-        assert_eq!(answers, "kept 4 2 1\nuntouched\n");
+        // One form could not be kept, so writing would lose it.
+        for (asked, answer) in [
+            ("restore\n", "untouched\n"),
+            ("changing\nleft 4\nrestore\n", "untouched\n"),
+            ("changing\n", ""),
+            ("", ""),
+        ] {
+            let (clipboard, answers) = try_with(before(), None, asked);
+            assert_eq!(clipboard.changes, 4, "{asked:?}");
+            assert_eq!(answers, format!("kept 4 2 1\n{answer}"));
+        }
     }
 
     #[test]
@@ -579,7 +603,7 @@ mod tests {
             ours: true,
             ..before()
         };
-        let (clipboard, answers) = try_with(clipboard, None, "changing\nrestore\n");
+        let (clipboard, answers) = try_with(clipboard, Some(TEST_TEXT), "restore\n");
         assert_eq!(clipboard.content, "");
         assert_eq!(answers, "kept 4 0 0\nrestored\n");
     }
