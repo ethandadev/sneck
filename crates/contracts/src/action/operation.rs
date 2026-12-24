@@ -507,10 +507,10 @@ impl Operation {
 }
 
 /// Whether the card has words for everything it shows. A person who only looks
-/// something up sees the result and no card.
+/// something up sees the result and no card, unless the call asks something.
 fn has_words(caller: &Caller, call: &ResolvedCall) -> Result<(), String> {
     let is_blank = |text: &str| text.trim().is_empty();
-    let has_a_card = *caller != Caller::Person || call.risk != Risk::Read;
+    let has_a_card = *caller != Caller::Person || call.risk != Risk::Read || call.confirm.is_some();
     if has_a_card && is_blank(&call.does) {
         return Err("it does not say what it does".into());
     }
