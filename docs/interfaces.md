@@ -102,6 +102,7 @@ A `View` is a flat map of nodes that name their children, and a list of pages, e
 - `Kept` is what the person leaves in a view: the search text, the selected row and the fields. The window hands it over with `view.leave` and `window.clear`, forgets it, and gets it back with `view.opened`.
 - A view of a built-in action cannot load a picture from the internet. A view that names a picture on a server by its path, one of another extension, one of its own outside of its folder, or one on the web without a plain `http` or `https` address, is refused as a whole, so the runner for extensions leaves such a picture out before. For every other picture that is not in the window already, the window asks the launcher at an address with `PICTURE_SCHEME`. The launcher answers if `View::shows` knows the picture.
 - The file in `preview` of an item is on this computer, or the view is refused as a whole. The runner for extensions leaves any other path out before.
+- Three things from the public interface for extensions are left out for good, and the wrapper names them as different: a color that the window must not adjust, because a text always stays readable, the number of items that a list loads at a time, and a name for a preview other than that of its file.
 - An `asset` is named from the folder of the extension, so a picture that an extension calls `icon.png` is sent as `assets/icon.png`.
 - An extension says with `submitted` in its `view.changed` whether it accepted a form. Its handler can find something wrong, and then the launcher keeps the draft.
 - What an extension leaves out stays empty. The runner makes up no title for an `Empty` and no `picture_words` for a grid item, and the window uses its own words.
@@ -191,4 +192,5 @@ These only add to what is here and come with the milestones that need them:
 - Work that becomes due while Sneck runs: timers, reminders, work sessions and whatever else actions 51 to 54 wait for. `at_start` runs once and only finishes what a crash or a quit left half done, and `Power::watch` and `Notifications::watch` belong to the launcher. If your action needs this, stop and ask instead of building a way around it.
 - For extensions: the words a tool asks with before it runs, `AI.ask`, sign-in, menu bar commands, moving windows, and pasting while the launcher stays open. Until then the wrapper for extensions has to say plainly that these are not supported.
 - The preview of a file, a dialog that saves a file, and Apple's own color picker.
+- A type for the entries of the journal. It comes with the settings window that shows them.
 - Sync itself. The formats already hold what it needs.

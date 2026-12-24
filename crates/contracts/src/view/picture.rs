@@ -205,7 +205,8 @@ pub enum PictureShape {
 
 /// A color that an extension or an action asks for. The interface makes sure
 /// that it stays readable, so it may draw a text darker, lighter or less
-/// transparent than this.
+/// transparent than this. Nobody can turn that off, also not an extension that
+/// asks for a color exactly as it is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 #[ts(optional_fields = nullable)]

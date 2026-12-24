@@ -1400,7 +1400,8 @@ selected?: string | null,
  */
 on_select?: HandlerId | null,
 /**
- * There are more items. Runs when the person gets near the end.
+ * There are more items. Runs when the person gets near the end. How many
+ * come at a time is not known here, so the window shows one row for them.
  */
 on_more?: HandlerId | null, };
 
@@ -1633,7 +1634,8 @@ selected?: string | null,
  */
 on_select?: HandlerId | null,
 /**
- * There are more items. Runs when the person gets near the end.
+ * There are more items. Runs when the person gets near the end. How many
+ * come at a time is not known here, so the window shows one row for them.
  */
 on_more?: HandlerId | null, };
 
@@ -1659,7 +1661,8 @@ hint?: string | null, title_hint?: string | null, subtitle_hint?: string | null,
 keywords: Array<string>,
 /**
  * The full path of a file on this computer to preview. See
- * `capability::is_local_path`.
+ * `capability::is_local_path`. The preview carries the name of the file and
+ * has no other.
  */
 preview?: string | null, };
 
@@ -2679,7 +2682,8 @@ export type Timestamp = number;
 /**
  * A color that an extension or an action asks for. The interface makes sure
  * that it stays readable, so it may draw a text darker, lighter or less
- * transparent than this.
+ * transparent than this. Nobody can turn that off, also not an extension that
+ * asks for a color exactly as it is.
  */
 export type Tint = { "kind": "named", hue: Hue, } | { "kind": "exact", light: ColorCode,
 /**
