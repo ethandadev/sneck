@@ -8,7 +8,7 @@ use ts_rs::TS;
 
 use super::SettingsFile::{Shared, ThisComputer};
 use super::{AnySetting, Reading, Setting};
-use crate::capability::{KeyCombo, Modifier, is_local_path};
+use crate::capability::{KeyCombo, Measures, Modifier, RegionDetails, is_local_path};
 use crate::names::AppId;
 
 pub const ALL: &[&dyn AnySetting] = &[
@@ -19,6 +19,9 @@ pub const ALL: &[&dyn AnySetting] = &[
     &LOOK_THEME,
     &NOTES_FILE,
     &SEARCH_FUNNY_ACTIONS,
+    &TERMINAL_APP,
+    &UNITS_TEMPERATURE,
+    &UNITS_US_OR_UK,
 ];
 
 /// How much space copied images may take before the oldest ones go.
@@ -92,6 +95,64 @@ pub const NOTES_FILE: Setting<String> = Setting {
 /// Off hides all 30 funny actions.
 pub const SEARCH_FUNNY_ACTIONS: Setting<bool> =
     Setting::new("search.funny-actions", Shared, || true);
+
+/// The app that action 50 opens a folder in, as an `AppId`. Empty for the one of
+/// the system: Terminal on a Mac, and on Windows the terminal that is set there.
+pub const TERMINAL_APP: Setting<String> = Setting {
+    key: "terminal.app",
+    file: ThisComputer,
+    default: String::new,
+    read: |value, default| match value.as_str() {
+        Some(app) if app.is_empty() || AppId::new(app).is_ok() => Reading::fine(app.to_owned()),
+        _ => Reading::bad(default(), "This names no app"),
+    },
+};
+
+/// For action 70.
+pub const UNITS_TEMPERATURE: Setting<TemperatureChoice> =
+    Setting::new("units.temperature", Shared, || TemperatureChoice::System);
+
+/// What a gallon, a pint and a fluid ounce are for action 61.
+pub const UNITS_US_OR_UK: Setting<UsOrUk> =
+    Setting::new("units.us-or-uk", Shared, || UsOrUk::System);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum TemperatureChoice {
+    System,
+    Celsius,
+    Fahrenheit,
+}
+
+impl TemperatureChoice {
+    /// Where the system does not say it, Fahrenheit goes with the US measures.
+    pub fn is_fahrenheit(self, region: &RegionDetails) -> bool {
+        match self {
+            Self::System => region.fahrenheit.unwrap_or(region.measures == Measures::Us),
+            Self::Celsius => false,
+            Self::Fahrenheit => true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum UsOrUk {
+    System,
+    Us,
+    Uk,
+}
+
+impl UsOrUk {
+    /// A metric region has neither of the two, and gets the US ones.
+    pub fn is_uk(self, region: &RegionDetails) -> bool {
+        match self {
+            Self::System => region.measures == Measures::Uk,
+            Self::Us => false,
+            Self::Uk => true,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "kebab-case")]

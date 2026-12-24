@@ -4,10 +4,12 @@ use std::fmt::Debug;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use sneck_contracts::capability::{DateOrder, Measures, RegionDetails, Weekday};
 use sneck_contracts::names::{DeviceId, ItemKey, RecordId};
 use sneck_contracts::settings::{
     ALL, Alias, CLIPBOARD_KEEP, CLIPBOARD_SKIPPED_APPS, Document, Entry, HOTKEY_OPEN, LOOK_THEME,
-    NOTES_FILE, QuickLink, Saved, SavedFile, SettingsError, ThemeChoice,
+    NOTES_FILE, QuickLink, Saved, SavedFile, SettingsError, TERMINAL_APP, TemperatureChoice,
+    ThemeChoice, UNITS_TEMPERATURE, UNITS_US_OR_UK, UsOrUk,
 };
 use sneck_contracts::storage::SyncStamp;
 use sneck_contracts::value::Json;
@@ -123,6 +125,65 @@ fn the_notes_file_is_on_this_computer() {
     }
     let number = Document::parse("notes.file = 5").unwrap();
     assert!(number.get(&NOTES_FILE).problem.is_some());
+}
+
+#[test]
+fn the_terminal_is_an_app_or_the_one_of_the_system() {
+    let read = |app: &str| {
+        let mut file = Document::new();
+        let set = file.set(&TERMINAL_APP, &app.to_owned());
+        let quoted = toml::Value::from(app);
+        let by_hand = Document::parse(&format!("terminal.app = {quoted}")).unwrap();
+        let reading = by_hand.get(&TERMINAL_APP);
+        assert_eq!(set.is_ok(), reading.problem.is_none(), "{app}");
+        (reading.value, reading.problem.is_some())
+    };
+    for good in [
+        "",
+        "com.example.terminal",
+        r"C:\Program Files\Terminal\terminal.exe",
+        "Example.Terminal_8wekyb3d8bbwe!App",
+    ] {
+        assert_eq!(read(good), (good.to_owned(), false));
+    }
+    for bad in [r"\\evil.example\share\terminal.exe", "https://example.com/"] {
+        assert_eq!(read(bad), (String::new(), true), "{bad}");
+    }
+}
+
+#[test]
+fn the_units_follow_the_system_until_the_person_picks_them() {
+    let region = |measures, fahrenheit| RegionDetails {
+        locale: "en".to_owned(),
+        currency: None,
+        first_weekday: Weekday::Monday,
+        decimal_mark: '.',
+        grouping_mark: None,
+        date_order: DateOrder::DayMonthYear,
+        clock_24: true,
+        fahrenheit,
+        measures,
+    };
+    let file = Document::new();
+    let (temperature, us_or_uk) = (
+        file.get(&UNITS_TEMPERATURE).value,
+        file.get(&UNITS_US_OR_UK).value,
+    );
+    for (measures, says, fahrenheit, uk) in [
+        (Measures::Metric, None, false, false),
+        (Measures::Us, None, true, false),
+        (Measures::Uk, None, false, true),
+        (Measures::Us, Some(false), false, false),
+        (Measures::Metric, Some(true), true, false),
+    ] {
+        let region = region(measures, says);
+        assert_eq!(temperature.is_fahrenheit(&region), fahrenheit, "{region:?}");
+        assert_eq!(us_or_uk.is_uk(&region), uk, "{region:?}");
+        assert!(!TemperatureChoice::Celsius.is_fahrenheit(&region));
+        assert!(TemperatureChoice::Fahrenheit.is_fahrenheit(&region));
+        assert!(!UsOrUk::Us.is_uk(&region));
+        assert!(UsOrUk::Uk.is_uk(&region));
+    }
 }
 
 /// The settings window knows a setting only by its key.

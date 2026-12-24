@@ -473,6 +473,9 @@ export type Settings = {
   "look.theme": ThemeChoice;
   "notes.file": string;
   "search.funny-actions": boolean;
+  "terminal.app": string;
+  "units.temperature": TemperatureChoice;
+  "units.us-or-uk": UsOrUk;
 };
 
 /**
@@ -2389,6 +2392,8 @@ shown: Array<string>, };
 
 export type TargetKind = "app" | "clipboard" | "computer" | "device" | "drive" | "extension" | "file" | "folder" | "link" | "process" | "record" | "setting" | "trash" | "window";
 
+export type TemperatureChoice = "system" | "celsius" | "fahrenheit";
+
 export type TextField = { value?: string | null, default?: string | null, hint?: string | null,
 /**
  * Several lines.
@@ -2512,6 +2517,8 @@ export type UndoOffer = { id: UndoId,
  * What it takes back, such as "Renamed 12 files".
  */
 what: string, until: Timestamp, };
+
+export type UsOrUk = "system" | "us" | "uk";
 
 export type UsualApp = {
 /**
