@@ -45,13 +45,18 @@ export function StripPage({ link }: { link: Link }) {
     setShown((now) => (now?.id === id ? { ...now, isUndoing: false, error: undefined, ...next } : now));
   const takeBack = async (offer: UndoOffer) => {
     change({ isUndoing: true });
+    // The end of it, with nothing left to press.
+    const end = (words: string) => change({ id: id + 0.5, text: words, undo: undefined });
     try {
       const started = await peer.request("operation.undo", { id: offer.id });
       // This window cannot ask, so nothing was taken back.
-      if (started.kind === "needs-confirm") change({ error: "This cannot be undone from here" });
-      else change({ id: id + 0.5, text: started.message ?? UNDONE, undo: undefined });
+      if (started.kind === "needs-confirm") end("This cannot be undone from here");
+      else end(started.message ?? UNDONE);
     } catch (problem) {
-      change({ error: explain(problemOf(problem), surroundings).title });
+      const { title, detail, mayRetry } = explain(problemOf(problem), surroundings);
+      const words = detail ? `${title}. ${detail}` : title;
+      if (mayRetry) change({ error: words });
+      else end(words);
     }
   };
   return (

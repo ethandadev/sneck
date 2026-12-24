@@ -391,6 +391,7 @@ const strips: { [scene: string]: { message: string; undo: boolean } } = {
   usual: { message: "Renamed 12 files", undo: true },
   message: { message: "The timer is done", undo: false },
   failed: { message: "Renamed 12 files", undo: true },
+  unsure: { message: "Renamed 12 files", undo: true },
   long: {
     message:
       "Renamed 12 files in Documents, Reports, Northern warehouse and moved 3 of them to another folder",
@@ -404,8 +405,12 @@ function stripWindow({ scene, system }: Wish): FakeCore {
   const { message, undo } = strips[scene] ?? { message: "Renamed 12 files", undo: true };
   core.on("operation.undo", async () => {
     await wait(300);
-    if (scene === "failed") {
-      throw new Refusal({ code: "failed", message: "2 files are open", may_have_happened: false });
+    if (scene === "failed" || scene === "unsure") {
+      throw new Refusal({
+        code: "failed",
+        message: "2 files are open and keep their names",
+        may_have_happened: scene === "unsure",
+      });
     }
     return { kind: "done", message: "The 12 files have their old names", undo: null };
   });

@@ -444,6 +444,19 @@ test.describe("undo", () => {
     await button(page, /^Undo$/).click();
     await expect(page.getByText("The 12 files have their old names")).toBeVisible();
   });
+
+  test("a failure says what is left, and offers another try only where that is safe", async ({
+    browser,
+  }) => {
+    const { page: safe } = await open(browser, "strip", "failed");
+    await button(safe, /^Undo$/).click();
+    await expect(safe.getByText("keep their names. Nothing was changed.")).toBeVisible();
+    await expect(button(safe, /^Try again$/)).toBeVisible();
+    const { page: unsure } = await open(browser, "strip", "unsure");
+    await button(unsure, /^Undo$/).click();
+    await expect(unsure.getByText("It may have happened all the same.")).toBeVisible();
+    await expect(unsure.getByRole("button")).toHaveCount(0);
+  });
 });
 
 test("a theme is chosen with the keyboard and only a change is saved", async ({ browser }) => {

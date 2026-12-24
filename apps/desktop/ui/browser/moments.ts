@@ -141,4 +141,12 @@ export const moments: { [name: string]: Moment } = {
       await expect(button(page, /^Try again/)).toBeVisible();
     },
   },
+  "strip-unsure": {
+    window: "strip",
+    scene: "unsure",
+    reach: async (page) => {
+      await button(page, /^Undo/).click();
+      await expect(page.getByText(/2 files are open/)).toBeVisible();
+    },
+  },
 };
