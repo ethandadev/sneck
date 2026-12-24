@@ -115,6 +115,7 @@ fn write_constants(out: &mut String) {
         ("DEEPEST_NODE", view::DEEPEST_NODE as u128),
         ("DEEPEST_MENU", view::DEEPEST_MENU as u128),
         ("LARGEST_PICTURE", view::LARGEST_PICTURE as u128),
+        ("MOST_BUTTONS", view::MOST_BUTTONS as u128),
         ("HOLD_MS", milliseconds(approval::HOLD)),
         ("CARD_DEAF_MS", milliseconds(approval::CARD_DEAF)),
         ("APPROVAL_LIFETIME_MS", milliseconds(approval::LIFETIME)),

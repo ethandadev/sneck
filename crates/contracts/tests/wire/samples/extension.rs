@@ -16,10 +16,11 @@ use sneck_contracts::message::extension::storage::{
     ChangeStorage, ClearStorage, ReadStorage, StoredValues,
 };
 use sneck_contracts::message::extension::view::{
-    ExtensionToastChanged, ExtensionViewChanged, ExtensionViewUsed, GoBack,
+    ExtensionToastChanged, ExtensionToastClosed, ExtensionViewChanged, ExtensionViewUsed, GoBack,
 };
 use sneck_contracts::message::extension::window::{
-    ClearOwnSearch, CloseWindow, Happened, LeaveCommand, NextOpen, OpenPreferences, SayBriefly,
+    ClearOwnSearch, CloseWindow, Happened, LeaveCommand, MessageGone, NextOpen, OpenPreferences,
+    SayBriefly,
 };
 use sneck_contracts::names::{CommandName, ExtensionId, ManifestName, ViewId};
 use sneck_contracts::value::Json;
@@ -109,8 +110,9 @@ pub fn add(samples: &mut Samples) {
     let update = parts::update();
     samples.notice(Extension, ExtensionViewChanged { update });
     for toast in [Some(parts::toast()), None] {
-        samples.notice(Extension, ExtensionToastChanged { toast });
+        samples.notice(Extension, ExtensionToastChanged { number: 1, toast });
     }
+    samples.notice(Extension, ExtensionToastClosed { number: 1 });
     let event = parts::event();
     samples.notice(Extension, ExtensionViewUsed { event });
     samples.notice(Extension, GoBack {});
@@ -177,10 +179,15 @@ fn window(samples: &mut Samples) {
     samples.request(Extension, LeaveCommand { clears_search }, Happened {});
     let say = SayBriefly {
         text: "Copied".to_owned(),
+        number: 1,
+        buttons: vec![parts::strip_button()],
         clears_search,
         next_open: NextOpen::MainSearch,
     };
     samples.request(Extension, say, Happened {});
+    for pressed in [Some(parts::handler()), None] {
+        samples.notice(Extension, MessageGone { number: 1, pressed });
+    }
     samples.request(Extension, ClearOwnSearch { to_top: true }, Happened {});
     let of_command = false;
     samples.request(Extension, OpenPreferences { of_command }, Happened {});

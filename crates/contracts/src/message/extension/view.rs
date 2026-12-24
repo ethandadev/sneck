@@ -7,6 +7,7 @@ use crate::view::{Toast, ViewEvent, ViewUpdate};
 pub const METHODS: &[Method] = &[
     Method::notice::<ExtensionViewChanged>(),
     Method::notice::<ExtensionToastChanged>(),
+    Method::notice::<ExtensionToastClosed>(),
     Method::notice::<ExtensionViewUsed>(),
     Method::notice::<GoBack>(),
 ];
@@ -23,7 +24,16 @@ pub struct ExtensionViewChanged {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(optional_fields = nullable)]
 pub struct ExtensionToastChanged {
+    /// Goes up with each new toast. It stays the same while a toast gets other
+    /// words or is taken away.
+    pub number: u32,
     pub toast: Option<Toast>,
+}
+
+/// The person closed the toast, so its buttons are gone too.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ExtensionToastClosed {
+    pub number: u32,
 }
 
 /// Every event gets one `view.changed` as its answer, also without changes.
@@ -45,6 +55,11 @@ impl Message for ExtensionViewChanged {
 impl Message for ExtensionToastChanged {
     const METHOD: &'static str = "view.toast";
     const SENDERS: &'static [Party] = &[Party::Extension];
+}
+
+impl Message for ExtensionToastClosed {
+    const METHOD: &'static str = "view.toast-closed";
+    const SENDERS: &'static [Party] = &[Party::Launcher];
 }
 
 impl Message for ExtensionViewUsed {

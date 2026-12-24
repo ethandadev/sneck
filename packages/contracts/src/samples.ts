@@ -699,14 +699,41 @@ export const interfaceNotices: Notices<sneck.InterfaceNotices> = {
       "waiting_for": []
     }
   ],
+  "strip.gone": [
+    {
+      "number": 1,
+      "pressed": "h1",
+      "view": "v1"
+    },
+    {
+      "number": 1,
+      "pressed": null,
+      "view": "v1"
+    }
+  ],
   "strip.show": [
     {
       "message": "Renamed 12 files",
+      "offer": null,
       "undo": {
         "id": "u1",
         "until": 1798000100000,
         "what": "Renamed 12 files"
       }
+    },
+    {
+      "message": "Saved the color",
+      "offer": {
+        "buttons": [
+          {
+            "on_press": "h1",
+            "title": "Open it"
+          }
+        ],
+        "number": 1,
+        "view": "v1"
+      },
+      "undo": null
     }
   ],
   "view.changed": [
@@ -842,6 +869,7 @@ export const interfaceNotices: Notices<sneck.InterfaceNotices> = {
   ],
   "view.toast": [
     {
+      "number": 1,
       "toast": {
         "buttons": [
           {
@@ -863,7 +891,14 @@ export const interfaceNotices: Notices<sneck.InterfaceNotices> = {
       "view": "v1"
     },
     {
+      "number": 1,
       "toast": null,
+      "view": "v1"
+    }
+  ],
+  "view.toast-closed": [
+    {
+      "number": 1,
       "view": "v1"
     }
   ],
@@ -1240,8 +1275,15 @@ export const extensionRequests: Requests<sneck.ExtensionRequests> = {
   "window.say": {
     "params": [
       {
+        "buttons": [
+          {
+            "on_press": "h1",
+            "title": "Open it"
+          }
+        ],
         "clears_search": true,
         "next_open": "main-search",
+        "number": 1,
         "text": "Copied"
       }
     ],
@@ -1328,6 +1370,7 @@ export const extensionNotices: Notices<sneck.ExtensionNotices> = {
   ],
   "view.toast": [
     {
+      "number": 1,
       "toast": {
         "buttons": [
           {
@@ -1348,7 +1391,13 @@ export const extensionNotices: Notices<sneck.ExtensionNotices> = {
       }
     },
     {
+      "number": 1,
       "toast": null
+    }
+  ],
+  "view.toast-closed": [
+    {
+      "number": 1
     }
   ],
   "view.used": [
@@ -1362,6 +1411,16 @@ export const extensionNotices: Notices<sneck.ExtensionNotices> = {
         },
         "view": "v1"
       }
+    }
+  ],
+  "window.message-gone": [
+    {
+      "number": 1,
+      "pressed": "h1"
+    },
+    {
+      "number": 1,
+      "pressed": null
     }
   ]
 };

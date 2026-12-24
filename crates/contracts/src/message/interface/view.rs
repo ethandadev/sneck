@@ -14,6 +14,7 @@ pub const METHODS: &[Method] = &[
     Method::notice::<ViewChanged>(),
     Method::notice::<ViewClosed>(),
     Method::notice::<ToastChanged>(),
+    Method::notice::<ToastClosed>(),
     Method::request::<ViewUsed>(),
     Method::notice::<LeaveView>(),
     Method::notice::<ViewLost>(),
@@ -64,7 +65,17 @@ pub struct ViewClosed {
 #[ts(optional_fields = nullable)]
 pub struct ToastChanged {
     pub view: ViewId,
+    /// The one from the extension. Once the person has closed a toast, nothing
+    /// that comes with its number shows it again.
+    pub number: u32,
     pub toast: Option<Toast>,
+}
+
+/// The person closed a toast. Not sent when the extension took it away.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ToastClosed {
+    pub view: ViewId,
+    pub number: u32,
 }
 
 /// The person did something in a view. For a view of our own the reply says how
@@ -115,6 +126,11 @@ impl Message for ViewClosed {
 impl Message for ToastChanged {
     const METHOD: &'static str = "view.toast";
     const SENDERS: &'static [Party] = &[Party::Launcher];
+}
+
+impl Message for ToastClosed {
+    const METHOD: &'static str = "view.toast-closed";
+    const SENDERS: &'static [Party] = &[Party::MainWindow];
 }
 
 impl Message for ViewUsed {

@@ -21,10 +21,10 @@ use sneck_contracts::message::interface::search::{
     ClearSearch, FailedSource, Row, SearchQuery, SearchResults,
 };
 use sneck_contracts::message::interface::settings::{AllSettings, ChangeSetting, ReadSettings};
-use sneck_contracts::message::interface::strip::ShowStrip;
+use sneck_contracts::message::interface::strip::{ShowStrip, StripGone, StripOffer};
 use sneck_contracts::message::interface::view::{
-    Effect, LeaveView, OpenViewLink, ToastChanged, ViewChanged, ViewClosed, ViewLost, ViewOpened,
-    ViewUsed,
+    Effect, LeaveView, OpenViewLink, ToastChanged, ToastClosed, ViewChanged, ViewClosed, ViewLost,
+    ViewOpened, ViewUsed,
 };
 use sneck_contracts::message::interface::window::{
     AskPermission, ClearWindow, Cleared, HideWindow, LookChanged, WindowShown,
@@ -220,8 +220,29 @@ fn operations(samples: &mut Samples) {
     let strip = ShowStrip {
         message: "Renamed 12 files".to_owned(),
         undo: Some(undo()),
+        offer: None,
     };
     samples.notice(Interface, strip);
+    let view = || ViewId::fixed("v1");
+    let offer = StripOffer {
+        view: view(),
+        number: 1,
+        buttons: vec![parts::strip_button()],
+    };
+    let strip = ShowStrip {
+        message: "Saved the color".to_owned(),
+        undo: None,
+        offer: Some(offer),
+    };
+    samples.notice(Interface, strip);
+    for pressed in [Some(parts::handler()), None] {
+        let gone = StripGone {
+            view: view(),
+            number: 1,
+            pressed,
+        };
+        samples.notice(Interface, gone);
+    }
 }
 
 fn views(samples: &mut Samples) {
@@ -258,10 +279,16 @@ fn views(samples: &mut Samples) {
             Interface,
             ToastChanged {
                 view: view(),
+                number: 1,
                 toast,
             },
         );
     }
+    let closed = ToastClosed {
+        view: view(),
+        number: 1,
+    };
+    samples.notice(Interface, closed);
     let event = parts::event();
     samples.request(Interface, ViewUsed { event }, done());
     let kept = parts::kept();

@@ -84,7 +84,7 @@ A `View` is a flat map of nodes that name their children, and a list of pages, e
 - A built-in action gets its handler ids from `Screen::on`. The id comes from the call itself, so an event that arrives late cannot start a different one. `effects` in `view.changed` says how far each handler reaches.
 - Rows are told apart by `key`. Node ids of built-in actions follow the position.
 - `LoadState` says whether the view is ready, loading, partly there or failed. What is already there stays usable.
-- An alert belongs to a view and never stands in for an approval. A toast has its own message, because it can outlive the view.
+- An alert belongs to a view and never stands in for an approval. A toast has its own message, because it can outlive the view. It has a number, so that a change that arrives after the person closed it does not bring it back, and `view.toast-closed` tells the extension.
 - `value` of a field is what its owner wants in it. Without one the field keeps what the person typed, starting from `default`. An empty text means no date and no selected item.
 - What the person typed stays when an older answer arrives. `ViewUpdate` has the exact rule. `reset` starts one field over in any case.
 - An action with `picks_date` asks for a date and gets it as its value. A menu can hold menus, up to `DEEPEST_MENU` inside one another. The runner for extensions puts the entries of a deeper one into the third.
@@ -100,6 +100,8 @@ A `View` is a flat map of nodes that name their children, and a list of pages, e
 All channels speak JSON-RPC 2.0. The module comment of `message` has the rules for starting, canceling, late answers and size. Each message names who may send it, and `read` refuses it from anyone else. Only the approval window can send `approval.answer`.
 
 Search results and the reply to Enter follow two numbers. `generation` counts what the person typed, and `revision` counts the results for it. `operation.start-item` names both. If the call reaches farther than the row said, the launcher does not run it. After the launcher was hidden, `strip.show` says how something went.
+
+An extension writes there with `window.say`, with up to two buttons. For each message with buttons it hears once that the message is gone, and whether the person pressed one. A process ends when no toast and no message with buttons is left.
 
 | Channel | Limit | Between |
 |---|---|---|
@@ -162,6 +164,5 @@ These only add to what is here and come with the milestones that need them:
 
 - Work that becomes due while Sneck runs: timers, reminders, work sessions and whatever else actions 51 to 54 wait for. `at_start` runs once and only finishes what a crash or a quit left half done, and `Power::watch` and `Notifications::watch` belong to the launcher. If your action needs this, stop and ask instead of building a way around it.
 - For extensions: a tool that asks the person before it runs, `AI.ask`, sign-in, menu bar commands and moving windows.
-- Buttons in the short message of an extension, the app that opens a file by default, and a handler for a field that gets the keyboard. Until then the wrapper for extensions has to say plainly that these are not supported.
 - Making a quick link or a snippet from the launcher, the preview of a file, a dialog that picks or saves a file, and Apple's own color picker.
 - Sync itself. The formats already hold what it needs.

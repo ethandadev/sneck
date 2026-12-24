@@ -18,7 +18,8 @@ pub use detail::{
     MetadataText, Notice, Tag, Tone,
 };
 pub use event::{EventValue, Kept, KeptField, ViewEvent};
-pub use feedback::{Alert, LoadState, Toast, ToastButton, ToastKind};
+pub(crate) use feedback::few_buttons;
+pub use feedback::{Alert, LoadState, MOST_BUTTONS, StripButton, Toast, ToastButton, ToastKind};
 pub use form::{
     Checkbox, DateField, Dropdown, DropdownItem, Field, FilePicker, Form, FormLink, FormText,
     TagPicker, TextField,

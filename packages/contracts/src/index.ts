@@ -10,6 +10,7 @@ export const MOST_NODES = 20000;
 export const DEEPEST_NODE = 15;
 export const DEEPEST_MENU = 3;
 export const LARGEST_PICTURE = 262144;
+export const MOST_BUTTONS = 2;
 export const HOLD_MS = 1200;
 export const CARD_DEAF_MS = 700;
 export const APPROVAL_LIFETIME_MS = 300000;
@@ -209,6 +210,10 @@ export type InterfaceNotices = {
     from: "launcher";
     params: ShowStrip;
   };
+  "strip.gone": {
+    from: "strip-window";
+    params: StripGone;
+  };
   "view.opened": {
     from: "launcher";
     params: ViewOpened;
@@ -224,6 +229,10 @@ export type InterfaceNotices = {
   "view.toast": {
     from: "launcher";
     params: ToastChanged;
+  };
+  "view.toast-closed": {
+    from: "main-window";
+    params: ToastClosed;
   };
   "view.leave": {
     from: "main-window";
@@ -398,6 +407,10 @@ export type ExtensionNotices = {
     from: "extension";
     params: ExtensionToastChanged;
   };
+  "view.toast-closed": {
+    from: "launcher";
+    params: ExtensionToastClosed;
+  };
   "view.used": {
     from: "launcher";
     params: ExtensionViewUsed;
@@ -405,6 +418,10 @@ export type ExtensionNotices = {
   "view.back": {
     from: "launcher";
     params: GoBack;
+  };
+  "window.message-gone": {
+    from: "launcher";
+    params: MessageGone;
   };
 };
 
@@ -1072,7 +1089,17 @@ large_text: boolean, };
  * Shows, replaces or takes away the toast of this command, also after its view
  * has closed.
  */
-export type ExtensionToastChanged = { toast?: Toast | null, };
+export type ExtensionToastChanged = {
+/**
+ * Goes up with each new toast. It stays the same while a toast gets other
+ * words or is taken away.
+ */
+number: number, toast?: Toast | null, };
+
+/**
+ * The person closed the toast, so its buttons are gone too.
+ */
+export type ExtensionToastClosed = { number: number, };
 
 /**
  * The launcher checks an update before it passes it on to the window. Alerts
@@ -1527,6 +1554,13 @@ fallback?: PictureSource | null,
 tint?: Tint | null, shape: PictureShape, };
 
 /**
+ * The short message is gone, because the person pressed a button on it, its
+ * time was over or another one came. Sent once for each one with buttons, and
+ * for no other.
+ */
+export type MessageGone = { number: number, pressed?: HandlerId | null, };
+
+/**
  * Facts with a label each.
  */
 export type Metadata = Record<symbol, never>;
@@ -1960,7 +1994,7 @@ export type RpcError = { code: number, message: string, data: Problem, };
 /**
  * Runs the one command of this process. The reply comes when it ends: at once
  * for a command without a view, and otherwise when its view closes. The process
- * stays as long as a toast with buttons is there.
+ * stays as long as a toast or a short message with buttons is there.
  */
 export type RunCommand = { start: ExtensionStart, command: CommandName, mode: CommandMode, view: ViewId, arguments: { [key in string]: string }, reason: LaunchReason,
 /**
@@ -1983,9 +2017,19 @@ draft?: { [key in string]: KeptField } | null, };
 export type RunTool = { start: ExtensionStart, tool: CommandName, input: Json, };
 
 /**
- * Hides the launcher and shows a few words in the strip.
+ * Hides the launcher and shows a few words in the strip. The reply comes as soon
+ * as they are there.
  */
-export type SayBriefly = { text: string, clears_search: boolean, next_open: NextOpen, };
+export type SayBriefly = { text: string,
+/**
+ * Goes up with each message of this process.
+ */
+number: number,
+/**
+ * At most `MOST_BUTTONS`. A tool and a command that runs in the background
+ * cannot have any, and get `Unsupported` for them.
+ */
+buttons: Array<StripButton>, clears_search: boolean, next_open: NextOpen, };
 
 export type SearchField = { hint?: string | null,
 /**
@@ -2082,7 +2126,11 @@ export type ShowApproval = { card: ApprovalCard, };
  * Says how something went after the launcher was hidden. The strip replaces the
  * one before, goes away after 8 seconds and never takes the keyboard.
  */
-export type ShowStrip = { message: string, undo?: UndoOffer | null, };
+export type ShowStrip = { message: string, undo?: UndoOffer | null,
+/**
+ * Never together with `undo`, which only our own actions have.
+ */
+offer?: StripOffer | null, };
 
 /**
  * Runs the row that was highlighted when Enter was pressed. If the call now
@@ -2117,6 +2165,33 @@ export type StopCommand = Record<symbol, never>;
 export type StoreError = { "why": "locked", key: KeyTrouble, } | { "why": "gone" } | { "why": "newer", found: number, known: number, } | { "why": "damaged" } | { "why": "disk-full" } | { "why": "outdated" } | { "why": "failed", message: string, };
 
 export type StoredValues = { values: { [key in string]: Json }, };
+
+/**
+ * On the short message of a command. It has no key, because the strip never
+ * takes the keyboard.
+ */
+export type StripButton = { title: string, on_press: HandlerId, };
+
+/**
+ * A strip with an `offer` is gone, because the person pressed a button, its
+ * time was over or another one came. Sent once for each of them, because the
+ * command waits for it.
+ */
+export type StripGone = { view: ViewId, number: number, pressed?: HandlerId | null, };
+
+/**
+ * What the short message of an extension lets the person do. A press takes the
+ * strip away.
+ */
+export type StripOffer = { view: ViewId,
+/**
+ * From `window.say`.
+ */
+number: number,
+/**
+ * At most `MOST_BUTTONS`.
+ */
+buttons: Array<StripButton>, };
 
 export type System = "macos" | "windows";
 
@@ -2265,7 +2340,7 @@ dark?: ColorCode | null, };
  */
 export type Toast = { kind: ToastKind, title: string, text?: string | null,
 /**
- * At most two.
+ * At most `MOST_BUTTONS`.
  */
 buttons: Array<ToastButton>, };
 
@@ -2275,7 +2350,17 @@ export type ToastButton = { title: string, keys?: KeyCombo | null, on_press: Han
  * Shows, replaces or takes away the toast of a command. It can come after
  * `view.closed`, and its buttons still answer with `view.used`.
  */
-export type ToastChanged = { view: ViewId, toast?: Toast | null, };
+export type ToastChanged = { view: ViewId,
+/**
+ * The one from the extension. Once the person has closed a toast, nothing
+ * that comes with its number shows it again.
+ */
+number: number, toast?: Toast | null, };
+
+/**
+ * The person closed a toast. Not sent when the extension took it away.
+ */
+export type ToastClosed = { view: ViewId, number: number, };
 
 export type ToastKind = "working" | "success" | "failure";
 

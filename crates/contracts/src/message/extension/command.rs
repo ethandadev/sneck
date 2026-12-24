@@ -20,7 +20,7 @@ pub const METHODS: &[Method] = &[
 
 /// Runs the one command of this process. The reply comes when it ends: at once
 /// for a command without a view, and otherwise when its view closes. The process
-/// stays as long as a toast with buttons is there.
+/// stays as long as a toast or a short message with buttons is there.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(optional_fields = nullable)]
 pub struct RunCommand {

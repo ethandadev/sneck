@@ -1,11 +1,18 @@
 use serde_json::json;
 use sneck_contracts::message::common::{Cancel, Hello, Welcome};
+use sneck_contracts::message::extension::view::ExtensionToastChanged;
+use sneck_contracts::message::extension::window::{NextOpen, SayBriefly};
 use sneck_contracts::message::interface::approval::AnswerApproval;
+use sneck_contracts::message::interface::strip::{ShowStrip, StripOffer};
 use sneck_contracts::message::{
-    Channel, Frame, Party, RequestId, length_prefix, read, read_length_prefix,
+    Channel, Frame, Message, Party, RequestId, length_prefix, read, read_length_prefix,
 };
+use sneck_contracts::names::ViewId;
 use sneck_contracts::problem::Problem;
 use sneck_contracts::value::Json;
+use sneck_contracts::view::MOST_BUTTONS;
+
+use crate::samples::parts;
 
 #[test]
 fn a_frame_is_plain_json_rpc() {
@@ -100,4 +107,54 @@ fn every_method_has_its_own_name_on_its_channel() {
         assert!(channel.methods().all(|method| !method.senders.is_empty()));
         assert!(channel.method("search.nothing").is_none());
     }
+}
+
+/// There is room for two, so a third one must not get lost without a word.
+#[test]
+fn a_third_button_is_refused() {
+    fn accepts<M: Message>(message: &M, buttons: &str) {
+        let json = |count: usize| {
+            let mut json = serde_json::to_value(message).unwrap();
+            let list = json.pointer_mut(buttons).unwrap();
+            let button = list[0].clone();
+            *list = vec![button; count].into();
+            Json(json)
+        };
+        for count in 0..=MOST_BUTTONS {
+            assert!(read::<M>(M::SENDERS[0], json(count)).is_ok(), "{count}");
+        }
+        let refused = read::<M>(M::SENDERS[0], json(MOST_BUTTONS + 1));
+        assert!(
+            matches!(refused, Err(Problem::BadMessage { .. })),
+            "{buttons}"
+        );
+    }
+    let on_strip = || vec![parts::strip_button()];
+    accepts(
+        &SayBriefly {
+            text: "Copied".to_owned(),
+            number: 1,
+            buttons: on_strip(),
+            clears_search: false,
+            next_open: NextOpen::Usual,
+        },
+        "/buttons",
+    );
+    accepts(
+        &ShowStrip {
+            message: "Copied".to_owned(),
+            undo: None,
+            offer: Some(StripOffer {
+                view: ViewId::fixed("v1"),
+                number: 1,
+                buttons: on_strip(),
+            }),
+        },
+        "/offer/buttons",
+    );
+    let toast = Some(parts::toast());
+    accepts(
+        &ExtensionToastChanged { number: 1, toast },
+        "/toast/buttons",
+    );
 }

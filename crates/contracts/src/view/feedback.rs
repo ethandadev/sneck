@@ -1,4 +1,5 @@
-use serde::{Deserialize, Serialize};
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer, Serialize};
 use ts_rs::TS;
 
 use super::Picture;
@@ -36,8 +37,26 @@ pub struct Toast {
     pub kind: ToastKind,
     pub title: String,
     pub text: Option<String>,
-    /// At most two.
+    /// At most `MOST_BUTTONS`.
+    #[serde(deserialize_with = "few_buttons")]
     pub buttons: Vec<ToastButton>,
+}
+
+/// On a toast, and on the short message of a command.
+pub const MOST_BUTTONS: usize = 2;
+
+/// Refuses the whole message if it has more.
+pub(crate) fn few_buttons<'de, D, T>(source: D) -> Result<Vec<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    let buttons = Vec::deserialize(source)?;
+    if buttons.len() > MOST_BUTTONS {
+        let count = buttons.len();
+        return Err(D::Error::invalid_length(count, &"at most two buttons"));
+    }
+    Ok(buttons)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -53,6 +72,14 @@ pub enum ToastKind {
 pub struct ToastButton {
     pub title: String,
     pub keys: Option<KeyCombo>,
+    pub on_press: HandlerId,
+}
+
+/// On the short message of a command. It has no key, because the strip never
+/// takes the keyboard.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct StripButton {
+    pub title: String,
     pub on_press: HandlerId,
 }
 

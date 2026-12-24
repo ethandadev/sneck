@@ -11,11 +11,11 @@ use sneck_contracts::view::{
     FormLink, FormText, Grid, GridItem, GridLayout, Hue, Inset, Kept, KeptField, List, ListItem,
     Mark, MarkdownPicture, Metadata, MetadataLink, MetadataTags, MetadataText, Node, NodeId,
     Notice, PanelAction, PanelMenu, PanelSection, PanelStyle, Part, PickDate, Picture,
-    PictureSource, SearchField, Section, Tag, TagPicker, TextField, Tint, Toast, ToastButton,
-    ToastKind, Tone, View, ViewEvent, ViewOwner, ViewUpdate,
+    PictureSource, SearchField, Section, StripButton, Tag, TagPicker, TextField, Tint, Toast,
+    ToastButton, ToastKind, Tone, View, ViewEvent, ViewOwner, ViewUpdate,
 };
 
-fn handler() -> HandlerId {
+pub fn handler() -> HandlerId {
     HandlerId::fixed("h1")
 }
 
@@ -73,6 +73,13 @@ pub fn toast() -> Toast {
             keys: Some(keys()),
             on_press: handler(),
         }],
+    }
+}
+
+pub fn strip_button() -> StripButton {
+    StripButton {
+        title: "Open it".to_owned(),
+        on_press: handler(),
     }
 }
 
