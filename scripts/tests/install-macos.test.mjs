@@ -795,6 +795,8 @@ test("GitHub's records must say who built the download", { skip }, async () => {
   const place = setUp();
   lay(place, { app: "0.1.0" });
   rmSync(join(place.fakes, "gh"));
+  // Nor may it find a real one. GitHub's Linux machines have it in /usr/bin.
+  const without = { body: 'PATH=$FAKES; main "$@"' };
   const releases = { "0.2.0": pack(place, "0.2.0") };
   const { address, requests } = await startServer(releases);
   const main = `${releaseWorkflow}@refs/heads/main`;
@@ -818,7 +820,7 @@ test("GitHub's records must say who built the download", { skip }, async () => {
   ]) {
     releases["0.2.0"].records = records;
     requests.length = 0;
-    await stopped(run(place, address), words, place, "0.1.0");
+    await stopped(run(place, address, [], without), words, place, "0.1.0");
     assert.ok(!requests.some((url) => url.includes("macos-arm64")), "it downloaded what it cannot trust");
   }
   assert.doesNotMatch(note(place, "ran.log"), /0\.2\.0/, "an unproven program ran");
@@ -827,7 +829,7 @@ test("GitHub's records must say who built the download", { skip }, async () => {
   for (const [next, signer] of [["0.2.0", main], ["0.3.0", `${releaseWorkflow}@refs/tags/v0.3.0`]]) {
     releases[next] ??= pack(place, next);
     releases[next].records = [{ signer: main.replace("release.yml", "checks.yml") }, { signer }];
-    const result = await run(place, address);
+    const result = await run(place, address, [], without);
     assert.equal(result.status, 0, result.output);
     assert.match(result.output, /GitHub's records say that the release workflow of \S+ built it/);
     assert.doesNotMatch(result.output, /gh tool/);
@@ -854,8 +856,9 @@ test("if GitHub's tool is there, it has to confirm the record", { skip }, async 
   assert.doesNotMatch(note(place, "ran.log"), /0\.2\.0/, "an unproven program ran");
 
   refuse("");
-  // Homebrew's folder is not on the PATH of a script that an app starts.
-  const result = await run(place, address, [], { body: "PATH=/usr/bin:/bin; main" });
+  // Homebrew's folder is not on the PATH of a script that an app starts. The one here
+  // has no gh at all, while /usr/bin has a real one on GitHub's Linux machines.
+  const result = await run(place, address, [], { body: "PATH=$HOME; main" });
   assert.equal(result.status, 0, result.output);
   assert.match(result.output, /gh tool confirmed the signature/);
   const commands = note(place, "gh.log").trim().split("\n");

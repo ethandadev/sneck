@@ -201,7 +201,8 @@ mod tests {
         assert_eq!(saved.last(Test::Programs), Some((Verdict::Pass, 2)));
         let result = saved.result("0.0.1", &Outcome::new(Verdict::Info));
         let expected = "\nBundled programs: try 2 of 2, pass. node yes\n  try 1, FAIL. stopped paste did not arrive\n";
-        assert!(result.ends_with(expected), "{result}");
+        // Other tests follow on a Mac and a PC.
+        assert!(result.contains(expected), "{result}");
     }
 
     #[test]
