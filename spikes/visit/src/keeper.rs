@@ -405,7 +405,7 @@ mod tests {
 
     impl With {
         /// A test does something as soon as the keeper has looked.
-        fn use_it(&mut self) {
+        fn let_the_test_act(&mut self) {
             if let Some(after) = self.after.take() {
                 self.clipboard.content = after.content;
                 self.clipboard.ours = after.ours;
@@ -420,7 +420,7 @@ mod tests {
                 return Err(refused);
             }
             self.clipboard.kept = Some(self.clipboard.content);
-            self.use_it();
+            self.let_the_test_act();
             Ok(Kept {
                 changes: 4,
                 forms: 2,
@@ -430,7 +430,7 @@ mod tests {
 
         fn changes(&mut self) -> i64 {
             let now = self.clipboard.changes;
-            self.use_it();
+            self.let_the_test_act();
             now
         }
 
