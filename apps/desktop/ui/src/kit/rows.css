@@ -172,3 +172,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Words get a background of their own in the contrast themes. Icons do not. */
+@media (forced-colors: active) {
+  .row-content[data-selected]:not([data-reach="none"], [data-tone="danger"]) .row-picture {
+    forced-color-adjust: none;
+    color: HighlightText;
+  }
+}

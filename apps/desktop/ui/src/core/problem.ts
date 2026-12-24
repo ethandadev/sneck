@@ -14,6 +14,12 @@ export interface Explained {
 
 /** The words for a problem. The launcher sends no words for most of them. */
 export function explain(problem: Problem, surroundings: Surroundings): Explained {
+  const words = wordsFor(problem, surroundings);
+  // An extension can send an empty message, and an error always has a title.
+  return words.title.trim() === "" ? { ...words, title: "This did not work" } : words;
+}
+
+function wordsFor(problem: Problem, surroundings: Surroundings): Explained {
   switch (problem.code) {
     case "changed":
       return retry("This changed, so nothing was done", "Look at it again before you go on.");

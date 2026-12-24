@@ -47,16 +47,24 @@ const states = ["Open", "Waiting", "Done"];
 function ticket(index: number, more: Partial<{ detail: Draft }> = {}): Draft {
   const state = states[index % 3] ?? "Open";
   const hue = (["blue", "orange", "green"] as const)[index % 3] ?? "blue";
+  const isWaiting = state === "Waiting";
   return draft(
     "list-item",
     {
       key: `ticket-${index}`,
       title: `Sample ticket ${index + 1}`,
       subtitle: ["The door does not close", "A light is broken", "New chairs"][index % 3] ?? null,
-      picture: icon(["door-open", "lightbulb", "armchair"][index % 3] ?? "square"),
+      picture: {
+        ...icon(["door-open", "lightbulb", "armchair"][index % 3] ?? "square"),
+        ...(isWaiting && { tint: { kind: "named", hue: "yellow" } as const }),
+      },
       accessories: [
         { text: state, tint: { kind: "named", hue }, is_tag: true },
-        { date: Date.now() - (index + 1) * 7_000_000, is_tag: false },
+        {
+          date: Date.now() - (index + 1) * 7_000_000,
+          is_tag: false,
+          ...(isWaiting && { tint: { kind: "named", hue: "red" } as const }),
+        },
       ],
       keywords: [state],
     },

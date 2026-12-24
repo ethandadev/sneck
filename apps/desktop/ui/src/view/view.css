@@ -56,6 +56,10 @@
   height: var(--sneck-size-display);
 }
 
+[data-tinted] {
+  color: var(--tint);
+}
+
 /* On the bar everything has the color that can be read there. */
 .row-content[data-selected]:not([data-reach="none"]) .picture,
 .row-content[data-selected]:not([data-reach="none"]) .accessory,
@@ -66,7 +70,7 @@
 /* A tag brings its own ground there, because its color means something. */
 .row-content[data-selected]:not([data-reach="none"]) .tag {
   background: var(--sneck-ground-inside);
-  color: var(--sneck-text);
+  color: var(--tint, var(--sneck-text));
 }
 
 /* Small things at the end of a row, and tags */
@@ -85,9 +89,12 @@
   gap: var(--sneck-space-1);
   align-items: center;
   min-width: 0;
-  color: var(--sneck-text-secondary);
   font-size: var(--sneck-size-small);
   line-height: var(--sneck-size-small-line);
+}
+
+.accessory:not([data-tinted]) {
+  color: var(--sneck-text-secondary);
 }
 
 .accessory-words {

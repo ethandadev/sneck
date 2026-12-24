@@ -1,6 +1,6 @@
 import type { Accessory } from "@sneck/contracts";
 import { age, moment } from "./ages";
-import { PictureView, tintStyle } from "./Pictures";
+import { PictureView, tinted } from "./Pictures";
 
 /** The small things at the end of a row. */
 export function Accessories({ of }: { of: readonly Accessory[] }) {
@@ -11,7 +11,7 @@ export function Accessories({ of }: { of: readonly Accessory[] }) {
         <span
           key={index}
           className={one.is_tag ? "accessory tag" : "accessory"}
-          style={tintStyle(one.tint)}
+          {...tinted(one.tint)}
           title={one.hint ?? (one.date != null ? moment(one.date) : undefined)}
         >
           {one.picture && <PictureView picture={one.picture} />}

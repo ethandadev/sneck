@@ -143,3 +143,9 @@
 .button[data-failed] {
   border-color: var(--sneck-danger);
 }
+
+@media (forced-colors: active) {
+  .button[aria-pressed="true"] {
+    border-color: Highlight;
+  }
+}

@@ -105,3 +105,11 @@
 :root[data-motion="reduced"] .choice-fill[data-released] {
   transition: none;
 }
+
+@media (forced-colors: active) {
+  .choice-fill {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+  }
+}

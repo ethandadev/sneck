@@ -5,11 +5,13 @@
 
 .date-fields {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--sneck-space-2);
 }
 
+/* Wide enough for a whole date. In a narrow place the time goes below. */
 .date-fields > .input {
-  flex: 1;
+  flex: 1 1 var(--sneck-space-10);
 }
 
 .month {

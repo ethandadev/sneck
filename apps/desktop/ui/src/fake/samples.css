@@ -36,6 +36,7 @@
 
 .gallery-state > .field,
 .gallery-state > .notice,
+.gallery-state > .skeleton-fields,
 .gallery-state > .state {
   width: 100%;
 }

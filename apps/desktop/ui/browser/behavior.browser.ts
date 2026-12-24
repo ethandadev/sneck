@@ -597,6 +597,46 @@ test("a list of 100,000 rows is as fast as a short one", async ({ browser }) => 
   expect(await problemsOn(page)).toEqual([]);
 });
 
+test("the contrast themes of Windows keep the icon on the bar and a hold visible", async ({
+  browser,
+}) => {
+  const has = async (page: Page, selector: string, property: string, color: string) => {
+    const [found, wanted] = await page.locator(selector).evaluate(
+      (element, [name = "", system = ""]) => {
+        const probe = document.body.appendChild(document.createElement("i"));
+        probe.style.color = system;
+        const colors = [getComputedStyle(element).getPropertyValue(name), getComputedStyle(probe).color];
+        probe.remove();
+        return colors;
+      },
+      [property, color],
+    );
+    expect(found, `${selector} has ${color}`).toBe(wanted);
+  };
+  for (const theme of ["light", "dark"] as const) {
+    const { page } = await open(browser, "launcher", "view/list", { theme, forced: true });
+    // The second row has an icon with a color of its own.
+    await page.keyboard.press("ArrowDown");
+    const row = "[role=option][aria-selected=true]";
+    await has(page, ".bar-ink", "background-color", "Highlight");
+    await has(page, `${row} .row-picture .icon`, "color", "HighlightText");
+    await page.keyboard.press("Meta+k");
+    await expect(page.locator(".panel")).toBeVisible();
+    await has(page, `.panel ${row} .menu-check .icon`, "color", "HighlightText");
+    await shoot(page, `forced-menu-${theme}`);
+
+    const alert = await open(browser, "launcher", "view/alert-danger", { theme, forced: true });
+    await alert.page.keyboard.press("ArrowUp");
+    await expect(button(alert.page, /^Hold to delete/)).toBeFocused();
+    await alert.page.keyboard.down("Enter");
+    await alert.page.waitForTimeout(500);
+    await shoot(alert.page, `forced-hold-${theme}`);
+    await has(alert.page, ".choice .bar-ink", "background-color", "Canvas");
+    await has(alert.page, ".choice-fill", "background-color", "Highlight");
+    await alert.page.keyboard.up("Enter");
+  }
+});
+
 test("every control shows a focus ring of 2 px", async ({ browser }) => {
   const { page } = await open(browser, "controls", "");
   const count = await page.locator(".samples :is(button, input, textarea)").count();

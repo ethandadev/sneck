@@ -9,8 +9,12 @@ import { tintColor } from "./tint";
 /** Where the pictures come from that only the launcher can read. */
 export const PictureContext = createContext<(source: PictureSource) => string>(() => "");
 
-export function tintStyle(tint: Tint | null | undefined): CSSProperties | undefined {
-  return tint ? { color: tintColor(tint, isDark() ? "dark" : "light") } : undefined;
+/** Gives an element the color of a tint. The style sheet uses it, because on the
+ * bar only a tag keeps its own color. */
+export function tinted(tint: Tint | null | undefined) {
+  if (!tint) return undefined;
+  const style = { "--tint": tintColor(tint, isDark() ? "dark" : "light") } as CSSProperties;
+  return { "data-tinted": true, style };
 }
 
 /** A picture of any source. It is never the only sign of anything, so it has no
@@ -35,8 +39,7 @@ export function PictureView({
     <span
       className={large ? "picture picture-large" : "picture"}
       data-shape={picture.shape}
-      data-tinted={picture.tint ? true : undefined}
-      style={tintStyle(picture.tint)}
+      {...tinted(picture.tint)}
       role={words ? "img" : undefined}
       aria-label={words ?? undefined}
     >

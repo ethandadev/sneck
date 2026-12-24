@@ -73,7 +73,9 @@ export function Gallery() {
           />
         </Row>
         <Row name="Date">
-          <FieldStates control={(ids) => <Day ids={ids} />} />
+          <FieldStates
+            control={(ids, state) => <Day ids={ids} start={state === "empty" ? "" : "2026-12-21"} />}
+          />
         </Row>
         <Row name="Checkbox">
           <CheckboxStates />
@@ -91,7 +93,7 @@ export function Gallery() {
           </State>
           <State name="failed">
             <FailedState
-              problem={{ code: "network", host: "tickets.example", message: "", sent: true }}
+              problem={{ code: "network", host: "tickets.example", message: "tickets.example did not answer", sent: true }}
               onRetry={nothing}
             />
           </State>
@@ -180,8 +182,8 @@ function Lines({ ids }: { ids: FieldIds }) {
   return <TextArea {...ids} value={text} onChange={setText} />;
 }
 
-function Day({ ids }: { ids: FieldIds }) {
-  const [day, setDay] = useState("2026-12-21");
+function Day({ ids, start }: { ids: FieldIds; start: string }) {
+  const [day, setDay] = useState(start);
   return <DateInput {...ids} value={day} withTime onChange={setDay} onProblem={nothing} />;
 }
 

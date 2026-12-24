@@ -5,7 +5,7 @@ import { Notice } from "../kit/Message";
 import { Skeleton } from "../kit/State";
 import { Drawing } from "./Drawings";
 import { Markdown } from "./Markdown";
-import { PictureView, tintStyle } from "./Pictures";
+import { PictureView, tinted } from "./Pictures";
 import { useView } from "./tools";
 import { childrenOf, type NodeOf } from "./tree";
 
@@ -149,7 +149,7 @@ function Facts({ node }: { node: Node }) {
             return (
               <div key={fact.id} className="fact">
                 <dt>{fact.label}</dt>
-                <dd style={tintStyle(fact.tint)}>
+                <dd {...tinted(fact.tint)}>
                   {fact.picture && <PictureView picture={fact.picture} />}
                   <span className="fact-words">{fact.text}</span>
                 </dd>
@@ -195,11 +195,10 @@ function TagView({ node }: { node: NodeOf<"tag"> }) {
       {node.text && <span>{node.text}</span>}
     </>
   );
-  const style = tintStyle(node.tint);
   const handler = node.on_press;
   if (!handler) {
     return (
-      <span className="tag" style={style}>
+      <span className="tag" {...tinted(node.tint)}>
         {content}
       </span>
     );
@@ -209,7 +208,7 @@ function TagView({ node }: { node: NodeOf<"tag"> }) {
       type="button"
       tabIndex={0}
       className="tag tag-button"
-      style={style}
+      {...tinted(node.tint)}
       aria-busy={model.working.has(handler) || undefined}
       onClick={() => {
         if (!model.working.has(handler)) model.use(handler, { kind: "none" });

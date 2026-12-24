@@ -20,6 +20,8 @@ export interface ButtonProps {
   loading?: boolean;
   /** Why it cannot be pressed now. */
   disabledBecause?: string | undefined;
+  /** The same, if the reason already stands somewhere else: the id of it. */
+  offFor?: string | undefined;
   /** What went wrong the last time. */
   error?: string | undefined;
   onPress: () => void;
@@ -36,12 +38,13 @@ export function Button({
   selected,
   loading = false,
   disabledBecause,
+  offFor,
   error,
   onPress,
   ref,
 }: ButtonProps) {
   const noteId = useId();
-  const off = loading || disabledBecause !== undefined;
+  const off = loading || disabledBecause !== undefined || offFor !== undefined;
   const note = error ?? disabledBecause;
   const button = (
     <button
@@ -59,7 +62,7 @@ export function Button({
       aria-disabled={off || undefined}
       aria-busy={loading || undefined}
       aria-pressed={selected}
-      aria-describedby={note ? noteId : undefined}
+      aria-describedby={note ? noteId : offFor}
       title={iconOnly && typeof children === "string" ? children : undefined}
       onClick={() => {
         if (!off) onPress();

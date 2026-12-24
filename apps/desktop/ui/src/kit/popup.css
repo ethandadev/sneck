@@ -122,3 +122,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+@media (forced-colors: active) {
+  .menu-row[data-selected] .icon {
+    forced-color-adjust: none;
+    color: HighlightText;
+  }
+}

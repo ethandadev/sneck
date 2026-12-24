@@ -101,7 +101,7 @@ export function DateInput({
           icon={CalendarDays}
           iconOnly
           selected={isOpen}
-          disabledBecause={ids["aria-disabled"] && "The date cannot be changed now"}
+          offFor={ids["aria-disabled"] && ids["aria-describedby"]}
           onPress={() => (isOpen ? close() : setIsOpen(true))}
         >
           Pick from a month

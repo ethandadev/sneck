@@ -134,9 +134,11 @@ async function force(page: Page, session: CDPSession): Promise<void> {
   await session.send("CSS.enable");
   const { root } = await session.send("DOM.getDocument");
   for (const state of ["hover", "focus-visible", "active"]) {
+    // A label can be hovered and pressed, and the focus is never on it.
+    const parts = state === "focus-visible" ? "" : ", label";
     const { nodeIds } = await session.send("DOM.querySelectorAll", {
       nodeId: root.nodeId,
-      selector: `[data-force="${state}"] :is(button, input, textarea, label)`,
+      selector: `[data-force="${state}"] :is(button, input, textarea${parts})`,
     });
     const forcedPseudoClasses = state === "focus-visible" ? ["focus", state] : [state];
     for (const nodeId of nodeIds) {
@@ -154,6 +156,11 @@ for (const theme of themes) {
     const { height } = (await page.locator(".samples").boundingBox()) ?? { height: 900 };
     await page.setViewportSize({ width: 1440, height: Math.ceil(height) });
     await shoot(page, `controls-${theme}`);
+    // The check for cut words leaves out fields, because long text scrolls in them.
+    const cut = await page.locator(".date-fields input").evaluateAll((fields) =>
+      fields.filter((field) => field.scrollWidth > field.clientWidth).length,
+    );
+    expect(cut).toBe(0);
     expect(await problemsOn(page)).toEqual([]);
     expect(complaints).toEqual([]);
   });

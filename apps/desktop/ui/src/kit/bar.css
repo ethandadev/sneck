@@ -121,11 +121,17 @@
 /* Windows replaces all backgrounds in its contrast themes, and then the bar
    would be gone. */
 @media (forced-colors: active) {
-  .bar-ink,
-  .leave-piece {
+  .bar .bar-ink,
+  .bar .leave-piece {
     forced-color-adjust: none;
     background: Highlight;
     color: HighlightText;
+  }
+
+  /* An outline sets apart what destroys, where no color can. */
+  .bar[data-tone="danger"] .bar-ink {
+    background: Canvas;
+    box-shadow: inset 0 0 0 var(--sneck-stroke-ring) Highlight;
   }
 
   .line {
