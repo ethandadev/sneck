@@ -45,9 +45,10 @@ static NOT_FOR_NAMES: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 /// What stands between two words if the first one ends a sentence. A comma after
-/// the period means that it does not, as in "etc., and".
+/// the period means that it does not, as in "etc., and". So does a colon or a
+/// semicolon with a space after it, but not the one in a smiley such as :) or ;-).
 static SENTENCE_END: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"[.!?…։\u{37e}][^\s,;:]*\s|[。！？｡]").expect("the pattern is fixed")
+    Regex::new(r"[.!?…։\u{37e}](?:[;:]*[^\s,;:])*\s|[。！？｡]").expect("the pattern is fixed")
 });
 /// The Greek question mark looks like a semicolon and is often typed as one.
 static GREEK_QUESTION_END: LazyLock<Regex> =

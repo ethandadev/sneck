@@ -142,10 +142,24 @@ fn an_abbreviation_does_not_end_a_sentence() {
         "И т. д. он",
         "Apples, etc., and pears",
         "Use one, e.g., this one",
+        "Apples, etc.; and pears",
+        "Two kinds, e.g.: this one",
+        "Apples (pears, etc.): all sold",
     ] {
         assert_eq!(sentence(text), text);
     }
     assert_eq!(sentence("1.a. first"), "1.a. First");
+}
+
+#[test]
+fn a_smiley_after_a_sentence_does_not_hide_its_end() {
+    let sentence = |text| change(text, CaseStyle::Sentence);
+    assert_eq!(sentence("thanks!:) see you"), "Thanks!:) See you");
+    assert_eq!(sentence("wow!;) ok"), "Wow!;) Ok");
+    assert_eq!(sentence("done.:-( sorry"), "Done.:-( Sorry");
+    assert_eq!(sentence("thanks! :) see you"), "Thanks! :) See you");
+    assert_eq!(sentence("thanks :) see you"), "Thanks :) see you");
+    assert_eq!(sentence("etc.:), and"), "Etc.:), and");
 }
 
 #[test]
