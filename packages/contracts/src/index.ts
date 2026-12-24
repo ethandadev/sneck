@@ -1441,7 +1441,9 @@ export type Group = "text" | "developer" | "system" | "files" | "time" | "everyd
 
 /**
  * What to run when something in a view is used. An id never changes its
- * meaning while its view is open, so a late event can do nothing wrong.
+ * meaning while its view is open, so a late event can do nothing wrong. Where
+ * the code of an extension leaves that open, its runner compares
+ * `ViewEvent::revision`.
  */
 export type HandlerId = string;
 

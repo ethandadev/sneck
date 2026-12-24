@@ -220,7 +220,9 @@ names! {
     /// One open view: a built-in action or a running extension command.
     ViewId: |text| plain(text, 64);
     /// What to run when something in a view is used. An id never changes its
-    /// meaning while its view is open, so a late event can do nothing wrong.
+    /// meaning while its view is open, so a late event can do nothing wrong. Where
+    /// the code of an extension leaves that open, its runner compares
+    /// `ViewEvent::revision`.
     HandlerId: |text| plain(text, 64);
     /// A prepared call that waits for the person. Says nothing about the call.
     PreparedId: |text| plain(text, 64);
