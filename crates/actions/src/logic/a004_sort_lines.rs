@@ -384,8 +384,14 @@ fn can_start_behind(text: &str, decimal: char) -> bool {
     } else {
         &BEFORE_POINT
     };
-    !ends_with_closing_quote(text) && pattern.is_match(text)
+    // An apostrophe, as in the boys' or 'tis, spoils the count of single marks.
+    // They are counted only for a comma, which often stands behind a closing one
+    // to separate two cells. A point does not.
+    let can_count = decimal == ',' || !text.ends_with(SINGLE_QUOTES);
+    !(can_count && ends_with_closing_quote(text)) && pattern.is_match(text)
 }
+
+const SINGLE_QUOTES: &[char] = &['\'', '`', '‘', '’', '‚', '‛'];
 
 /// Whether the last character is the second quotation mark of a pair. In "Anna ",
 /// 'Total:' and « Anna » it looks like an opening one. The same mark opens in one
@@ -393,7 +399,7 @@ fn can_start_behind(text: &str, decimal: char) -> bool {
 fn ends_with_closing_quote(text: &str) -> bool {
     const KINDS: [&[char]; 4] = [
         &['"', '“', '”', '„', '‟'],
-        &['\'', '`', '‘', '’', '‚', '‛'],
+        SINGLE_QUOTES,
         &['«', '»'],
         &['‹', '›'],
     ];

@@ -317,6 +317,9 @@ fn a_number_can_start_with_the_decimal_separator() {
         "'-.5'",
         "•.5",
         "·.5",
+        "the boys' '.5'",
+        "'tis '.5'",
+        "the boys’ ‘.5’",
     ] {
         assert_eq!(read(text, POINT), "0.5", "{text}");
     }
@@ -360,6 +363,7 @@ fn a_point_behind_a_word_or_another_point_starts_no_number() {
         "[b].5",
         "\"a\".5",
         "\"\".5",
+        "\"Anna \".5",
         "“a”.5",
         "C#.5",
         "🙂.5",
