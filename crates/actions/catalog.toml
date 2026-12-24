@@ -1263,7 +1263,7 @@ platforms = ["macos", "windows"]
 id = "start"
 risk = "change"
 ai = "always-asks"
-ai_description = "Keeps this computer awake for a set time. Always give the time."
+ai_description = "Keeps this computer awake for a given time, such as 45 minutes."
 timeout_ms = 10000
 state = "planned"
 
@@ -1506,7 +1506,7 @@ risk = "destroy"
 reads = ["apps"]
 permissions = [{ permission = "automation-login-window" }]
 ai = "always-asks"
-ai_description = "Asks the open apps to close and logs the person out."
+ai_description = "Asks the open apps to close and logs out."
 timeout_ms = 60000
 state = "planned"
 
@@ -1548,7 +1548,7 @@ title = "Unmute the microphone"
 risk = "change"
 reads = ["computer", "apps", "saved"]
 ai = "always-asks"
-ai_description = "Turns the default microphones back on, so apps can hear the person."
+ai_description = "Turns the default microphones back on, so that apps can listen."
 timeout_ms = 5000
 state = "planned"
 
@@ -1668,7 +1668,7 @@ title = "Quit this app"
 risk = "change"
 reads = ["apps"]
 ai = "always-asks"
-ai_description = "Asks one app to close normally. It can still ask the person to save."
+ai_description = "Asks one app to close normally. It can still ask to save something."
 timeout_ms = 30000
 state = "planned"
 
@@ -2579,7 +2579,7 @@ title = "Start"
 risk = "change"
 reads = ["saved"]
 ai = "always-asks"
-ai_description = "Starts the stopwatch of the person, or goes on where it stopped."
+ai_description = "Starts the stopwatch, or goes on where it stopped."
 timeout_ms = 5000
 state = "planned"
 
@@ -3088,7 +3088,7 @@ risk = "change"
 reads = ["saved", "files"]
 permissions = [{ permission = "files-and-folders", optional = true }]
 ai = "always-asks"
-ai_description = "Adds a note to the end of the notes file of the person, as one bullet."
+ai_description = "Adds one bullet to the end of the notes file that is chosen in Settings."
 timeout_ms = 10000
 state = "planned"
 
@@ -3526,7 +3526,7 @@ permissions = [
 ]
 output = { values = ["bytes", "bytes_left"] }
 ai = "offered"
-ai_description = "Shows a text or a link as a QR code on the screen of the person."
+ai_description = "Shows a text or a link as a QR code on the screen."
 timeout_ms = 2000
 state = "planned"
 as_you_type = true
@@ -3729,7 +3729,7 @@ risk = "read"
 permissions = [{ permission = "accessibility", optional = true }]
 output = { text = true, values = ["bits"], secret = true }
 ai = "offered"
-ai_description = "Makes a random password for the person. The answer never contains it."
+ai_description = "Makes a random password and shows it on the screen, but not to the AI."
 timeout_ms = 2000
 state = "planned"
 
@@ -3948,7 +3948,7 @@ risk = "read"
 permissions = [{ permission = "accessibility", optional = true }]
 output = { text = true }
 ai = "offered"
-ai_description = "Returns a random, made-up reply for fun. Never repeat it as fact."
+ai_description = "Returns a random, made-up reply for fun. It is never a fact."
 timeout_ms = 1000
 state = "planned"
 
@@ -3977,7 +3977,7 @@ risk = "read"
 permissions = [{ permission = "accessibility", optional = true }]
 output = { text = true }
 ai = "offered"
-ai_description = "Picks one item at random from a list you supply. Saved lists stay untouched."
+ai_description = "Picks one item at random from the given list. Saved lists stay untouched."
 timeout_ms = 1000
 state = "planned"
 

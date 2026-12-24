@@ -112,7 +112,7 @@ impl Handler for LockTheScreen {
         input: Input,
         context: &'a Context<'a>,
     ) -> BoxFuture<'a, Result<ResolvedCall, Problem>> {
-        let mut call = context.call(input);
+        let mut call = context.call(input).does("Locks the screen");
         call.targets = vec![this_computer()];
         Box::pin(std::future::ready(Ok(call)))
     }
