@@ -107,7 +107,7 @@ pub(super) fn clean_line(content: &str) -> Cow<'_, str> {
 
 /// The byte order mark that some Windows files start with, and the marks for the
 /// direction of a text. Behind them, spaces are still the indentation.
-fn is_unseen_at_start(c: char) -> bool {
+pub(super) fn is_unseen_at_start(c: char) -> bool {
     matches!(
         c,
         '\u{feff}' | '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'

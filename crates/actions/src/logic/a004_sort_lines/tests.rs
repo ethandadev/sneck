@@ -226,6 +226,29 @@ fn a_minus_sign_counts_only_at_the_start_or_after_a_space() {
 }
 
 #[test]
+fn unseen_marks_before_a_number_do_not_matter() {
+    let sorted = sort(
+        "\u{feff}.5\n1\n.25",
+        SortBy::Number(POINT),
+        Direction::Ascending,
+    );
+    assert_eq!(sorted.text, ".25\n\u{feff}.5\n1");
+    for (text, number) in [
+        ("\u{200e}.5", "0.5"),
+        // How ICU 78 writes numbers in Hebrew, Arabic and Persian.
+        ("\u{200e}-1,234.5", "-1234.5"),
+        ("\u{61c}-٥", "-5"),
+        ("\u{200e}\u{2212}۵", "-5"),
+        ("cold \u{2066}-5\u{2069} out", "-5"),
+        ("\u{200e}-.5", "-0.5"),
+        ("file\u{200e}-5", "5"),
+    ] {
+        assert_eq!(read(text, POINT), number, "{text:?}");
+    }
+    assert_eq!(read("\u{feff},5", COMMA), "0,5");
+}
+
+#[test]
 fn numbers_are_exact() {
     let text = "0.30000000000000004\n0.3\n0.2999999999999999999999999999999999";
     let sorted = sort(text, SortBy::Number(POINT), Direction::Ascending).text;
@@ -292,12 +315,24 @@ fn a_number_can_start_with_the_decimal_separator() {
         "\".5\"",
         "“.5”",
         "'-.5'",
+        "•.5",
+        "·.5",
     ] {
         assert_eq!(read(text, POINT), "0.5", "{text}");
     }
     let prices = "$1.50\n$.99\n$12";
     let sorted = sort(prices, SortBy::Number(POINT), Direction::Ascending);
     assert_eq!(sorted.text, "$.99\n$1.50\n$12");
+}
+
+#[test]
+fn a_number_can_follow_a_bullet() {
+    let sorted = sort(
+        "•.5 cups\n•1 cup\n•.25 cup",
+        SortBy::Number(POINT),
+        Direction::Ascending,
+    );
+    assert_eq!(sorted.text, "•.25 cup\n•.5 cups\n•1 cup");
 }
 
 #[test]
@@ -351,10 +386,36 @@ fn a_decimal_comma_can_start_a_number() {
         "\"Anna\";\",5\"",
         "„,5“",
         "'+,5'",
+        "•,5",
+        "·,5",
+        "'Anna',',5'",
+        "“Anna”,“,5”",
+        "”Anna”,”,5”",
+        "„Anna“,„,5“",
+        "«Anna»,«,5»",
+        "»Anna«,»,5«",
+        "'Anna's',',5'",
+        "\"Anna\",\"Bert\",\",5\"",
+        "\"a \"\"b\"\"\",\",5\"",
+        "{\"a\":\",5\"}",
+        "Anna's ',5'",
     ] {
         assert_eq!(read(text, COMMA), "0,5", "{text}");
     }
     assert_eq!(read("-,5", COMMA), "-0,5");
+}
+
+#[test]
+fn a_quoted_cell_can_start_with_a_decimal_comma() {
+    let sorted = sort(
+        "\"Anna\",\"1,2\"\n\"Bert\",\",5\"\n\"Cleo\",\",25\"",
+        SortBy::Number(COMMA),
+        Direction::Ascending,
+    );
+    assert_eq!(
+        sorted.text,
+        "\"Cleo\",\",25\"\n\"Bert\",\",5\"\n\"Anna\",\"1,2\""
+    );
 }
 
 #[test]
@@ -375,6 +436,13 @@ fn a_comma_between_two_cells_is_not_a_decimal_comma() {
         "\"\"",
         "\"Anna \"",
         "\"Anna\",\"Bert \"",
+        "\"Total:\"",
+        "'Total:'",
+        "'Anna's total:'",
+        "'Hello,'",
+        "“Hello,”",
+        "„Total:“",
+        "« Anna »",
         "\"€\"",
         "'€'",
         "\"-\"",

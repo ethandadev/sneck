@@ -12,7 +12,7 @@ use icu_segmenter::{GraphemeClusterSegmenter, GraphemeClusterSegmenterBorrowed};
 use regex::Regex;
 use unicode_normalization::UnicodeNormalization;
 
-use super::a003_clean_up_spacing::{Line, is_blank, lines};
+use super::a003_clean_up_spacing::{Line, is_blank, is_unseen_at_start, lines};
 
 /// The longest text that is sorted, in UTF-8 bytes.
 pub const MAX_BYTES: usize = 16 * 1024 * 1024;
@@ -45,7 +45,7 @@ static DECIMAL_DIGIT: LazyLock<Regex> =
 static BEFORE_POINT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r#"(?x)
-        (?: ^ | [\s \p{Sc} \p{Ps} \p{Pd} \p{Sm} * ^ @ , : ; /] ) $
+        (?: ^ | [\s \p{Sc} \p{Ps} \p{Pd} \p{Sm} • · * ^ @ , : ; /] ) $
         | (?: ^ | [\s \p{Ps} = | , : ; /] ) ["'` \p{Pi} \p{Pf}] $"#,
     )
     .expect("the pattern is fixed")
@@ -59,8 +59,8 @@ static BEFORE_COMMA: LazyLock<Regex> = LazyLock::new(|| {
         r#"(?x)
         (?:
             ^ (?: [^<]* > )?
-            | [\s \p{Sc} \p{Ps} = < ~ ≈ ≤ ≥ ± × | ;]
-            | (?: ^ | [\s \p{Ps} = | ;] ) ["'` \p{Pi} \p{Pf}]
+            | [\s \p{Sc} \p{Ps} • · = < ~ ≈ ≤ ≥ ± × | ;]
+            | (?: ^ | [\s \p{Ps} = | , : ;] ) ["'` \p{Pi} \p{Pf}]
         )
         [+ \p{Pd} \u{2212}]? $"#,
     )
@@ -304,12 +304,15 @@ impl Number {
     fn first_in(line: &str, separators: Separators) -> Option<Self> {
         let start = line.find(|c| digit(c).is_some())?;
         let (before, mut rest) = line.split_at(start);
+        // Some files start with such a mark, and Hebrew, Arabic and Persian text
+        // has one before a minus.
+        let before = before.replace(is_unseen_at_start, "");
 
         let point = before
             .strip_suffix(separators.decimal)
             .filter(|text| can_start_behind(text, separators.decimal));
         let negative = point
-            .unwrap_or(before)
+            .unwrap_or(&before)
             .strip_suffix(['-', '\u{2212}'])
             .is_some_and(|text| text.is_empty() || text.ends_with(char::is_whitespace));
 
@@ -381,9 +384,29 @@ fn can_start_behind(text: &str, decimal: char) -> bool {
     } else {
         &BEFORE_POINT
     };
-    // The second quote in "Anna ",12 looks like an opening one.
-    let closes_cell = text.ends_with('"') && text.matches('"').count().is_multiple_of(2);
-    !closes_cell && pattern.is_match(text)
+    !ends_with_closing_quote(text) && pattern.is_match(text)
+}
+
+/// Whether the last character is the second quotation mark of a pair. In "Anna ",
+/// 'Total:' and « Anna » it looks like an opening one. The same mark opens in one
+/// language and closes in another, so only their number tells.
+fn ends_with_closing_quote(text: &str) -> bool {
+    const KINDS: [&[char]; 4] = [
+        &['"', '“', '”', '„', '‟'],
+        &['\'', '`', '‘', '’', '‚', '‛'],
+        &['«', '»'],
+        &['‹', '›'],
+    ];
+    let Some(kind) = KINDS.iter().find(|kind| text.ends_with(**kind)) else {
+        return false;
+    };
+    let is_letter = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    let marks = text.match_indices(*kind).filter(|(index, mark)| {
+        // The apostrophe in Anna's is none.
+        let (before, after) = (&text[..*index], &text[index + mark.len()..]);
+        !(is_letter(before.chars().next_back()) && is_letter(after.chars().next()))
+    });
+    marks.count().is_multiple_of(2)
 }
 
 /// The digits a text starts with, as ASCII, and what follows them.
