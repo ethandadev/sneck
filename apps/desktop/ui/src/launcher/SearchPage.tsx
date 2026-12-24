@@ -291,7 +291,7 @@ function LateSkeleton() {
     const timer = setTimeout(() => setIsLate(true), 150);
     return () => clearTimeout(timer);
   }, []);
-  return isLate ? <Skeleton shape="rows" count={8} /> : null;
+  return isLate ? <Skeleton shape="rows" count={9} /> : null;
 }
 
 /** The typed text, with the parts marked that Enter sends away. */

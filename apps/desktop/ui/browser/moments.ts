@@ -125,10 +125,20 @@ export const moments: { [name: string]: Moment } = {
     await page.keyboard.press("Enter");
     await expect(button(page, /^Try again/)).toBeVisible();
   }),
-  "strip-undone": { window: "strip", scene: "usual", reach: (page) => button(page, /^Undo/).click() },
+  "strip-undone": {
+    window: "strip",
+    scene: "usual",
+    reach: async (page) => {
+      await button(page, /^Undo/).click();
+      await expect(page.getByText("The 12 files have their old names")).toBeVisible();
+    },
+  },
   "strip-not-undone": {
     window: "strip",
     scene: "failed",
-    reach: (page) => button(page, /^Undo/).click(),
+    reach: async (page) => {
+      await button(page, /^Undo/).click();
+      await expect(button(page, /^Try again/)).toBeVisible();
+    },
   },
 };
