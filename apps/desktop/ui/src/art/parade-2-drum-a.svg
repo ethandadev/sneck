@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 90" fill="var(--sneck-line)">
+  <g stroke="var(--sneck-ground-inside)" stroke-width="5" stroke-linejoin="round" paint-order="stroke">
+    <path fill="var(--sneck-border-control)" d="M33 54h8v6l9 4.5V70l5 1.5a4 4 0 0 1 3 4V80H42V69.5L33 65z"/>
+    <path d="M18 54h8v23l5 1.5a4 4 0 0 1 3 4V87H18z"/>
+    <circle cx="28" cy="40" r="20"/>
+    <path d="M42 41h27v22H42z"/>
+    <path fill="none" stroke="var(--sneck-ground-inside)" stroke-width="2.5" d="M42 46.25h27M42 57.75h27M42.7 57.75l6.8-10.25 6 9 6-9 6.8 10.25"/>
+    <path d="M36 26l26-13 2.5 5-26 13z"/>
+  </g>
+</svg>

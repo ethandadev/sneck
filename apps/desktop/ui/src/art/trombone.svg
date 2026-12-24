@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 112" fill="var(--sneck-line)">
+  <g transform="rotate(26.565 72 56)">
+    <path fill="none" stroke="var(--sneck-line)" stroke-width="6" d="M78 26H20a18 18 0 0 0 0 36h112a7 7 0 0 0 0-14H44"/>
+    <path fill="none" stroke="var(--sneck-line)" stroke-width="4" d="M22 27v34M60 49v12M74 49v12"/>
+    <path d="M70 23c18 0 28-3 35-12h3v30h-3c-7-9-17-12-35-12zM32 41h4l6 4h4v6h-4l-6 4h-4zM116 64h8v7h-8z"/>
+  </g>
+  <path d="M105 92c3.5 5 5 8 5 11a5 5 0 0 1-10 0c0-3 1.5-6 5-11z"/>
+</svg>
