@@ -1,0 +1,357 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  background: var(--sneck-ground-inside);
+  color: var(--sneck-text);
+  font: var(--sneck-weight-regular) var(--sneck-size-body) / var(--sneck-size-body-line)
+    var(--sneck-font-reading);
+  margin: 0;
+}
+
+h1,
+p,
+ol,
+ul,
+pre {
+  margin: 0;
+}
+
+h1 {
+  font-size: var(--sneck-size-title);
+  font-weight: var(--sneck-weight-strong);
+  line-height: var(--sneck-size-title-line);
+}
+
+strong {
+  font-weight: var(--sneck-weight-strong);
+}
+
+button {
+  color: inherit;
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--sneck-focus);
+  outline-offset: 2px;
+}
+
+h1:focus-visible {
+  outline: none;
+}
+
+.icon {
+  flex: none;
+  height: var(--sneck-icon-size);
+  stroke-width: var(--sneck-icon-stroke);
+  width: var(--sneck-icon-size);
+}
+
+/* The guide: the tests on the left, the page of the current one on the right. */
+.guide {
+  display: grid;
+  grid-template-columns: 18rem 1fr;
+  height: 100vh;
+}
+
+.guide nav {
+  border-inline-end: 1px solid var(--sneck-border-control);
+  grid-column: 1;
+  grid-row: 1;
+  overflow-y: auto;
+  padding: var(--sneck-space-4) var(--sneck-space-3);
+}
+
+.guide ul {
+  list-style: none;
+  padding: 0;
+}
+
+.test {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: var(--sneck-radius-control);
+  display: flex;
+  font-size: var(--sneck-size-small);
+  gap: var(--sneck-space-2);
+  line-height: var(--sneck-size-small-line);
+  min-height: var(--sneck-control-medium);
+  padding: var(--sneck-space-1) var(--sneck-space-2);
+  text-align: start;
+  width: 100%;
+}
+
+.test:enabled:hover {
+  background: var(--sneck-ground-hover);
+}
+
+.test:focus-visible {
+  outline-offset: -2px;
+}
+
+.test .name {
+  flex: 1;
+}
+
+.test .word,
+.test .icon,
+.aside {
+  color: var(--sneck-text-secondary);
+}
+
+.test .pass {
+  color: var(--sneck-success);
+}
+
+.test .fail {
+  color: var(--sneck-danger);
+}
+
+.test .notProved,
+.test .notRun {
+  color: var(--sneck-warning);
+}
+
+.test[aria-current] {
+  background: var(--sneck-ink);
+}
+
+.test[aria-current],
+.test[aria-current] .word,
+.test[aria-current] .icon {
+  color: var(--sneck-text-on-ink);
+}
+
+.test[aria-current]:focus-visible {
+  outline-color: var(--sneck-text-on-ink);
+  outline-offset: -4px;
+}
+
+.aside {
+  font-size: var(--sneck-size-small);
+  line-height: var(--sneck-size-small-line);
+  padding: var(--sneck-space-3) var(--sneck-space-2) 0;
+}
+
+.guide main {
+  display: flex;
+  flex-direction: column;
+  grid-column: 2;
+  min-height: 0;
+  min-width: 0;
+}
+
+.content {
+  display: grid;
+  flex: 1;
+  gap: var(--sneck-space-4);
+  align-content: start;
+  overflow-y: auto;
+  padding: var(--sneck-space-5);
+}
+
+.content ol {
+  display: grid;
+  gap: var(--sneck-space-2);
+  padding-inline-start: var(--sneck-space-5);
+}
+
+.changes {
+  color: var(--sneck-text-secondary);
+}
+
+.note {
+  border-radius: var(--sneck-radius-control);
+  display: flex;
+  gap: var(--sneck-space-2);
+  padding: var(--sneck-space-3);
+}
+
+.note.success {
+  background: var(--sneck-success-soft);
+  color: var(--sneck-success);
+}
+
+.note.warning {
+  background: var(--sneck-warning-soft);
+  color: var(--sneck-warning);
+}
+
+.note.danger {
+  background: var(--sneck-danger-soft);
+  color: var(--sneck-danger);
+}
+
+.exact {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sneck-space-3);
+}
+
+.exact pre {
+  border: 1px solid var(--sneck-border-control);
+  border-radius: var(--sneck-radius-control);
+  flex: 1 0 100%;
+  font: var(--sneck-size-small) / var(--sneck-size-small-line) var(--sneck-font-exact);
+  max-height: 12rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: var(--sneck-space-3);
+  user-select: text;
+  white-space: pre-wrap;
+}
+
+.progress {
+  align-items: center;
+  display: flex;
+  gap: var(--sneck-space-3);
+}
+
+progress {
+  accent-color: var(--sneck-ink);
+  flex: 1;
+}
+
+.buttons {
+  border-top: 1px solid var(--sneck-border-control);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sneck-space-3);
+  padding: var(--sneck-space-4) var(--sneck-space-5);
+}
+
+.button {
+  align-items: center;
+  background: none;
+  border: 1px solid var(--sneck-border-control);
+  border-radius: var(--sneck-radius-control);
+  display: inline-flex;
+  gap: var(--sneck-space-2);
+  min-height: var(--sneck-control-medium);
+  padding: 0 var(--sneck-space-4);
+}
+
+.button:hover {
+  background: var(--sneck-ground-hover);
+}
+
+.button.main {
+  background: var(--sneck-ink);
+  border-color: var(--sneck-ink);
+  color: var(--sneck-text-on-ink);
+  font-weight: var(--sneck-weight-strong);
+}
+
+.button.main:hover {
+  background: var(--sneck-ink-hover);
+}
+
+.button.main:active {
+  background: var(--sneck-ink-pressed);
+}
+
+/* At 200% zoom the window is 416 wide. The page comes first, then the list. */
+@media (max-width: 40rem) {
+  .guide {
+    display: block;
+    height: auto;
+  }
+
+  .guide nav {
+    border-inline-end: 0;
+    border-top: 1px solid var(--sneck-border-control);
+  }
+
+  .content {
+    overflow: visible;
+    padding: var(--sneck-space-4);
+  }
+
+  .buttons {
+    padding: var(--sneck-space-3) var(--sneck-space-4);
+  }
+}
+
+/* The launcher: the inside, the heavy line and the outside. */
+.launcher {
+  border: 1px solid var(--sneck-border-control);
+  background: linear-gradient(
+    to right,
+    var(--sneck-ground-inside) calc(100% - 3.25rem),
+    var(--sneck-line) calc(100% - 3.25rem) calc(100% - 3rem),
+    var(--sneck-ground-outside) calc(100% - 3rem)
+  );
+  height: 100vh;
+  padding: var(--sneck-space-5) 5rem var(--sneck-space-5) var(--sneck-space-5);
+}
+
+.launcher input {
+  background: none;
+  border: 0;
+  color: inherit;
+  font: var(--sneck-size-search) / var(--sneck-size-search-line) var(--sneck-font-reading);
+  outline: none;
+  padding: 0;
+  width: 100%;
+}
+
+.launcher p {
+  color: var(--sneck-text-secondary);
+  font-size: var(--sneck-size-small);
+  line-height: var(--sneck-size-small-line);
+  padding-top: var(--sneck-space-2);
+}
+
+/* The two windows of the click test. */
+.below {
+  align-content: center;
+  border: 1px solid var(--sneck-border-control);
+  height: 100vh;
+  text-align: center;
+}
+
+[data-screen="above"],
+[data-screen="above"] body {
+  background: transparent;
+  overflow: hidden;
+}
+
+.above {
+  animation: circle-moves 1200ms ease-in-out infinite alternate;
+  border: 0.5rem solid var(--sneck-line);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 0.25rem var(--sneck-ground-inside),
+    inset 0 0 0 0.25rem var(--sneck-ground-inside);
+  height: min(40rem, 80vh);
+  inset: 0;
+  margin: auto;
+  position: fixed;
+  width: min(40rem, 80vh);
+}
+
+@keyframes circle-moves {
+  from {
+    transform: translateY(-0.5rem);
+  }
+
+  to {
+    transform: translateY(0.5rem);
+  }
+}
+
+@keyframes circle-fades {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .above {
+    animation: circle-fades var(--sneck-motion-reduced);
+  }
+}

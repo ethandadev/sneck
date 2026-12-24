@@ -1,0 +1,100 @@
+name: Test app for the visit
+
+# Builds the test app of milestone 0 (spikes/visit) twice, as 0.0.1 and 0.0.2,
+# so that the update from one to the other can be tested with the real install
+# script. release.yml calls it and publishes both.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      matrix:
+        include:
+          - name: macOS arm64
+            runner: macos-26
+            system: macos
+            options: --bundles app --no-sign
+          - name: Windows x64
+            runner: windows-2025
+            system: windows
+            options: --no-bundle
+    steps:
+      # No cache is restored, so nothing an earlier run left behind gets in.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: rustup toolchain install
+      - run: cargo fetch --locked
+      - run: pnpm install --frozen-lockfile
+      - run: cargo build --locked --release -p sneck-visit-module
+      - name: Build both versions
+        run: |
+          for version in 0.0.1 0.0.2; do
+            # A file, because Windows would take the quotes out of an option.
+            echo "{ \"version\": \"$version\" }" >spikes/visit/version.json
+            pnpm --filter @sneck/visit tauri build ${{ matrix.options }} --config version.json
+            node spikes/visit/tools/package.mjs ${{ matrix.system }} "$version" release
+          done
+
+      # Signed by the install script, but without a certificate, because there is
+      # none here. The check then runs with the same rights as on your Mac.
+      - name: Sign and check both packages
+        if: matrix.system == 'macos'
+        timeout-minutes: 15
+        shell: /bin/bash {0}
+        run: |
+          source scripts/install/install-macos.sh
+          certificate=-
+          timestamp=--timestamp=none
+          for version in 0.0.1 0.0.2; do
+            work=$RUNNER_TEMP/$version
+            mkdir "$work"
+            tar -xzf "release/sneck-$version-macos-arm64.tar.gz" -C "$work"
+            sign_app "$work/Sneck.app"
+            [ "$("$work/Sneck.app/Contents/MacOS/sneck" --version)" = "$version" ]
+            "$work/Sneck.app/Contents/MacOS/sneck" --check
+          done
+      - name: Check both packages
+        if: matrix.system == 'windows'
+        timeout-minutes: 15
+        shell: powershell
+        run: |
+          . scripts/install/install-windows.ps1
+          foreach ($version in '0.0.1', '0.0.2') {
+            $work = Join-Path $env:RUNNER_TEMP $version
+            Expand-Archive -LiteralPath "release/sneck-$version-windows-x64.zip" -DestinationPath $work
+            Assert-Starts $work $version $env:RUNNER_TEMP
+            # The program has no console, so PowerShell waits for it only in a pipe.
+            & "$work/sneck.exe" --check | Out-Host
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: 0.0.1-${{ matrix.system }}
+          path: release/sneck-0.0.1-*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: 0.0.2-${{ matrix.system }}
+          path: release/sneck-0.0.2-*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

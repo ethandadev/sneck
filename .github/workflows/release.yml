@@ -6,10 +6,19 @@ name: Release
 #
 # Start it by hand on main, or push the tag v followed by the version in
 # Cargo.toml. Started by hand on another branch, it builds without publishing.
+#
+# With the option visit it builds and publishes the test app of milestone 0
+# instead. That happens here, because the install scripts accept only what this
+# workflow has published.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      visit:
+        description: Publish the test app of milestone 0 (spikes/visit) instead of Sneck
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -20,6 +29,7 @@ concurrency:
 jobs:
   version:
     name: Version
+    if: ${{ !inputs.visit }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -106,7 +116,7 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ matrix.system }}
+          name: ${{ env.VERSION }}-${{ matrix.system }}
           path: release/*
           if-no-files-found: error
           compression-level: 0
@@ -125,9 +135,15 @@ jobs:
       attestations: write
     env:
       VERSION: ${{ needs.version.outputs.version }}
-    steps:
+      TITLE: Sneck
+      NOTES: >-
+        Unsigned packages for macOS 26 (Apple silicon) and Windows 11 24H2 (x64).
+        Do not open them directly. The install script checks them, and on a Mac signs them:
+        ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.sha }}/docs/install.md
+    steps: &publish
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          pattern: ${{ env.VERSION }}-*
           path: release
           merge-multiple: true
       - name: Write the checksums
@@ -153,10 +169,35 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          NOTES: >-
-            Unsigned packages for macOS 26 (Apple silicon) and Windows 11 24H2 (x64).
-            Do not open them directly. The install script checks them, and on a Mac signs them:
-            ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.sha }}/docs/install.md
         run: |
           gh release create "v$VERSION" release/* \
-            --prerelease --target "$GITHUB_SHA" --title "Sneck $VERSION" --notes "$NOTES"
+            --prerelease --target "$GITHUB_SHA" --title "$TITLE $VERSION" --notes "$NOTES"
+
+  visit:
+    name: Test app
+    if: inputs.visit
+    uses: ./.github/workflows/visit.yml
+
+  # Two versions, so that the update from one to the other can be tested. Both are
+  # older than every version of Sneck itself, so once there is one, the install
+  # scripts take the test app only if you name its version.
+  publish-visit:
+    name: Publish the test app
+    needs: visit
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    strategy:
+      matrix:
+        version: ["0.0.1", "0.0.2"]
+    env:
+      VERSION: ${{ matrix.version }}
+      TITLE: Sneck test app
+      NOTES: >-
+        Not Sneck itself, but a test app for one visit to a Mac and a Windows PC:
+        ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.sha }}/docs/manual-checks/milestone-0.md
+    steps: *publish

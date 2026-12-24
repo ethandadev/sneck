@@ -14,6 +14,7 @@ on:
       - scripts/install/**
       - scripts/release/**
       - scripts/tests/**
+      - spikes/**
       - "**/Cargo.toml"
       - Cargo.lock
       - pnpm-lock.yaml
@@ -77,6 +78,31 @@ jobs:
       # Unsigned, and thrown away afterwards. Releases have their own workflow.
       - name: Build the app
         run: pnpm tauri build --debug --no-bundle
+
+      # The test app of milestone 0. It tries what needs no person and asks for no
+      # permission: the bundled programs, the clipboard, the hotkey and its windows.
+      # Where the system lets it press keys, it also clicks through an overlay and
+      # pastes ten times into the browser and a terminal.
+      - name: Build the test app
+        shell: bash
+        run: |
+          cargo build --locked -p sneck-visit-module
+          pnpm --filter @sneck/visit tauri build --debug --no-sign ${{ runner.os == 'macOS' && '--bundles app' || '--no-bundle' }}
+          node spikes/visit/tools/package.mjs ${{ runner.os == 'macOS' && 'macos' || 'windows' }} 0.0.1 "$RUNNER_TEMP/visit" debug
+      - name: Run the test app on macOS
+        if: runner.os == 'macOS'
+        timeout-minutes: 5
+        run: |
+          tar -xzf "$RUNNER_TEMP/visit/sneck-0.0.1-macos-arm64.tar.gz" -C "$RUNNER_TEMP/visit"
+          "$RUNNER_TEMP/visit/Sneck.app/Contents/MacOS/sneck" --check
+      - name: Run the test app on Windows
+        if: runner.os == 'Windows'
+        timeout-minutes: 5
+        shell: powershell
+        run: |
+          Expand-Archive "$env:RUNNER_TEMP/visit/sneck-0.0.1-windows-x64.zip" "$env:RUNNER_TEMP/visit/app"
+          & "$env:RUNNER_TEMP/visit/app/sneck.exe" --check
+          exit $LASTEXITCODE
 
       - name: Save cache
         if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
