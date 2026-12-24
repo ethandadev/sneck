@@ -55,9 +55,73 @@ export function weekday(day: Day): number {
   return (asDate(day).getUTCDay() + 6) % 7;
 }
 
-export function today(): Day {
+function today(): Day {
   const now = new Date();
   return { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() };
+}
+
+export function writeToday(): string {
+  return writeDay(today());
+}
+
+/** The first and the last date that count, written like a date itself. Each of
+ * them can have a time, also where the date has none. */
+export interface Limits {
+  earliest?: string | null | undefined;
+  latest?: string | null | undefined;
+}
+
+/** Whether a date lies before the first or after the last one. A date without a
+ * time stands for its whole day. */
+export function isOutside(date: string, { earliest, latest }: Limits): boolean {
+  const both = (limit: string) => Math.min(date.length, limit.length);
+  const isBefore = (limit: string) => date.slice(0, both(limit)) < limit.slice(0, both(limit));
+  const isAfter = (limit: string) => date.slice(0, both(limit)) > limit.slice(0, both(limit));
+  return (earliest != null && isBefore(earliest)) || (latest != null && isAfter(latest));
+}
+
+/** The limits as a sentence, or nothing if there are none. */
+export function limitWords({ earliest, latest }: Limits, withTime: boolean): string | undefined {
+  const words = (limit: string) => limit.slice(0, withTime ? undefined : 10).replace("T", " ");
+  if (earliest && latest) return `Pick a date from ${words(earliest)} to ${words(latest)}`;
+  if (earliest) return `Pick a date from ${words(earliest)} on`;
+  return latest ? `Pick a date up to ${words(latest)}` : undefined;
+}
+
+/** The value of what is typed, or what is wrong with it. */
+export function readTyped(
+  dayText: string,
+  timeText: string,
+  withTime: boolean,
+  limits: Limits,
+): { value?: string; problem?: string | undefined } {
+  if (dayText.trim() === "" && timeText.trim() === "") return { value: "" };
+  const day = readDate(dayText)?.day;
+  if (!day) return { problem: "Type a date such as 2026-12-23" };
+  const date = writeDay(day);
+  if (isOutside(date, limits)) return { problem: limitWords(limits, withTime) };
+  if (!withTime) return { value: date };
+  const time = readTime(timeText);
+  if (!time) return { problem: "Type a time such as 14:00" };
+  const value = `${date}T${time}`;
+  return isOutside(value, limits) ? { problem: limitWords(limits, withTime) } : { value };
+}
+
+/** Where the calendar opens as long as no date is chosen. */
+export function todayWithin({ earliest, latest }: Limits): Day {
+  const now = writeToday();
+  const nearest = [earliest, latest].find(
+    (limit, index) => limit != null && isOutside(now, index === 0 ? { earliest } : { latest }),
+  );
+  return readDate(nearest?.slice(0, 10) ?? now)?.day ?? today();
+}
+
+/** The time that a day picked from the calendar starts with. */
+export function usualTime(day: Day, limits: Limits): string {
+  const date = writeDay(day);
+  if (!isOutside(`${date}T09:00`, limits)) return "09:00";
+  const limit = [limits.earliest, limits.latest].find((one) => one?.startsWith(`${date}T`));
+  return limit?.slice(11, 16) ?? "09:00";
 }
 
 /** Such as "Wednesday, December 23, 2026". */

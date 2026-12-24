@@ -401,7 +401,14 @@ function approvalWindow({ scene, system }: Wish): FakeCore {
 
 // The strip and the overlay.
 
-const strips: { [scene: string]: { message: string; undo: boolean } } = {
+interface StripScene {
+  message: string;
+  undo: boolean;
+  /** The buttons of an extension. */
+  buttons?: string[];
+}
+
+const strips: { [scene: string]: StripScene } = {
   usual: { message: "Renamed 12 files", undo: true },
   message: { message: "The timer is done", undo: false },
   failed: { message: "Renamed 12 files", undo: true },
@@ -411,12 +418,19 @@ const strips: { [scene: string]: { message: string; undo: boolean } } = {
       "Renamed 12 files in Documents, Reports, Northern warehouse and moved 3 of them to another folder",
     undo: true,
   },
+  offer: { message: "Copied the sample picture", undo: false, buttons: ["Show it"] },
+  offers: { message: "Saved the sample", undo: false, buttons: ["Show it", "Copy its path"] },
+  "offers-long": {
+    message: "Saved the sample in Documents, Reports, Northern warehouse",
+    undo: false,
+    buttons: ["Show the saved sample in its folder", "Copy the whole path of the saved sample"],
+  },
 };
 
 function stripWindow({ scene, system }: Wish): FakeCore {
   const core = new FakeCore("strip-window");
   greet(core, system);
-  const { message, undo } = strips[scene] ?? { message: "Renamed 12 files", undo: true };
+  const { message, undo, buttons } = strips[scene] ?? (strips.usual as StripScene);
   core.on("operation.undo", async () => {
     await wait(300);
     if (scene === "failed" || scene === "unsure") {
@@ -432,6 +446,13 @@ function stripWindow({ scene, system }: Wish): FakeCore {
     core.notify("strip.show", {
       message,
       undo: undo ? { id: "u2", what: message, until: Date.now() + 8000 } : null,
+      offer: buttons
+        ? {
+            view: "e1",
+            number: 1,
+            buttons: buttons.map((title, index) => ({ title, on_press: `strip-${index}` })),
+          }
+        : null,
     }),
   );
   return core;

@@ -17,17 +17,40 @@ export function tinted(tint: Tint | null | undefined) {
   return { "data-tinted": true, style };
 }
 
+/** The size of a picture in a text, for its style. An icon is as wide as it is
+ * high, and a loaded picture gets the missing side from its shape. */
+function sized(source: PictureSource, { width, height }: Size) {
+  if (width == null && height == null) return undefined;
+  const isSquare = ["icon", "text", "swatch"].includes(source.from);
+  const wide = width ?? (isSquare ? height : undefined);
+  const high = height ?? (isSquare ? width : undefined);
+  const style = {
+    "--picture-width": `${wide}px`,
+    "--picture-height": `${high}px`,
+    "--picture-shape": `${wide} / ${high}`,
+  } as CSSProperties;
+  return { by: wide == null ? "height" : high == null ? "width" : "both", style };
+}
+
+interface Size {
+  width?: number | null | undefined;
+  height?: number | null | undefined;
+}
+
 /** A picture of any source. It is never the only sign of anything, so it has no
  * words unless its owner sent some. */
 export function PictureView({
   picture,
   words,
   large = false,
+  size,
 }: {
   picture: Picture;
   words?: string | null | undefined;
   /** Fills its cell or page and is no icon. */
   large?: boolean;
+  /** In points, for a picture in a text. */
+  size?: Size | undefined;
 }) {
   const [failed, setFailed] = useState<PictureSource[]>([]);
   const wanted = [
@@ -35,11 +58,15 @@ export function PictureView({
     picture.fallback,
   ];
   const source = wanted.find((one) => one && !failed.includes(one));
+  const tint = tinted(picture.tint);
+  const drawn = size && source && sized(source, size);
   return (
     <span
       className={large ? "picture picture-large" : "picture"}
       data-shape={picture.shape}
-      {...tinted(picture.tint)}
+      data-sized={drawn?.by}
+      {...tint}
+      style={{ ...tint?.style, ...drawn?.style }}
       role={words ? "img" : undefined}
       aria-label={words ?? undefined}
     >

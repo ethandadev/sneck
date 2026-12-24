@@ -138,6 +138,9 @@ export function ListItems({
           key: `item-${item.key}`,
           id: `item-${node.id}-${item.key}`,
           heading: false,
+          about: [item.hint, item.picture_hint, item.title_hint, item.subtitle_hint]
+            .filter(Boolean)
+            .join(". "),
           words: [item.title, item.subtitle, ...accessoryWords(item.accessories)]
             .filter(Boolean)
             .join(". "),
@@ -145,7 +148,12 @@ export function ListItems({
             <RowContent
               picture={item.picture ? <PictureView picture={item.picture} /> : noPicture}
               title={item.title}
-              hint={item.hint}
+              hints={{
+                row: item.hint,
+                picture: item.picture_hint,
+                title: item.title_hint,
+                subtitle: item.subtitle_hint,
+              }}
               subtitle={item.subtitle}
               end={<Accessories of={item.accessories} />}
               enter={narrow ? undefined : primary?.title}

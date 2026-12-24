@@ -1,3 +1,4 @@
+import { type MarkdownPicture, PICTURE_SCHEME } from "@sneck/contracts";
 import { Square, SquareCheck } from "lucide-react";
 import { type CSSProperties, Fragment, type ReactNode, useMemo } from "react";
 import { Icon } from "../kit/Icon";
@@ -6,6 +7,8 @@ import { type Block, type Inline, readMarkdown } from "./readMarkdown";
 import { PictureView } from "./Pictures";
 
 interface Context {
+  /** What the text names by a number and not by an address on the web. */
+  pictures: readonly MarkdownPicture[];
   /** Pictures are fetched and not shown as links. */
   loadsPictures: boolean;
   onLink: (url: string) => void;
@@ -103,6 +106,13 @@ function draw(inline: Inline[], context: Context): ReactNode[] {
   return inline.map((part, index) => <Fragment key={index}>{drawInline(part, context)}</Fragment>);
 }
 
+/** The number in `sneck-picture:/0`. Such an address is never loaded and never
+ * opened, whatever stands in it. */
+const isNumbered = (url: string) => url.toLowerCase().startsWith(`${PICTURE_SCHEME}:`);
+const numberIn = (url: string) => Number(/^[^:]+:\/(\d{1,9})$/.exec(url)?.[1]);
+
+const noWords = "A picture without a description";
+
 function drawInline(part: Inline, context: Context): ReactNode {
   switch (part.kind) {
     case "text":
@@ -118,6 +128,7 @@ function drawInline(part: Inline, context: Context): ReactNode {
     case "break":
       return <br />;
     case "link": {
+      if (isNumbered(part.url)) return draw(part.inline, context);
       const words = wordsOf(part.inline);
       return (
         <LeaveLink
@@ -128,10 +139,15 @@ function drawInline(part: Inline, context: Context): ReactNode {
       );
     }
     case "image":
+      if (isNumbered(part.url)) {
+        const picture = context.pictures[numberIn(part.url)];
+        if (!picture) return part.words || noWords;
+        return <PictureView large words={part.words || noWords} picture={picture} size={picture} />;
+      }
       return context.loadsPictures ? (
         <PictureView
           large
-          words={part.words || "A picture without a description"}
+          words={part.words || noWords}
           picture={{ source: { from: "web", url: part.url }, shape: "plain" }}
         />
       ) : (

@@ -12,14 +12,15 @@ export function EmptyState({
   picture,
   children,
 }: {
-  title: string;
+  /** Left out where the words below say it all. */
+  title?: string | null | undefined;
   picture?: ReactNode;
   children?: ReactNode;
 }) {
   return (
     <div className="state">
       {picture && <div className="state-picture">{picture}</div>}
-      <h2 className="state-title">{title}</h2>
+      {title && <h2 className="state-title">{title}</h2>}
       {children && <div className="state-text">{children}</div>}
     </div>
   );

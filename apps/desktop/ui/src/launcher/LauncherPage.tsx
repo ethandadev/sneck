@@ -71,6 +71,7 @@ export function LauncherPage({ launcher }: { launcher: Launcher }) {
               onLeave={() => launcher.leaveView()}
               onReopen={launcher.reopen}
               onUndo={() => launcher.undo()}
+              onCloseToast={() => launcher.closeToast(view.id)}
               openLink={(url) => launcher.openLink(url)}
               onAskPermission={(problem) => launcher.askPermission(problem)}
             />

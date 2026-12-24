@@ -1,17 +1,13 @@
-import type { Effect, Picture, ResolvedCall, Target } from "@sneck/contracts";
+import type { Picture, ResolvedCall, Target } from "@sneck/contracts";
+import { extras } from "./extras";
+import { computer, extension, here, outside, own } from "./parts";
 import { icon } from "./rows";
 import { type Draft, draft, type OpenSample, type SampleView } from "./views";
 
-const extension = { kind: "extension", extension: "sample-tickets", command: "list" } as const;
-const action = (name: string) => ({ kind: "action", action: name }) as const;
 const web = (name: string): Picture => ({
   source: { from: "web", url: `https://pictures.example/${name}.png` },
   shape: "rounded",
 });
-
-const here = (does: string): Effect => ({ reach: "here", does, leaves: [] });
-const computer = (does: string): Effect => ({ reach: "computer", does, leaves: [] });
-const outside = (does: string, leaves: string[]): Effect => ({ reach: "outside", does, leaves });
 
 /** The actions of a ticket, with a section, keys and a menu. */
 function ticketPanel(extra: Draft[] = []): Draft {
@@ -321,12 +317,6 @@ const empty = (children: Draft[] = []) =>
   );
 
 const ready = { title: "Tickets", owner: extension, on: onTicket };
-const own = (title: string, page: Draft, effects: { [handler: string]: Effect }): SampleView => ({
-  title,
-  owner: action("sample"),
-  pages: [page],
-  effects,
-});
 const network = {
   code: "network",
   host: "tickets.example",
@@ -549,6 +539,7 @@ export const views: { [name: string]: SampleView } = {
     ],
   },
 };
+Object.assign(views, extras);
 views.stopped = {
   ...(views.stopped as SampleView),
   state: { state: "partial", why: "Stopped: this pattern takes too long", still_working: false },

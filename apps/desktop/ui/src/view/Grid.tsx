@@ -178,7 +178,7 @@ export function GridItems({
                   className="cell"
                   role="option"
                   aria-selected={cell.key === selected}
-                  aria-label={wordsOf(cell)}
+                  aria-label={wordsOf(cell, places.get(cell.key) ?? 0)}
                   aria-posinset={(places.get(cell.key) ?? 0) + 1}
                   aria-setsize={cells.length}
                   onPointerMove={(event) => {
@@ -194,7 +194,12 @@ export function GridItems({
                     if (isKnown) onRun();
                   }}
                 >
-                  <span className="cell-picture" data-fit={layout.fit} data-inset={layout.inset}>
+                  <span
+                    className="cell-picture"
+                    data-fit={layout.fit}
+                    data-inset={layout.inset}
+                    title={cell.picture_words ?? undefined}
+                  >
                     <PictureView large picture={cell.picture} />
                   </span>
                   {(cell.title || cell.accessory) && (
@@ -218,10 +223,12 @@ function has(band: Band, key: string | undefined): boolean {
   return band.kind === "cells" && band.cells.some((cell) => cell.key === key);
 }
 
-function wordsOf(cell: Cell): string {
+/** What a screen reader says about a cell. Without any words it is told by its
+ * place. */
+function wordsOf(cell: Cell, place: number): string {
   const parts = [cell.title, cell.subtitle, cell.picture_words];
   const words = [...parts, ...(cell.accessory ? accessoryWords([cell.accessory]) : [])];
-  return words.filter(Boolean).join(". ") || "A picture without a name";
+  return words.filter(Boolean).join(". ") || `Picture ${place + 1}`;
 }
 
 /** Puts the cells in rows and gives each row its place. */

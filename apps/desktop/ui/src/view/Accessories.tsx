@@ -30,6 +30,6 @@ function textOf({ text, date }: Accessory): string {
 export function accessoryWords(of: readonly Accessory[]): string[] {
   return of.flatMap((one) => {
     const text = [one.text, one.date != null ? moment(one.date) : undefined, one.hint];
-    return text.filter((words): words is string => Boolean(words)).slice(0, 2).join(", ") || [];
+    return text.filter(Boolean).join(", ") || [];
   });
 }

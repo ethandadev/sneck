@@ -51,6 +51,9 @@ interface Selection extends Held<string | undefined> {
  * it cannot hit something that was not there a moment ago. */
 export const SETTLE_MS = 300;
 
+/** The short message of an extension. A change of it keeps its number. */
+export type NumberedToast = Toast & { number: number };
+
 /** What `ViewModel` needs from its window. */
 export interface Host {
   /** One more than every number before it. */
@@ -71,7 +74,7 @@ export class ViewModel {
   roots: readonly NodeId[] = [];
   state: LoadState = { state: "loading" };
   alert: Alert | undefined;
-  toast: Toast | undefined;
+  toast: NumberedToast | undefined;
   readonly effects = new Map<HandlerId, Effect>();
   /** Handlers that have not answered yet. */
   readonly working = new Set<HandlerId>();
@@ -146,7 +149,7 @@ export class ViewModel {
     return true;
   }
 
-  setToast(toast: Toast | undefined): void {
+  setToast(toast: NumberedToast | undefined): void {
     this.toast = toast;
     this.#changed();
   }

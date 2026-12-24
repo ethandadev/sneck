@@ -118,8 +118,7 @@ function Control({ node, ids }: { node: Exclude<FieldNode, NodeOf<"checkbox">>; 
           {...ids}
           value={String(value)}
           withTime={node.with_time}
-          earliest={node.earliest ?? undefined}
-          latest={node.latest ?? undefined}
+          limits={node}
           resets={resets}
           onChange={set}
           onProblem={setProblem}

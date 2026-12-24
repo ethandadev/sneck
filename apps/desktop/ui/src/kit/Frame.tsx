@@ -64,6 +64,7 @@ export function Head({
   onBack,
   children,
   end,
+  link,
   sentence,
   more,
 }: {
@@ -71,6 +72,8 @@ export function Head({
   children: ReactNode;
   /** At the end of the first line, such as a filter. */
   end?: ReactNode;
+  /** Beside the title, or under it where its address is too long for that. */
+  link?: ReactNode;
   sentence: ReactNode;
   /** At the end of the sentence. */
   more?: ReactNode;
@@ -83,7 +86,14 @@ export function Head({
             Back, Esc
           </Button>
         )}
-        {children}
+        {link ? (
+          <div className="head-linked">
+            {children}
+            <p className="head-link">{link}</p>
+          </div>
+        ) : (
+          children
+        )}
         {end && (
           <div className="head-end" onMouseDown={keepFocus}>
             {end}

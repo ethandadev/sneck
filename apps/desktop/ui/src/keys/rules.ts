@@ -11,6 +11,7 @@ export type Place =
   | "form"
   | "confirm"
   | "panel"
+  | "date"
   | "menu"
   | "calendar"
   | "alert"
@@ -115,6 +116,16 @@ export const rules: Record<Place, Record<string, Intent>> = {
     left: "left",
     right: "right",
     "main+k": "leave",
+    tab: "leave",
+    "shift+tab": "leave",
+  },
+  // It asks for a date in the place of the panel.
+  date: {
+    enter: "run",
+    "main+enter": "run",
+    escape: "leave",
+    tab: "next-part",
+    "shift+tab": "previous-part",
   },
   menu: {
     ...choices,

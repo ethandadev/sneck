@@ -44,6 +44,7 @@ const senders: { [window in Window]: readonly (RequestName | NoticeName)[] } = {
     "view.leave",
     "view.lost",
     "view.open-link",
+    "view.toast-closed",
     "window.hide",
     "window.ask-permission",
   ],
@@ -55,7 +56,7 @@ const senders: { [window in Window]: readonly (RequestName | NoticeName)[] } = {
     "window.ask-permission",
   ],
   "approval-window": ["hello", "cancel", "approval.answer", "approval.shown", "approval.hold"],
-  "strip-window": ["hello", "cancel", "operation.undo"],
+  "strip-window": ["hello", "cancel", "operation.undo", "strip.gone"],
   "overlay-window": ["hello", "cancel"],
 };
 

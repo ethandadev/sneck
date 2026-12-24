@@ -5,7 +5,6 @@ import type {
   Row,
   Sent,
   Started,
-  Toast,
   UndoOffer,
   ViewId,
 } from "@sneck/contracts";
@@ -15,7 +14,7 @@ import { Peer, problemOf } from "../core/peer";
 import { followLauncher } from "../core/system";
 import type { NoteContent } from "../kit/Note";
 import { UNDONE } from "../kit/Strip";
-import { type Host, ViewModel } from "../view/model";
+import { type Host, type NumberedToast, ViewModel } from "../view/model";
 import { SearchModel } from "./search";
 
 /** A call that waits for a second press or a complete hold. */
@@ -46,7 +45,9 @@ export class Launcher {
   /** The row that opened a view. */
   readonly #openedBy = new Map<ViewId, Row>();
   /** Messages of commands whose view has closed. Their buttons go on working. */
-  readonly #toasts = new Map<ViewId, Toast>();
+  readonly #toasts = new Map<ViewId, NumberedToast>();
+  /** The last message of each command that the person closed. */
+  readonly #closedToasts = new Map<ViewId, number>();
   /** The open views, the last one on top. */
   #open: ViewId[] = [];
   readonly #watchers = new Set<() => void>();
@@ -82,7 +83,7 @@ export class Launcher {
   }
 
   /** The latest message of a command whose view has closed. */
-  get looseToast(): [ViewId, Toast] | undefined {
+  get looseToast(): [ViewId, NumberedToast] | undefined {
     return [...this.#toasts].at(-1);
   }
 
@@ -91,9 +92,16 @@ export class Launcher {
     void this.#finish(this.#peer.request("view.used", { event }), undefined);
   }
 
+  /** The person closes the message of a command, whether its view is open or
+   * not. Nothing that comes with its number later shows it again. */
   closeToast(view: ViewId): void {
-    this.#keepToast(view, undefined);
-    this.#changed();
+    const open = this.#views.get(view);
+    const toast = open ? open.toast : this.#toasts.get(view);
+    if (!toast) return;
+    const { number } = toast;
+    this.#closedToasts.set(view, number);
+    this.#peer.notify("view.toast-closed", { view, number });
+    this.#putToast(view, undefined);
   }
 
   async start(): Promise<void> {
@@ -299,6 +307,7 @@ export class Launcher {
       this.#views.clear();
       this.#openedBy.clear();
       this.#toasts.clear();
+      this.#closedToasts.clear();
       this.#open = [];
       this.asking = undefined;
       this.note = undefined;
@@ -340,17 +349,22 @@ export class Launcher {
       }
     });
     peer.on("view.closed", ({ view }) => this.#close(view));
-    peer.on("view.toast", ({ view, toast }) => {
-      const open = this.#views.get(view);
-      if (open) open.setToast(toast ?? undefined);
-      else {
-        this.#keepToast(view, toast ?? undefined);
-        this.#changed();
-      }
+    peer.on("view.toast", ({ view, number, toast }) => {
+      if (number <= (this.#closedToasts.get(view) ?? -1)) return;
+      this.#putToast(view, toast ? { ...toast, number } : undefined);
     });
   }
 
-  #keepToast(view: ViewId, toast: Toast | undefined): void {
+  #putToast(view: ViewId, toast: NumberedToast | undefined): void {
+    const open = this.#views.get(view);
+    if (open) open.setToast(toast);
+    else {
+      this.#keepToast(view, toast);
+      this.#changed();
+    }
+  }
+
+  #keepToast(view: ViewId, toast: NumberedToast | undefined): void {
     this.#toasts.delete(view);
     if (toast) this.#toasts.set(view, toast);
   }

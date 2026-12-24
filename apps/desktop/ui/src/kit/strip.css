@@ -1,13 +1,15 @@
 .strip {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--sneck-space-2);
   min-height: var(--sneck-control-large);
   padding: var(--sneck-space-1) var(--sneck-space-2) var(--sneck-space-1) var(--sneck-space-4);
 }
 
+/* Long buttons go below the words and never press them into a narrow column. */
 .strip-text {
-  flex: 1;
+  flex: 1 1 var(--sneck-space-8);
   min-width: 0;
   font-size: var(--sneck-size-small);
   line-height: var(--sneck-size-small-line);

@@ -8,10 +8,12 @@ import { ActionBar } from "../kit/ActionBar";
 import { Button } from "../kit/Button";
 import { Frame, Head } from "../kit/Frame";
 import { Keys } from "../kit/Keys";
+import { LeaveLink } from "../kit/Leave";
 import { Notice } from "../kit/Message";
 import { EmptyState, FailedLine, FailedState, Skeleton } from "../kit/State";
 import { AlertPage } from "./AlertPage";
 import { type Primary, primaryOf } from "./actions";
+import { asksForDate, DatePanel } from "./DatePanel";
 import { DetailPage, Part } from "./Details";
 import { firstControl, FormField, HeadDropdown } from "./Fields";
 import { GridItems } from "./Grid";
@@ -28,6 +30,8 @@ export interface ViewPageProps {
   onLeave: () => void;
   /** Takes the last step back. False if there is none. */
   onUndo: () => boolean;
+  /** The person closes the short message of the view. */
+  onCloseToast: () => void;
   openLink: (url: string) => void;
   onAskPermission: Parameters<typeof FailedState>[0]["onAskPermission"];
   /** Opens the view once more, where that is possible. */
@@ -51,11 +55,20 @@ export function ViewPage(props: ViewPageProps) {
   );
 }
 
-function Page({ onLeave, onUndo, onAskPermission, onReopen, note, cover }: ViewPageProps) {
+function Page({
+  onLeave,
+  onUndo,
+  onCloseToast,
+  onAskPermission,
+  onReopen,
+  note,
+  cover,
+}: ViewPageProps) {
   const tools = useView();
-  const { model } = tools;
+  const { model, openLink } = tools;
   const { system } = useSurroundings();
   const [panelIn, setPanelIn] = useState<NodeOf<"panel-menu"> | true>();
+  const [wantsDate, setWantsDate] = useState<NodeOf<"panel-action">>();
   const [openChoice, setOpenChoice] = useState(0);
   const items = useRef<ItemsHandle>(null);
   const page = model.page;
@@ -72,14 +85,21 @@ function Page({ onLeave, onUndo, onAskPermission, onReopen, note, cover }: ViewP
       setPanelIn(entry);
       openMenu(model, entry);
     }
-    if (entry?.kind === "panel-action") runAction(tools, entry);
+    if (entry?.kind !== "panel-action") return;
+    if (asksForDate(entry)) setWantsDate(entry);
+    else runAction(tools, entry);
+  };
+  const dated = wantsDate && currentOf(model, wantsDate);
+  const closePanels = () => {
+    setPanelIn(undefined);
+    setWantsDate(undefined);
   };
   const runPrimary = (position = 0) => {
     if (isSettled(model)) run(primaryOf(model, panelOf(model), position)?.action);
   };
   // The open panel belongs to the item that was selected then.
   const subject = list && model.selected(list);
-  useEffect(() => setPanelIn(undefined), [subject]);
+  useEffect(closePanels, [subject]);
 
   useKeys({
     place: placeOf(page?.kind),
@@ -123,6 +143,7 @@ function Page({ onLeave, onUndo, onAskPermission, onReopen, note, cover }: ViewP
   const title = (page && "title" in page && page.title) || model.title;
   const footed = !rowIsBar && primary !== undefined;
   const dropdown = list && childOf(model.nodes, list, "dropdown");
+  const link = page?.kind === "form" ? page.link : undefined;
   return (
     <Frame
       dashed={model.isExtension}
@@ -136,13 +157,18 @@ function Page({ onLeave, onUndo, onAskPermission, onReopen, note, cover }: ViewP
       <Head
         onBack={onLeave}
         end={dropdown && <HeadDropdown node={dropdown} openRequest={openChoice} />}
+        link={
+          link && (
+            <LeaveLink text={link.text} address={link.url} onPress={() => openLink(link.url)} />
+          )
+        }
         sentence={
           model.toast ? (
             <ToastLine
               toast={model.toast}
               isWorking={(handler) => model.working.has(handler)}
               onPress={(handler) => model.use(handler, { kind: "none" })}
-              onClose={() => model.setToast(undefined)}
+              onClose={onCloseToast}
             />
           ) : (
             <Sentence primary={primary} />
@@ -155,7 +181,10 @@ function Page({ onLeave, onUndo, onAskPermission, onReopen, note, cover }: ViewP
               size="small"
               keys={{ held: [mainModifier(system)], key: "k" }}
               selected={panelIn !== undefined}
-              onPress={() => setPanelIn(panelIn === undefined ? true : undefined)}
+              onPress={() => {
+                closePanels();
+                if (panelIn === undefined) setPanelIn(true);
+              }}
             >
               More actions
             </Button>
@@ -178,11 +207,21 @@ function Page({ onLeave, onUndo, onAskPermission, onReopen, note, cover }: ViewP
           onAskPermission={onAskPermission}
         />
         {/* What lies under the panel neither reacts nor scrolls. */}
-        {panel && panelIn && (
+        {((panel && panelIn) || dated) && (
           <div
             className="panel-behind"
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => setPanelIn(undefined)}
+            onClick={closePanels}
+          />
+        )}
+        {dated && (
+          <DatePanel
+            action={dated}
+            onClose={closePanels}
+            onRun={(date) => {
+              closePanels();
+              if (!model.working.has(dated.on_run)) model.run(dated.on_run, date);
+            }}
           />
         )}
         {panel && panelIn && (
@@ -192,8 +231,8 @@ function Page({ onLeave, onUndo, onAskPermission, onReopen, note, cover }: ViewP
             onClose={() => setPanelIn(undefined)}
             onRun={(action) => {
               if (!isSettled(model)) return;
-              setPanelIn(undefined);
-              runAction(tools, action);
+              closePanels();
+              run(action);
             }}
           />
         )}
@@ -219,6 +258,13 @@ function Page({ onLeave, onUndo, onAskPermission, onReopen, note, cover }: ViewP
       </footer>
     </Frame>
   );
+}
+
+/** The same action after an update, or nothing if another one stands there. */
+function currentOf(model: ViewModel, action: NodeOf<"panel-action">) {
+  const now = model.nodes.get(action.id);
+  const isSame = now?.kind === "panel-action" && now.on_run === action.on_run;
+  return isSame && asksForDate(now) ? now : undefined;
 }
 
 function placeOf(kind: string | undefined): Place {
@@ -428,9 +474,12 @@ function CollectionPage({
       );
     }
     const empty = childOf(model.nodes, node, "empty");
+    // Its owner said something, and our words could contradict that.
+    const own = empty?.title || empty?.text;
+    const usual = text ? `Nothing matches ${text}` : "There is nothing here yet";
     return (
       <EmptyState
-        title={empty?.title ?? (text ? `Nothing matches ${text}` : "There is nothing here yet")}
+        title={own ? empty?.title : usual}
         picture={empty?.picture && <PictureView large picture={empty.picture} />}
       >
         {empty?.text}

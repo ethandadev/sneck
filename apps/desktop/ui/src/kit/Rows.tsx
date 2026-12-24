@@ -32,6 +32,8 @@ export interface RowProps {
   content: ReactNode;
   /** The words a screen reader gets instead of the content. */
   words?: string | undefined;
+  /** What a pointer can find out about the row, for a screen reader. */
+  about?: string | undefined;
 }
 
 interface Props {
@@ -194,7 +196,7 @@ export function Rows({
           </div>
         )}
         {places.map((index) => {
-          const { key, id: rowId, heading, content, words } = row(index);
+          const { key, id: rowId, heading, content, words, about } = row(index);
           const at = { "--at": index } as CSSProperties;
           if (heading) {
             return (
@@ -212,6 +214,7 @@ export function Rows({
               role="option"
               aria-selected={index === selected}
               aria-label={words}
+              aria-description={about || undefined}
               aria-posinset={position(index)}
               aria-setsize={total}
               onPointerMove={(event) => {

@@ -8,12 +8,16 @@ import {
   type Day,
   daysIn,
   dayWords,
+  isOutside,
+  type Limits,
   monthWords,
   readDate,
-  readTime,
-  today,
+  readTyped,
+  todayWithin,
+  usualTime,
   weekday,
   writeDay,
+  writeToday,
 } from "./dates";
 import { type FieldIds, TextInput } from "./Field";
 import { Popup } from "./Popup";
@@ -22,8 +26,7 @@ interface Props extends Partial<FieldIds> {
   /** `2026-12-23`, with `T14:00` if there is a time, or empty. */
   value: string;
   withTime: boolean;
-  earliest?: string | undefined;
-  latest?: string | undefined;
+  limits?: Limits;
   /** Goes up when what is typed has to go, also if the value stays the same. */
   resets?: number;
   /** Gets only what is a date or empty. */
@@ -37,8 +40,7 @@ interface Props extends Partial<FieldIds> {
 export function DateInput({
   value,
   withTime,
-  earliest,
-  latest,
+  limits = {},
   resets = 0,
   onChange,
   onProblem,
@@ -68,7 +70,7 @@ export function DateInput({
   const change = (nextDay: string, nextTime: string) => {
     setDayText(nextDay);
     setTimeText(nextTime);
-    const result = combine(nextDay, nextTime, withTime, earliest, latest);
+    const result = readTyped(nextDay, nextTime, withTime, limits);
     onProblem?.(result.problem);
     if (result.value !== undefined && result.value !== sent.current) {
       sent.current = result.value;
@@ -117,13 +119,12 @@ export function DateInput({
       {isOpen && (
         <Popup anchor={anchor} onClose={close}>
           <Month
-            start={typed ?? today()}
+            start={typed ?? todayWithin(limits)}
             chosen={typed}
-            earliest={earliest}
-            latest={latest}
+            limits={limits}
             onClose={close}
             onPick={(day) => {
-              change(writeDay(day), timeText || (withTime ? "09:00" : ""));
+              change(writeDay(day), timeText || (withTime ? usualTime(day, limits) : ""));
               close();
             }}
           />
@@ -133,54 +134,18 @@ export function DateInput({
   );
 }
 
-function combine(
-  dayText: string,
-  timeText: string,
-  withTime: boolean,
-  earliest: string | undefined,
-  latest: string | undefined,
-): { value?: string; problem?: string } {
-  if (dayText.trim() === "" && timeText.trim() === "") return { value: "" };
-  const day = readDate(dayText)?.day;
-  if (!day) return { problem: "Type a date such as 2026-12-23" };
-  if (isOutside(day, earliest, latest)) return { problem: limits(earliest, latest) };
-  if (!withTime) return { value: writeDay(day) };
-  const time = readTime(timeText);
-  if (!time) return { problem: "Type a time such as 14:00" };
-  return { value: `${writeDay(day)}T${time}` };
-}
-
-function isOutside(day: Day, earliest: string | undefined, latest: string | undefined): boolean {
-  const text = writeDay(day);
-  return (
-    (earliest !== undefined && text < earliest.slice(0, 10)) ||
-    (latest !== undefined && text > latest.slice(0, 10))
-  );
-}
-
-function limits(earliest: string | undefined, latest: string | undefined): string {
-  if (earliest && latest) {
-    return `Pick a date from ${earliest.slice(0, 10)} to ${latest.slice(0, 10)}`;
-  }
-  return earliest
-    ? `Pick a date from ${earliest.slice(0, 10)} on`
-    : `Pick a date up to ${latest?.slice(0, 10)}`;
-}
-
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 function Month({
   start,
   chosen,
-  earliest,
-  latest,
+  limits,
   onPick,
   onClose,
 }: {
   start: Day;
   chosen: Day | undefined;
-  earliest: string | undefined;
-  latest: string | undefined;
+  limits: Limits;
   onPick: (day: Day) => void;
   onClose: () => void;
 }) {
@@ -189,7 +154,7 @@ function Month({
   useEffect(() => current.current?.focus(), [active]);
 
   const pick = (day: Day) => {
-    if (!isOutside(day, earliest, latest)) onPick(day);
+    if (!isOutside(writeDay(day), limits)) onPick(day);
   };
   useKeys({
     place: "calendar",
@@ -214,7 +179,7 @@ function Month({
 
   const first = { ...active, day: 1 };
   const blanks = weekday(first);
-  const now = writeDay(today());
+  const now = writeToday();
   return (
     <div className="month" role="dialog" aria-label="Pick a date">
       <div className="month-top">
@@ -262,7 +227,7 @@ function Month({
               data-today={text === now || undefined}
               aria-label={dayWords(day)}
               aria-pressed={chosen !== undefined && writeDay(chosen) === text}
-              aria-disabled={isOutside(day, earliest, latest) || undefined}
+              aria-disabled={isOutside(text, limits) || undefined}
               tabIndex={isActive ? 0 : -1}
               onClick={() => pick(day)}
             >

@@ -2,11 +2,18 @@ import type { Reach, TextRange } from "@sneck/contracts";
 import { Fragment, type ReactNode } from "react";
 import { ReachSign } from "./Bar";
 
+export interface Hints {
+  row?: string | null | undefined;
+  picture?: string | null | undefined;
+  title?: string | null | undefined;
+  subtitle?: string | null | undefined;
+}
+
 interface Props {
   picture?: ReactNode;
   title: string;
-  /** Shown when the pointer rests on the title. */
-  hint?: string | null | undefined;
+  /** Shown when the pointer rests on the row or on one part of it. */
+  hints?: Hints | undefined;
   /** The letters of the title that matched. */
   matches?: readonly TextRange[];
   subtitle?: string | null | undefined;
@@ -29,7 +36,7 @@ interface Props {
 export function RowContent({
   picture,
   title,
-  hint,
+  hints = {},
   matches = [],
   subtitle,
   end,
@@ -47,13 +54,22 @@ export function RowContent({
       data-reach={reach}
       data-selected={selected || undefined}
       data-tone={tone}
+      title={hints.row ?? undefined}
     >
       <span className="row-main">
-        {picture !== undefined && <span className="row-picture">{picture}</span>}
-        <span className="row-title" title={hint ?? undefined}>
+        {picture !== undefined && (
+          <span className="row-picture" title={hints.picture ?? undefined}>
+            {picture}
+          </span>
+        )}
+        <span className="row-title" title={hints.title ?? undefined}>
           {marked(title, matches)}
         </span>
-        {subtitle && <span className="row-subtitle">{subtitle}</span>}
+        {subtitle && (
+          <span className="row-subtitle" title={hints.subtitle ?? undefined}>
+            {subtitle}
+          </span>
+        )}
         <span className="row-space" />
         {end}
         {enter !== undefined && (

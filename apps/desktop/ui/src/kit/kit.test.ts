@@ -1,5 +1,19 @@
 import { describe, expect, test } from "vitest";
-import { addDays, addMonths, daysIn, readDate, readTime, weekday, writeDay } from "./dates";
+import {
+  addDays,
+  addMonths,
+  daysIn,
+  isOutside,
+  limitWords,
+  readDate,
+  readTime,
+  readTyped,
+  todayWithin,
+  usualTime,
+  weekday,
+  writeDay,
+  writeToday,
+} from "./dates";
 import { filterRanked } from "./match";
 
 describe("dates", () => {
@@ -32,6 +46,47 @@ describe("dates", () => {
     expect(writeDay(addMonths({ year: 2026, month: 1, day: 31 }, 1))).toBe("2026-02-28");
     expect(writeDay(addMonths({ year: 2026, month: 1, day: 15 }, -1))).toBe("2025-12-15");
     expect(daysIn(2100, 2)).toBe(28);
+  });
+});
+
+describe("the limits of a date", () => {
+  const limits = { earliest: "2026-12-23T14:00", latest: "2027-01-10" };
+
+  test("a day counts if a part of it does, and a time has to fit as well", () => {
+    expect(["2026-12-22", "2026-12-23", "2027-01-10", "2027-01-11"].map((day) => isOutside(day, limits))).toEqual([
+      true,
+      false,
+      false,
+      true,
+    ]);
+    expect(readTyped("2026-12-23", "13:59", true, limits)).toEqual({
+      problem: "Pick a date from 2026-12-23 14:00 to 2027-01-10",
+    });
+    expect(readTyped("2026-12-23", "14:00", true, limits)).toEqual({ value: "2026-12-23T14:00" });
+    expect(readTyped("2027-01-10", "23:59", true, limits)).toEqual({ value: "2027-01-10T23:59" });
+    expect(readTyped("2026-12-23", "", false, limits)).toEqual({ value: "2026-12-23" });
+  });
+
+  test("nothing typed is no date, and half of it is a mistake", () => {
+    expect(readTyped(" ", "", true, limits)).toEqual({ value: "" });
+    expect(readTyped("", "14:00", true, {})).toEqual({ problem: "Type a date such as 2026-12-23" });
+    expect(readTyped("2026-12-24", "", true, {})).toEqual({ problem: "Type a time such as 14:00" });
+  });
+
+  test("says only the limits that are there", () => {
+    expect(limitWords({}, true)).toBeUndefined();
+    expect(limitWords({ earliest: "2026-12-23T14:00" }, false)).toBe("Pick a date from 2026-12-23 on");
+    expect(limitWords({ latest: "2027-01-10" }, true)).toBe("Pick a date up to 2027-01-10");
+  });
+
+  test("the calendar opens at a day that counts, with a time that counts", () => {
+    expect(writeDay(todayWithin({}))).toBe(writeToday());
+    expect(writeDay(todayWithin({ latest: "2001-02-03" }))).toBe("2001-02-03");
+    expect(writeDay(todayWithin({ earliest: "2999-02-03T10:00" }))).toBe("2999-02-03");
+    const day = { year: 2026, month: 12, day: 23 };
+    expect(usualTime(day, {})).toBe("09:00");
+    expect(usualTime(day, limits)).toBe("14:00");
+    expect(usualTime(day, { latest: "2026-12-23T08:30" })).toBe("08:30");
   });
 });
 

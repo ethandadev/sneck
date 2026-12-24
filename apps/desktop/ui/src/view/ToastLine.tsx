@@ -19,7 +19,7 @@ export function ToastLine({
   onPress: (handler: string) => void;
   onClose: () => void;
 }) {
-  const buttons = toast.buttons.slice(0, 2);
+  const { buttons } = toast;
   useMessageKeys((press) => {
     const button = buttons.find(({ keys }) => keys && matches(press, keys));
     if (!button) return false;

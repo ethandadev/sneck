@@ -521,6 +521,32 @@
   height: auto;
 }
 
+.markdown .picture-large:is([data-sized="width"], [data-sized="both"]) {
+  width: var(--picture-width);
+}
+
+.markdown .picture-large[data-sized="height"] {
+  height: var(--picture-height);
+}
+
+.markdown [data-sized="height"] > .picture-image {
+  width: auto;
+  max-width: 100%;
+  height: var(--picture-height);
+}
+
+/* One that is too wide for its page gets smaller as a whole. */
+.markdown [data-sized="both"],
+.markdown [data-sized="both"] > .picture-image {
+  height: auto;
+  aspect-ratio: var(--picture-shape);
+}
+
+.markdown .picture-large[data-sized] > svg {
+  width: 100%;
+  height: 100%;
+}
+
 .table-frame {
   overflow-x: auto;
   scrollbar-width: thin;
@@ -652,6 +678,21 @@
   border-radius: var(--sneck-radius-menu);
   background: var(--sneck-ground-menu);
   box-shadow: var(--sneck-shadow-middle);
+}
+
+.panel-date {
+  gap: var(--sneck-space-3);
+  overflow-y: auto;
+  padding: var(--sneck-space-4);
+  overflow-wrap: anywhere;
+}
+
+.panel-date-does {
+  display: flex;
+  gap: var(--sneck-space-2);
+  color: var(--sneck-text-secondary);
+  font-size: var(--sneck-size-small);
+  line-height: var(--sneck-size-small-line);
 }
 
 .panel-behind {

@@ -24,6 +24,7 @@ const heights: Record<Place, number> = {
   card: 0,
   settings: 0,
   panel: 1,
+  date: 1,
   menu: 2,
   calendar: 2,
   alert: 3,

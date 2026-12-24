@@ -1,4 +1,4 @@
-import { Undo2, X } from "lucide-react";
+import { RotateCw, Undo2, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "./Button";
 
@@ -39,12 +39,14 @@ export function useCountdown(key: unknown, onEnd: () => void, busy = false) {
   };
 }
 
-/** What was done, with a way back while there is one. */
+/** What was done, with a way back while there is one, or with what else can be
+ * done now. */
 export function UndoStrip({
   text,
   onUndo,
   undoing = false,
   error,
+  buttons = [],
   onClose,
   onEnd,
 }: {
@@ -53,6 +55,7 @@ export function UndoStrip({
   onUndo?: (() => void) | undefined;
   undoing?: boolean | undefined;
   error?: string | undefined;
+  buttons?: { title: string; onPress: () => void }[] | undefined;
   onClose?: (() => void) | undefined;
   onEnd: () => void;
 }) {
@@ -64,10 +67,21 @@ export function UndoStrip({
         {error ?? text}
       </span>
       {onUndo && (
-        <Button kind="quiet" size="small" icon={Undo2} loading={undoing} onPress={onUndo}>
+        <Button
+          kind="quiet"
+          size="small"
+          icon={error === undefined ? Undo2 : RotateCw}
+          loading={undoing}
+          onPress={onUndo}
+        >
           {error === undefined ? "Undo" : "Try again"}
         </Button>
       )}
+      {buttons.map(({ title, onPress }, index) => (
+        <Button key={index} size="small" onPress={onPress}>
+          {title}
+        </Button>
+      ))}
       {onClose && (
         <Button kind="quiet" size="small" icon={X} iconOnly onPress={onClose}>
           Close this message

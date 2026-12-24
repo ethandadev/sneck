@@ -21,7 +21,12 @@ export function DetailPage({ node, pane = false }: { node: NodeOf<"detail">; pan
       {(!isEmpty || node.loading) && (
         <div className="detail-text">
           {node.markdown && (
-            <Markdown text={node.markdown} loadsPictures={node.loads_pictures} onLink={openLink} />
+            <Markdown
+              text={node.markdown}
+              pictures={node.pictures}
+              loadsPictures={node.loads_pictures}
+              onLink={openLink}
+            />
           )}
           {others.map((child) => (
             <Part key={child.id} node={child} />

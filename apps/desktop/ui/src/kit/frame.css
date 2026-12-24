@@ -52,6 +52,26 @@
   max-width: var(--sneck-width-side);
 }
 
+.head-linked {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--sneck-space-4);
+  min-width: 0;
+}
+
+.head-linked .head-title {
+  flex: 1 0 auto;
+  max-width: 100%;
+}
+
+.head-link {
+  max-width: 100%;
+  font-size: var(--sneck-size-small);
+  line-height: var(--sneck-size-small-line);
+}
+
 .head-sentence {
   display: flex;
   align-items: start;

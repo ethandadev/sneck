@@ -1,6 +1,15 @@
 const focusable =
   "input:not(:disabled), textarea, button, a[href], [tabindex='0'], [role='listbox'][tabindex]";
 
+/** Moves the keyboard to the next control of something that lies on top, and
+ * from its last one to the first, so that it never gets behind it. */
+export function moveWithin(box: HTMLElement | null, step: 1 | -1): void {
+  const all = [...(box?.querySelectorAll<HTMLElement>(focusable) ?? [])];
+  const now = all.findIndex((one) => one === document.activeElement);
+  const from = now === -1 && step === -1 ? 0 : now;
+  all[(from + step + all.length) % all.length]?.focus();
+}
+
 /** Moves the keyboard to the next part of the window, such as from the search
  * field to the actions at the bottom. Parts say so with `data-part`. */
 export function movePart(step: 1 | -1): boolean {

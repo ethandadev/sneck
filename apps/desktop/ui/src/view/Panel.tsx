@@ -1,6 +1,13 @@
 import type { Generation } from "@sneck/contracts";
 import { ChevronRight, Search } from "lucide-react";
-import { type CSSProperties, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useKeys } from "../keys/desk";
 import { matches } from "../keys/press";
 import { ReachSign } from "../kit/Bar";
@@ -10,7 +17,7 @@ import { Rows, type RowsHandle } from "../kit/Rows";
 import { PictureView } from "./Pictures";
 import { SETTLE_MS, type ViewModel } from "./model";
 import { effectOf, useView } from "./tools";
-import { type NodeOf, type PanelLine, panelLines } from "./tree";
+import { type NodeOf, type Nodes, type PanelLine, panelLines } from "./tree";
 
 type Entry = NodeOf<"panel-action"> | NodeOf<"panel-menu">;
 
@@ -28,7 +35,9 @@ export function Panel({
   onClose: () => void;
 }) {
   const { model } = useView();
-  const [path, setPath] = useState<number[]>(startIn ? [startIn.id] : []);
+  const [path, setPath] = useState(() => (startIn ? menusTo(model.nodes, panel, startIn.id) : []));
+  // Each menu tells its owner once that it is on the screen.
+  const opened = useRef(new Set(startIn && [startIn.id]));
   const [text, setText] = useState("");
   const [chosen, setChosen] = useState<number>();
   const [moved, setMoved] = useState(0);
@@ -51,7 +60,7 @@ export function Panel({
   const entries = lines.flatMap((line) => (line.kind === "entry" ? [line.node] : []));
   const active =
     entries.find((entry) => entry.id === chosen) ??
-    entries.find((entry) => entry.kind === "panel-action" && entry.selected) ??
+    entries.find((entry) => entry.selected) ??
     entries[0];
   const at = lines.findIndex((line) => line.kind === "entry" && line.node === active);
 
@@ -74,18 +83,41 @@ export function Panel({
   };
   const isSettled = () => isAnswered && performance.now() - movedAt.current >= SETTLE_MS;
 
-  const enter = (next: NodeOf<"panel-menu">) => {
-    setPath([...path, next.id]);
-    setText("");
-    choose(undefined);
+  const tell = (next: Entry | undefined) => {
+    if (next?.kind !== "panel-menu" || opened.current.has(next.id)) return;
+    opened.current.add(next.id);
     openMenu(model, next);
+  };
+  // A menu that its owner filters would come back without what was typed, but
+  // still filtered by it.
+  const clear = () => {
+    if (text !== "" && parent.kind === "panel-menu" && parent.on_search) {
+      model.use(parent.on_search, { kind: "value", value: "" });
+    }
+    setText("");
+  };
+  const clearLast = useRef(clear);
+  useEffect(() => {
+    clearLast.current = clear;
+  });
+  useEffect(() => () => clearLast.current(), []);
+  const enter = (next: NodeOf<"panel-menu">) => {
+    // Its keys work from every other menu as well.
+    setPath(menusTo(model.nodes, panel, next.id));
+    clear();
+    choose(undefined);
+    opened.current.delete(next.id);
+    tell(next);
   };
   const back = () => {
     if (path.length === 0) onClose();
     else {
       setPath(path.slice(0, -1));
       choose(path.at(-1));
-      setText("");
+      clear();
+      // Keys can lead straight into a menu inside of this one.
+      const around = model.nodes.get(path.at(-2) ?? -1);
+      if (around?.kind === "panel-menu") tell(around);
     }
   };
   const run = (entry: Entry | undefined) => {
@@ -250,6 +282,17 @@ function EntryRow({ entry, selected }: { entry: Entry; selected: boolean }) {
       )}
     </span>
   );
+}
+
+/** The menus from a panel down to this one, which is the last of them. */
+function menusTo(nodes: Nodes, parent: Parameters<typeof panelLines>[1], id: number): number[] {
+  for (const line of panelLines(nodes, parent)) {
+    if (line.kind !== "entry" || line.node.kind !== "panel-menu") continue;
+    if (line.node.id === id) return [id];
+    const rest = menusTo(nodes, line.node, id);
+    if (rest.length > 0) return [line.node.id, ...rest];
+  }
+  return [];
 }
 
 /** Tells the owner of a menu that it opened, so that it can fill it now. */
