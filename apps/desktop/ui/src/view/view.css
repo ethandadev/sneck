@@ -546,6 +546,11 @@
   height: auto;
 }
 
+/* It starts where the text does. */
+.markdown .picture-large > .picture-image {
+  object-position: top left;
+}
+
 .markdown .picture-large:is([data-sized="width"], [data-sized="both"]) {
   width: var(--picture-width);
 }

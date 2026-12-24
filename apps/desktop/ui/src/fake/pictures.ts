@@ -40,12 +40,6 @@ const doors = {
     "iVBORw0KGgoAAAANSUhEUgAAADAAAAAkAgMAAACyK1GZAAAACVBMVEX/1lyGuMgWJi6yLzoDAAAALUlEQVR42mNc" +
     "xYAATAwUclgYGBgYVjMwMIRSwzQ6c/4fwCXD6DAIXc0YiksGAI9PBEjnJxjFAAAAAElFTkSuQmCC",
   ],
-  flat: [
-    "image/png",
-    "iVBORw0KGgoAAAANSUhEUgAAADAAAAAkCAYAAADPRbkKAAAATklEQVR42u3WyQkAIAwAQSP233L8+hU8YbYAdQhC" +
-    "SpGkm8WCM/LmG+rvEwAAAAAAAAAAADi7/YYJDLXD96U/AAAAAAAAAPBQsWM/MYGJOti+Az3nN6f2AAAAAElFTkSu" +
-    "QmCC",
-  ],
 } as const satisfies { [name: string]: readonly [PictureType, string] };
 
 export function door(name: keyof typeof doors): PictureSource {
