@@ -2,9 +2,9 @@
 
 use sneck_contracts::action::Outcome;
 use sneck_contracts::action::{
-    ActionHandlers, ActionKind, ActionSpec, AiUse, FieldKind, FillFrom, Group, LauncherWindow,
-    LinkKind, OfInput, OperationSpec, Reach, ReadSource, Risk, SendsHost, SendsTo, State, ViewKind,
-    calculate,
+    ActionHandlers, ActionKind, ActionSpec, AiUse, FieldKind, FillFrom, Group, InputField,
+    LauncherWindow, LinkKind, OfInput, OperationSpec, Reach, ReadSource, Risk, SendsHost, SendsTo,
+    State, ViewKind, calculate,
 };
 use sneck_contracts::names::{ActionId, FieldName, HostName};
 use sneck_contracts::system::{PerSystem, System};
@@ -377,7 +377,7 @@ fn operations_that_vanish_or_appear() {
     });
     // Enter would reset it.
     finds(
-        "52 start-a-stopwatch: its operations have another order",
+        "52 start-a-stopwatch: its lines have another order",
         |all| {
             all.action(52).operations.rotate_right(2);
         },
@@ -416,6 +416,7 @@ fn rights() {
         (68, "read", |it| it.permissions[0].optional = true),
         (47, "merge", |it| _ = it.output.values.pop()),
         (69, "generate", |it| it.output.secret = false),
+        (47, "merge", |it| it.timeout_ms = 1000),
     ];
     for (number, id, change) in changes {
         finds(&format!("only operations.txt has \"{id}"), |all| {
@@ -438,6 +439,100 @@ fn rights() {
             inputs: vec![of_input],
         }];
     });
+}
+
+/// A form that takes something else, or that says something else about it.
+#[test]
+fn what_an_operation_takes() {
+    type Change = fn(&mut InputField);
+    let changes: &[(u16, &str, &str, Change)] = &[
+        // Nobody could say "mute" or "35%" any more.
+        (30, "set", "volume", |it| {
+            it.accepts = FieldKind::Integer { min: 0, max: 100 };
+        }),
+        (62, "convert", "amount", |it| {
+            it.accepts = FieldKind::Decimal;
+        }),
+        (57, "undo-add", "ids", |it| it.accepts = short_text()),
+        (54, "snooze", "minutes", |it| {
+            it.accepts = FieldKind::Integer { min: 1, max: 60 };
+        }),
+        (23, "look-up", "query", |it| it.accepts = short_text()),
+        (55, "convert", "to", |it| {
+            it.accepts = FieldKind::Texts { most: 1 };
+        }),
+        (41, "create", "folder", |it| {
+            it.accepts = FieldKind::Files {
+                folders: false,
+                most: 1,
+            };
+        }),
+        (25, "convert", "to", |it| {
+            let FieldKind::Choice { options } = &mut it.accepts else {
+                panic!("it is a choice");
+            };
+            options.pop();
+        }),
+        (55, "convert", "to", |it| it.optional = false),
+        (57, "add", "one_per_line", |it| {
+            it.default = Some(true.into());
+        }),
+        (67, "pick", "format", |it| {
+            it.optional = false;
+            it.default = Some("hex".into());
+        }),
+        (35, "force-quit", "app", |it| {
+            it.about = Some("The name of an app that is open".to_owned());
+        }),
+        (61, "convert", "to", |it| it.label = "From".to_owned()),
+    ];
+    for (number, id, name, change) in changes {
+        finds(
+            &format!("only operations.txt has \"{id} takes {name} "),
+            |all| {
+                let mut fields = operation(all, *number, id).input.iter_mut();
+                change(fields.find(|field| field.name.as_str() == *name).unwrap());
+            },
+        );
+    }
+    finds("only operations.txt has \"rename-item takes item ", |all| {
+        let input = &mut operation(all, 74, "rename-item").input;
+        input.retain(|field| field.name.as_str() != "item");
+    });
+    finds(
+        "21 check-color-contrast: its lines have another order",
+        |all| {
+            operation(all, 21, "check").input.swap(1, 2);
+        },
+    );
+}
+
+fn short_text() -> FieldKind {
+    FieldKind::Text {
+        lines: false,
+        longest: 100,
+    }
+}
+
+#[test]
+fn what_the_bar_and_the_ai_say() {
+    finds(
+        "only operations.txt has \"27 lock-the-screen: none",
+        |all| {
+            all.action(27).enter = same("Sleep");
+        },
+    );
+    for (number, id, text) in [
+        (31, "restart", "Asks the open apps to close and logs out."),
+        (33, "empty", "Shows what is in the Trash."),
+    ] {
+        finds(
+            &format!("only operations.txt has \"{id} tells the AI "),
+            |all| {
+                operation(all, number, id).ai_description = Some(text.to_owned());
+            },
+        );
+    }
 }
 
 #[test]
