@@ -8,7 +8,7 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSArray, NSData, NSString};
 
-use crate::keeper::{self, Refused};
+use crate::keeper::{self, Refused, Replaced};
 
 /// Clipboard managers leave out entries with these types (nspasteboard.org).
 const SKIP: [&str; 3] = [
@@ -37,34 +37,42 @@ pub fn access() -> &'static str {
     }
 }
 
-fn put(items: &[Retained<NSPasteboardItem>]) -> bool {
-    let clipboard = NSPasteboard::generalPasteboard();
-    clipboard.clearContents();
-    if items.is_empty() {
-        return true;
+/// Replaces everything on the clipboard if it is still in this state. With `stays`,
+/// the new content is not offered to other devices of the owner.
+fn replace(items: &[Retained<NSPasteboardItem>], stays: bool, state: i64) -> Replaced {
+    if changes() != state {
+        return Replaced::Newer;
     }
+    let clipboard = NSPasteboard::generalPasteboard();
+    let emptied = if stays {
+        clipboard.prepareForNewContentsWithOptions(NSPasteboardContentsOptions::CurrentHostOnly)
+    } else {
+        clipboard.clearContents()
+    };
     let items: Vec<_> = items
         .iter()
         .map(|item| ProtocolObject::<dyn NSPasteboardWriting>::from_ref(&**item))
         .collect();
-    clipboard.writeObjects(&NSArray::from_slice(&items))
+    if items.is_empty() || clipboard.writeObjects(&NSArray::from_slice(&items)) {
+        Replaced::Yes(changes())
+    } else {
+        Replaced::Failed(emptied as i64)
+    }
 }
 
 /// Writes test text that stays on this Mac and out of clipboard histories.
-/// Returns the new number of changes.
-pub fn write_test(text: &str) -> Option<i64> {
+pub fn write_test(text: &str, state: i64) -> Replaced {
     let item = NSPasteboardItem::new();
     // SAFETY: a constant of the system.
     item.setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString });
     for kind in SKIP.into_iter().chain([OURS]) {
         item.setString_forType(&NSString::from_str(""), &NSString::from_str(kind));
     }
-    let clipboard = NSPasteboard::generalPasteboard();
-    clipboard.prepareForNewContentsWithOptions(NSPasteboardContentsOptions::CurrentHostOnly);
-    let item = ProtocolObject::<dyn NSPasteboardWriting>::from_ref(&*item);
-    clipboard
-        .writeObjects(&NSArray::from_slice(&[item]))
-        .then(changes)
+    match replace(&[item], true, state) {
+        // Somebody else was faster than the look at the new state.
+        Replaced::Yes(_) if !is_ours() => Replaced::Newer,
+        replaced => replaced,
+    }
 }
 
 /// Writes text the owner asked for, such as the result.
@@ -72,7 +80,14 @@ pub fn write(text: &str) -> bool {
     let item = NSPasteboardItem::new();
     // SAFETY: a constant of the system.
     item.setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString });
-    put(&[item])
+    let replaced = replace(&[item], false, changes());
+    matches!(replaced, Replaced::Yes(_))
+}
+
+fn is_ours() -> bool {
+    NSPasteboard::generalPasteboard()
+        .types()
+        .is_some_and(|types| types.iter().any(|kind| kind.to_string() == OURS))
 }
 
 pub fn read() -> Option<String> {
@@ -93,8 +108,8 @@ impl crate::borrowed::Board for Board {
         changes()
     }
 
-    fn write_test(&mut self, text: &str) -> Option<i64> {
-        write_test(text)
+    fn write_test(&mut self, text: &str, state: i64) -> Replaced {
+        write_test(text, state)
     }
 
     fn read(&mut self) -> Option<String> {
@@ -160,16 +175,14 @@ impl keeper::Clipboard for Kept {
     }
 
     fn is_ours(&mut self) -> bool {
-        NSPasteboard::generalPasteboard()
-            .types()
-            .is_some_and(|types| types.iter().any(|kind| kind.to_string() == OURS))
+        is_ours()
     }
 
     fn release_keys(&mut self) {
         super::keys::release();
     }
 
-    fn put_back(&mut self) -> bool {
+    fn put_back(&mut self, state: i64) -> Replaced {
         let items: Vec<_> = self
             .0
             .iter()
@@ -181,6 +194,6 @@ impl keeper::Clipboard for Kept {
                 item
             })
             .collect();
-        put(&items)
+        replace(&items, false, state)
     }
 }

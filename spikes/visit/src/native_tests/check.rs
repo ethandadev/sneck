@@ -62,7 +62,10 @@ fn keep_and_restore() -> Outcome {
     let written = clipboard::write(BEFORE);
     let mut test_text = false;
     let put_back = Borrowed::new(Board, Keeper::start).is_ok_and(|mut borrowed| {
-        test_text = borrowed.write("sneck").is_ok() && holds("sneck");
+        // The second text goes only over a clipboard that still is as the first left it.
+        test_text = ["one", "two"]
+            .iter()
+            .all(|text| borrowed.write(text).is_ok() && holds(text));
         matches!(borrowed.give_back(nobody), GivenBack::PutBack { .. }) && holds(BEFORE)
     });
     // The app ends right after another app has copied something for a test.

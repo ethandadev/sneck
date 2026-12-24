@@ -7,7 +7,7 @@
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use crate::keeper::{Keeper, Refused, Restored};
+use crate::keeper::{Keeper, Refused, Replaced, Restored};
 use crate::outcome::Outcome;
 
 /// How long an app may take to copy something after the keys were pressed.
@@ -22,8 +22,8 @@ const TRIES: u32 = 5;
 pub trait Board {
     /// Counts up whenever anybody changes the clipboard.
     fn changes(&mut self) -> i64;
-    /// Writes a text with our mark and returns the new number of changes.
-    fn write_test(&mut self, text: &str) -> Option<i64>;
+    /// Writes a text with our mark if the clipboard is still in this state.
+    fn write_test(&mut self, text: &str, state: i64) -> Replaced;
     fn read(&mut self) -> Option<String>;
 }
 
@@ -133,10 +133,12 @@ impl<B: Board> Borrowed<B> {
         if self.is_known() {
             return Ok(());
         }
+        let now = self.board.changes();
         if self.late && !ask(Question::IsItYours) {
             self.late = false;
-            self.known = self.board.changes();
-            return self.write("").map(drop).map_err(|_| Refused::Busy);
+            // The answer was about what was there before the question.
+            self.known = now;
+            return self.write("").map_err(|_| Refused::Busy);
         }
         // The old keeper ends only when the new one has the content.
         let keeper = (self.start)()?;
@@ -157,18 +159,25 @@ impl<B: Board> Borrowed<B> {
         self.mark(text)
     }
 
-    /// Writes with our mark. The keeper knows already that a change comes. If it
-    /// fails, the keeper goes on treating everything there as ours.
+    /// Writes with our mark over what we know about. The keeper knows already that a
+    /// change comes. If it fails, the keeper goes on treating everything there as ours.
     fn mark(&mut self, text: &str) -> Result<(), Blocked> {
         for _ in 0..TRIES {
-            if let Some(changes) = self.board.write_test(text) {
-                self.known = changes;
-                self.keeper.marked();
-                return Ok(());
+            match self.board.write_test(text, self.known) {
+                Replaced::Yes(now) => {
+                    self.known = now;
+                    self.keeper.marked();
+                    return Ok(());
+                }
+                Replaced::Newer => {
+                    // It has no mark, so the keeper leaves it alone from now on.
+                    self.keeper.marked();
+                    return Err(Blocked::Newer);
+                }
+                Replaced::Failed(now) => self.known = now,
             }
             sleep(STEP);
         }
-        self.known = self.board.changes();
         Err(Blocked::Busy)
     }
 
@@ -200,11 +209,12 @@ impl<B: Board> Borrowed<B> {
         }
         // An app does what it is asked in order, so an earlier copy cannot come anymore.
         self.late = false;
+        self.known = last.0;
         let text = self.board.read();
-        if self.mark("").is_err() {
-            return Copied::Blocked(Blocked::Busy);
+        match self.mark("") {
+            Ok(()) => text.map_or(Copied::Unreadable, Copied::Text),
+            Err(why) => Copied::Blocked(why),
         }
-        text.map_or(Copied::Unreadable, Copied::Text)
     }
 
     pub fn give_back(mut self, ask: &mut dyn FnMut(Question) -> bool) -> GivenBack {
@@ -256,6 +266,8 @@ mod tests {
         changes: i64,
         /// How many of the next writes fail. As on Windows, they empty the clipboard.
         failures: u32,
+        /// What the owner copies right after the next write that fails.
+        copied_then: Option<String>,
         denied: bool,
     }
 
@@ -272,17 +284,39 @@ mod tests {
 
         /// The owner, or an app, copies something.
         fn copy(&self, content: &str) {
-            self.put(content, false);
-        }
-
-        fn put(&self, content: &str, marked: bool) -> bool {
             let mut state = self.0.lock().unwrap();
             state.changes += 1;
+            state.content = content.to_owned();
+            state.marked = false;
+        }
+
+        fn replace(&self, content: &str, marked: bool, known: i64) -> Replaced {
+            let mut state = self.0.lock().unwrap();
+            if state.changes != known {
+                return Replaced::Newer;
+            }
+            state.changes += 1;
+            let now = state.changes;
             let fails = state.failures > 0;
             state.failures = state.failures.saturating_sub(1);
             state.content = if fails { "" } else { content }.to_owned();
             state.marked = marked && !fails;
-            !fails
+            if !fails {
+                return Replaced::Yes(now);
+            }
+            let newer = state.copied_then.take();
+            drop(state);
+            if let Some(newer) = newer {
+                self.copy(&newer);
+            }
+            Replaced::Failed(now)
+        }
+
+        /// The owner copies something while the clipboard cannot be written.
+        fn fail_until_the_owner_copies(&self, content: &str) {
+            let mut state = self.0.lock().unwrap();
+            state.failures = 1;
+            state.copied_then = Some(content.to_owned());
         }
 
         fn fail(&self, times: u32) {
@@ -335,8 +369,8 @@ mod tests {
             Self::changes(self)
         }
 
-        fn write_test(&mut self, text: &str) -> Option<i64> {
-            self.put(text, true).then(|| Self::changes(self))
+        fn write_test(&mut self, text: &str, state: i64) -> Replaced {
+            self.replace(text, true, state)
         }
 
         fn read(&mut self) -> Option<String> {
@@ -371,8 +405,8 @@ mod tests {
             self.shared.0.lock().unwrap().marked
         }
 
-        fn put_back(&mut self) -> bool {
-            self.shared.put(&self.kept, false)
+        fn put_back(&mut self, state: i64) -> Replaced {
+            self.shared.replace(&self.kept, false, state)
         }
 
         fn release_keys(&mut self) {}
@@ -427,6 +461,23 @@ mod tests {
         assert_eq!(copied, Copied::Blocked(Blocked::Newer));
         assert_eq!(borrowed.give_back(&mut nobody), GivenBack::Newer);
         assert_eq!(shared.content(), "copied during the run");
+    }
+
+    #[test]
+    fn what_the_owner_copies_between_two_tries_of_a_write_stays() {
+        let shared = Shared::holding("before");
+        let mut borrowed = shared.borrow();
+        shared.fail_until_the_owner_copies("copied meanwhile");
+        assert_eq!(borrowed.write("one"), Err(Blocked::Newer));
+        assert_eq!(borrowed.give_back(&mut nobody), GivenBack::Newer);
+        assert_eq!(shared.content(), "copied meanwhile");
+
+        let shared = Shared::holding("before");
+        let mut borrowed = shared.borrow();
+        borrowed.write("one").unwrap();
+        shared.fail_until_the_owner_copies("copied meanwhile");
+        assert_eq!(borrowed.give_back(&mut nobody), GivenBack::Newer);
+        assert_eq!(shared.content(), "copied meanwhile");
     }
 
     #[test]
@@ -494,6 +545,35 @@ mod tests {
             assert_eq!(borrowed.give_back(&mut nobody), PUT_BACK);
             assert_eq!(shared.content(), content);
         }
+    }
+
+    #[test]
+    fn what_the_owner_copies_during_the_question_stays() {
+        let shared = Shared::holding("before");
+        let mut borrowed = shared.borrow();
+        assert_eq!(borrowed.copy(SHORT, || {}), Copied::Nothing);
+        shared.copy("late");
+        let given = borrowed.give_back(&mut |_| {
+            shared.copy("copied during the question");
+            false
+        });
+        assert_eq!(given, GivenBack::Newer);
+        assert_eq!(shared.content(), "copied during the question");
+
+        let shared = Shared::holding("before");
+        let mut borrowed = shared.borrow();
+        assert_eq!(borrowed.copy(SHORT, || {}), Copied::Nothing);
+        shared.copy("late");
+        let caught_up = borrowed.catch_up(&mut |_| {
+            shared.copy("copied during the question");
+            false
+        });
+        assert_eq!(caught_up, Err(Refused::Busy));
+        assert_eq!(shared.content(), "copied during the question");
+        borrowed.catch_up(&mut nobody).unwrap();
+        borrowed.write("one").unwrap();
+        assert_eq!(borrowed.give_back(&mut nobody), PUT_BACK);
+        assert_eq!(shared.content(), "copied during the question");
     }
 
     #[test]

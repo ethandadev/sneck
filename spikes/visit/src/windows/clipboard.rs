@@ -20,7 +20,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, w};
 
-use crate::keeper::{self, Refused};
+use crate::keeper::{self, Refused, Replaced};
 
 const TEXT: u32 = 13;
 const BITMAP: u32 = 2;
@@ -127,19 +127,28 @@ fn wide(text: &str) -> Vec<u8> {
         .collect()
 }
 
-fn write_with(text: &str, marks: &[(PCWSTR, &[u8])]) -> bool {
-    let Some(_open) = Open::new() else {
-        return false;
+/// Replaces everything on the clipboard if it is still in this state. `put` adds the
+/// new content.
+fn replace(state: i64, put: impl FnOnce() -> bool) -> Replaced {
+    let Some(open) = Open::new() else {
+        return Replaced::Failed(state);
     };
+    // Nobody else can change it from here on.
+    if changes() != state {
+        return Replaced::Newer;
+    }
     // SAFETY: the clipboard is open.
-    unsafe { EmptyClipboard() }.is_ok()
-        && marks.iter().all(|(name, bytes)| put(format(*name), bytes))
-        && put(TEXT, &wide(text))
+    let done = unsafe { EmptyClipboard() }.is_ok() && put();
+    drop(open);
+    if done {
+        Replaced::Yes(changes())
+    } else {
+        Replaced::Failed(changes())
+    }
 }
 
 /// Writes test text that stays out of clipboard histories and off other devices.
-/// Returns the new number of changes.
-pub fn write_test(text: &str) -> Option<i64> {
+pub fn write_test(text: &str, state: i64) -> Replaced {
     let no = 0_u32.to_le_bytes();
     let marks: [(PCWSTR, &[u8]); 4] = [
         (w!("ExcludeClipboardContentFromMonitorProcessing"), &[1]),
@@ -147,12 +156,25 @@ pub fn write_test(text: &str) -> Option<i64> {
         (w!("CanUploadToCloudClipboard"), &no),
         (OURS, &[1]),
     ];
-    write_with(text, &marks).then(changes)
+    let replaced = replace(state, || {
+        marks.iter().all(|(name, bytes)| put(format(*name), bytes)) && put(TEXT, &wide(text))
+    });
+    match replaced {
+        // Somebody else was faster than the look at the new state.
+        Replaced::Yes(_) if !is_ours() => Replaced::Newer,
+        replaced => replaced,
+    }
 }
 
 /// Writes text the owner asked for, such as the result.
 pub fn write(text: &str) -> bool {
-    write_with(text, &[])
+    let replaced = replace(changes(), || put(TEXT, &wide(text)));
+    matches!(replaced, Replaced::Yes(_))
+}
+
+fn is_ours() -> bool {
+    // SAFETY: any format number is allowed.
+    unsafe { IsClipboardFormatAvailable(format(OURS)) }.is_ok()
 }
 
 /// Reads one format that is kept in plain memory.
@@ -199,8 +221,8 @@ impl crate::borrowed::Board for Board {
         changes()
     }
 
-    fn write_test(&mut self, text: &str) -> Option<i64> {
-        write_test(text)
+    fn write_test(&mut self, text: &str, state: i64) -> Replaced {
+        write_test(text, state)
     }
 
     fn read(&mut self) -> Option<String> {
@@ -278,26 +300,20 @@ impl keeper::Clipboard for Kept {
     }
 
     fn is_ours(&mut self) -> bool {
-        // SAFETY: any format number is allowed.
-        unsafe { IsClipboardFormatAvailable(format(OURS)) }.is_ok()
+        is_ours()
     }
 
-    fn put_back(&mut self) -> bool {
-        let Some(_open) = Open::new() else {
-            return false;
-        };
-        // SAFETY: the clipboard is open.
-        if unsafe { EmptyClipboard() }.is_err() {
-            return false;
-        }
-        let mut all = true;
-        for (format, data) in &self.0 {
-            all &= match data {
-                Data::Bytes(bytes) => put(*format, bytes),
-                Data::Metafile(bytes) => put_metafile(bytes),
-            };
-        }
-        all
+    fn put_back(&mut self, state: i64) -> Replaced {
+        replace(state, || {
+            let mut all = true;
+            for (format, data) in &self.0 {
+                all &= match data {
+                    Data::Bytes(bytes) => put(*format, bytes),
+                    Data::Metafile(bytes) => put_metafile(bytes),
+                };
+            }
+            all
+        })
     }
 }
 
