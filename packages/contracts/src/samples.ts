@@ -1057,6 +1057,8 @@ export const interfaceNotices: Notices<sneck.InterfaceNotices> = {
     {
       "look": {
         "clock_24": true,
+        "less_transparency": false,
+        "material": "solid",
         "more_contrast": false,
         "reduced_motion": false,
         "scheduled": true,
@@ -1068,6 +1070,8 @@ export const interfaceNotices: Notices<sneck.InterfaceNotices> = {
     {
       "look": {
         "clock_24": true,
+        "less_transparency": false,
+        "material": "solid",
         "more_contrast": false,
         "reduced_motion": false,
         "scheduled": true,

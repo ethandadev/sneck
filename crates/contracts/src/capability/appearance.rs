@@ -3,8 +3,10 @@ use ts_rs::TS;
 
 use super::{Answer, Later, unsupported, unsupported_later};
 use crate::action::{Target, TargetKind};
+use crate::system::System;
 
-/// How the system looks right now.
+/// How the system looks right now, and what the windows of Sneck do about it. A
+/// window draws what stands here and never finds out by itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct Look {
     pub theme: Theme,
@@ -12,8 +14,40 @@ pub struct Look {
     pub scheduled: bool,
     pub reduced_motion: bool,
     pub more_contrast: bool,
+    /// "Reduce transparency" on a Mac. On Windows, "Transparency effects" is off.
+    pub less_transparency: bool,
     /// Times are written as `15:30` and not as `3:30 PM`.
     pub clock_24: bool,
+    /// What the windows of Sneck are made of. A platform always answers `solid`,
+    /// and `for_windows` decides.
+    pub material: Material,
+}
+
+impl Look {
+    /// The first macOS with glass.
+    const FIRST_GLASS: u32 = 26;
+
+    /// This look as a window gets it. `glass` is the setting `window.glass`. The
+    /// launcher asks again whenever the look or that setting changes, and nothing
+    /// else decides about glass.
+    pub fn for_windows(self, system: System, version: (u32, u32), glass: bool) -> Self {
+        let can = system == System::Macos && version.0 >= Self::FIRST_GLASS;
+        let material = if can && glass && !self.less_transparency {
+            Material::Glass
+        } else {
+            Material::Solid
+        };
+        Self { material, ..self }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum Material {
+    Solid,
+    /// The system draws its own glass behind the window, so the window leaves its
+    /// ground empty.
+    Glass,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]

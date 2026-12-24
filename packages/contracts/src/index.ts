@@ -509,6 +509,7 @@ export type Settings = {
   "terminal.app": string;
   "units.temperature": TemperatureChoice;
   "units.us-or-uk": UsOrUk;
+  "window.glass": boolean;
 };
 
 /**
@@ -1678,7 +1679,8 @@ why: string,
 still_working: boolean, } | { "state": "failed", problem: Problem, };
 
 /**
- * How the system looks right now.
+ * How the system looks right now, and what the windows of Sneck do about it. A
+ * window draws what stands here and never finds out by itself.
  */
 export type Look = { theme: Theme,
 /**
@@ -1686,9 +1688,18 @@ export type Look = { theme: Theme,
  */
 scheduled: boolean, reduced_motion: boolean, more_contrast: boolean,
 /**
+ * "Reduce transparency" on a Mac. On Windows, "Transparency effects" is off.
+ */
+less_transparency: boolean,
+/**
  * Times are written as `15:30` and not as `3:30 PM`.
  */
-clock_24: boolean, };
+clock_24: boolean,
+/**
+ * What the windows of Sneck are made of. A platform always answers `solid`,
+ * and `for_windows` decides.
+ */
+material: Material, };
 
 export type LookChanged = { look: Look, };
 
@@ -1724,6 +1735,8 @@ fallback?: PictureSource | null,
  * Colors a picture of one color.
  */
 tint?: Tint | null, shape: PictureShape, };
+
+export type Material = "solid" | "glass";
 
 /**
  * The short message is gone, because the person pressed a button on it, its

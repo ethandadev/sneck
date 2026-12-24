@@ -5,6 +5,7 @@
 mod approval;
 mod canonical;
 mod check;
+mod look;
 mod registry;
 mod settings;
 mod steps;

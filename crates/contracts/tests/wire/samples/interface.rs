@@ -8,7 +8,7 @@ use sneck_contracts::approval::{
     ApprovalCard, ApprovalChoice, ApprovalQuestion, EarlierStep, StepEnd,
 };
 use sneck_contracts::capability::{
-    AppInfo, Look, OverFullScreen, OverlayMotion, OverlayRequest, OverlaySize, Theme,
+    AppInfo, Look, Material, OverFullScreen, OverlayMotion, OverlayRequest, OverlaySize, Theme,
 };
 use sneck_contracts::message::Channel::Interface;
 use sneck_contracts::message::interface::approval::{
@@ -323,7 +323,9 @@ fn windows(samples: &mut Samples) {
         scheduled: true,
         reduced_motion: false,
         more_contrast: false,
+        less_transparency: false,
         clock_24: true,
+        material: Material::Solid,
     };
     samples.notice(
         Interface,
