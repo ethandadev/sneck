@@ -3798,8 +3798,6 @@ view = "form"
 reach = "here"
 platforms = ["macos", "windows"]
 
-# The time limit is a day, because a long text takes as long as it takes. The person can
-# stop it anytime.
 [[action.operations]]
 id = "speak"
 title = "Read it aloud"
@@ -4022,7 +4020,6 @@ view = "result"
 reach = "here"
 platforms = ["macos", "windows"]
 
-# The time limit leaves the person time to choose. Esc cancels.
 [[action.operations]]
 id = "pick"
 risk = "read"
@@ -4064,7 +4061,6 @@ view = "result"
 reach = "here"
 platforms = ["macos", "windows"]
 
-# The time limit leaves the person time to choose. Esc cancels.
 [[action.operations]]
 id = "read"
 risk = "read"
