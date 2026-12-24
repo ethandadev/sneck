@@ -396,6 +396,28 @@ test.describe("undo", () => {
   });
 });
 
+test("a theme is chosen with the keyboard and only a change is saved", async ({ browser }) => {
+  const { page } = await open(browser, "settings", "usual");
+  await page.keyboard.press("Tab");
+  while (!(await page.getByLabel("Theme").evaluate((one) => one === document.activeElement))) {
+    await page.keyboard.press("Tab");
+  }
+  for (const last of ["Escape", "Enter"]) {
+    await page.keyboard.press("Enter");
+    await page.keyboard.press(last);
+    await expect(page.locator(".popup")).toBeHidden();
+  }
+  expect(await sent(page, "settings.change")).toEqual([]);
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => sent(page, "settings.change")).toHaveLength(1);
+  expect((await sent(page, "settings.change"))[0]?.params).toMatchObject({ value: "dark" });
+  await expect(page.getByLabel("Theme")).toContainText("Dark");
+  await expect(page.getByLabel("Theme")).toBeFocused();
+});
+
 test.describe("motion", () => {
   /** What moves right now, apart from the sign of something that goes on. */
   const moving = (page: Page) =>

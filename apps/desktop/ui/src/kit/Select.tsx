@@ -95,7 +95,8 @@ export function Select({
     if (back !== button.current && onLeave) whenLeaving(onLeave);
   };
   const choose = (option: Option) => {
-    onChoose(option.value);
+    // Choosing what is chosen already changes nothing.
+    if (several || !value.includes(option.value)) onChoose(option.value);
     if (!several) close();
   };
   const go = (step: number) => {
