@@ -286,6 +286,32 @@ mod tests {
         }
     }
 
+    /// Nobody sees such a name before, so it says nothing else, and it never gives
+    /// a file another ending.
+    #[test]
+    fn a_name_for_a_moment_is_only_that() {
+        for (name, path, fits) in [
+            ("sneck-rename-1.txt", "/a/b.txt", true),
+            ("sneck-rename-1a-2B.txt", r"C:\a\b.txt", true),
+            ("sneck-rename-1.tar.gz", "/a/b.tar.gz", true),
+            ("sneck-rename-1.gz", "/a/b.tar.gz", true),
+            ("sneck-rename-1", "/a/b", true),
+            ("sneck-rename-1", "/a/b.txt", true),
+            ("sneck-rename-1.command", "/a/b.txt", false),
+            ("sneck-rename-1.TXT", "/a/b.txt", false),
+            ("sneck-rename-", "/a/b.txt", false),
+            ("sneck-rename-.txt", "/a/b.txt", false),
+            ("sneck-rename-invoice from Ada.txt", "/a/b.txt", false),
+            ("sneck-rename-\u{e4}.txt", "/a/b.txt", false),
+            ("sneck-rename-1:a.txt", "/a/b.txt", false),
+            ("Sneck-rename-1.txt", "/a/b.txt", false),
+            ("rename-1.txt", "/a/b.txt", false),
+            ("b.txt", "/a/b.txt", false),
+        ] {
+            assert_eq!(is_moment_name(name, path), fits, "{name} for {path}");
+        }
+    }
+
     #[test]
     fn a_target_says_where_a_link_leads_and_which_file_it_is() {
         let info = |id: &str, place: &str| FileInfo {

@@ -39,6 +39,19 @@ fn list(rows: impl IntoIterator<Item = Element>) -> View {
     Element::from(List::default()).children(rows).into()
 }
 
+fn alert(title: &str) -> Alert {
+    Alert {
+        title: title.to_owned(),
+        text: None,
+        picture: None,
+        yes: "Yes".to_owned(),
+        yes_is_danger: false,
+        no: "No".to_owned(),
+        can_remember: false,
+        on_answer: HandlerId::fixed("h1"),
+    }
+}
+
 fn menu() -> PanelMenu {
     PanelMenu {
         title: "More".to_owned(),
@@ -393,13 +406,7 @@ fn a_window_gets_only_the_pictures_of_its_view() {
         View {
             alert: Some(Alert {
                 picture: Some(file("/tmp/alert.png").into()),
-                title: "Sure?".to_owned(),
-                text: None,
-                yes: "Yes".to_owned(),
-                no: "No".to_owned(),
-                yes_is_danger: false,
-                can_remember: false,
-                on_answer: HandlerId::fixed("h1"),
+                ..alert("Sure?")
             }),
             ..View::from(list)
         }
@@ -526,7 +533,12 @@ fn any_view() -> impl Strategy<Value = View> {
     let page = Just(Element::from(Detail::default()).into());
     let full = prop::collection::vec(prop_oneof![any_row, section, empty], 0..6).prop_map(list);
     let view = prop_oneof![4 => full, 1 => page, 1 => Just(View::default())];
-    (view, state).prop_map(|(view, state)| View { state, ..view })
+    let alert = prop_oneof![Just(None), "[a-c]".prop_map(|title| Some(alert(&title)))];
+    (view, state, alert).prop_map(|(view, state, alert)| View {
+        state,
+        alert,
+        ..view
+    })
 }
 
 proptest! {
