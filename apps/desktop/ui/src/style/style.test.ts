@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { tokens } from "@sneck/contracts";
 import { describe, expect, test } from "vitest";
 import { ROW_HEIGHT } from "../kit/Rows";
-import { declarationsOf, problemsOf, scriptProblemsOf } from "./check";
+import { declarationsOf, leaveTwins, problemsOf, scriptProblemsOf } from "./check";
 import { contrast } from "./contrast";
 
 const root = join(import.meta.dirname, "..");
@@ -40,6 +40,10 @@ test("every used token exists and every own one is used", () => {
   expect(unused.filter((name) => !/-hue-|^--sneck-size-/.test(name))).toEqual([]);
 });
 
+test("no other token has a leave color", () => {
+  expect(leaveTwins(values)).toEqual([]);
+});
+
 test("the row height in the script is the one in the style", () => {
   expect(values.get("--sneck-window-row")).toBe(`${ROW_HEIGHT}px`);
 });
@@ -59,7 +63,7 @@ describe("style sheets", () => {
 });
 
 test.each(files.filter((name) => /\.tsx?$/.test(name) && !name.includes(".test.")))(
-  "%s has no colors of its own",
+  "%s has no colors and sizes of its own",
   (name) => {
     // The samples stand for pictures and links from somewhere else.
     if (name === "style/check.ts" || name.startsWith("fake/")) return;
@@ -80,6 +84,9 @@ describe("the check itself", () => {
     ["a layer", ".a { z-index: 5; }"],
     ["a weight", ".a { font-weight: 500; }"],
     ["a moving size", ".a { transition: width var(--sneck-motion-step); }"],
+    ["a moving size on its own", ".a { transition-property: opacity, height; }"],
+    ["a moving color", ".a { transition: background var(--sneck-motion-step); }"],
+    ["a size in an animation", "@keyframes a { to { width: var(--sneck-space-1); } }"],
     ["a gradient", ".a { background: linear-gradient(var(--sneck-ink), var(--sneck-text)); }"],
     ["a new token", ".a { --sneck-mine: 4; }"],
     ["a nested rule", ".a { .b { margin: 5px; } }"],
@@ -94,6 +101,28 @@ describe("the check itself", () => {
   test("finds the leave color on a class that does not leave", () => {
     expect(problemsOf(".a { color: var(--sneck-leave); }", { mayLeave: true })).toHaveLength(1);
     expect(problemsOf(".leave-a { color: var(--sneck-leave); }", { mayLeave: true })).toEqual([]);
+  });
+
+  test("finds a token that has a leave color under another name", () => {
+    const leave = ["--sneck-leave", "light-dark(#065d6d, #84dbe5)"] as const;
+    const twins = (value: string) => leaveTwins(new Map([leave, ["--sneck-other", value]]));
+    expect(twins("light-dark(#123456, #84DBE5)")).toEqual(["--sneck-other"]);
+    expect(twins("var(--sneck-leave)")).toEqual(["--sneck-other"]);
+    expect(twins("light-dark(#123456, #654321)")).toEqual([]);
+  });
+
+  test("finds a size and a time in a script", () => {
+    for (const source of [
+      "<b style={{ width: 73 }} />",
+      '<b style={{ marginTop: "5rem" }} />',
+      'box.style.top = "12px";',
+      'copy.style.transition = "opacity 80ms";',
+    ]) {
+      expect(scriptProblemsOf(source, false), source).toEqual(["a size or time in a script"]);
+    }
+    for (const source of ['style={{ "--at": place }}', "box.style.left = `${left}px`;"]) {
+      expect(scriptProblemsOf(source, false), source).toEqual([]);
+    }
   });
 
   test("finds a color and a leave class in a script", () => {

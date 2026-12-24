@@ -59,6 +59,27 @@ const percent = /(?<![\w.-])(-?\d*\.?\d+)%/g;
 const allowedPercents = new Set(["0", "-100", "100", "50", "40", "28", "90", "60", "25"]);
 const systemColors = /\b(?:Highlight|HighlightText|CanvasText|Canvas|ButtonText|LinkText)\b/;
 
+/** Only these two move without a new layout of the page. */
+const mayMove = new Set(["transform", "opacity", "none"]);
+
+/** The first word of each part of a list, such as the names of what moves. */
+function firstWords(list: string): string[] {
+  const parts = list.replace(/\((?:[^()]|\([^()]*\))*\)/g, "").split(",");
+  return parts.map((part) => part.trim().split(/\s/)[0] ?? "");
+}
+
+/** Tokens that have a leave color and another name. With one of them the color
+ * could stand anywhere, and no other check would notice. */
+export function leaveTwins(values: ReadonlyMap<string, string>): string[] {
+  const colorsIn = (value: string) => value.toLowerCase().match(/#[0-9a-f]{3,8}/g) ?? [];
+  const isLeave = (name: string) => name.startsWith("--sneck-leave");
+  const leaves = new Set([...values].flatMap(([name, value]) => (isLeave(name) ? colorsIn(value) : [])));
+  return [...values]
+    .filter(([name]) => !isLeave(name))
+    .filter(([, value]) => value.includes("--sneck-leave") || colorsIn(value).some((one) => leaves.has(one)))
+    .map(([name]) => name);
+}
+
 /** Everything in a style sheet that breaks the rules. */
 export function problemsOf(css: string, options: { mayLeave: boolean }): string[] {
   const problems: string[] = [];
@@ -80,10 +101,10 @@ export function problemsOf(css: string, options: { mayLeave: boolean }): string[
     if (property === "opacity" && value !== "0" && value !== "1") {
       say("a see-through text has another contrast than its token");
     }
-    if (/^(?:transition|animation)$/.test(property) && value !== "none") {
-      const moves = value.replace(/var\([^)]*\)|calc\([^)]*\)/g, "");
-      if (/\b(?:all|width|height|top|left|right|bottom|margin|padding)\b/.test(moves)) {
-        say("moves something other than transform and opacity");
+    if (/^transition(?:-property)?$/.test(property) || /@keyframes/.test(selector)) {
+      const moved = selector.includes("@keyframes") ? [property] : firstWords(value);
+      for (const name of moved) {
+        if (!mayMove.has(name)) say(`moves ${name} and not only transform and opacity`);
       }
     }
     if (/gradient\(|backdrop-filter|filter:\s*blur/.test(`${property}: ${value}`)) {
@@ -102,12 +123,17 @@ export function problemsOf(css: string, options: { mayLeave: boolean }): string[
   return problems;
 }
 
-/** What a script must not do: carry its own colors, or use the leave color
- * without the parts of the kit that say what leaves. */
+/** What a script must not do: carry its own colors, sizes or times, or use the
+ * leave color without the parts of the kit that say what leaves. */
 export function scriptProblemsOf(source: string, isLeaveFile: boolean): string[] {
   const text = source.replace(/\/\*[\s\S]*?\*\/|(?<!:)\/\/.*$/gm, "");
   const problems: string[] = [];
   if (/["'`]#[0-9a-f]{3,8}["'`]|\brgba?\(/i.test(text)) problems.push("a color in a script");
+  const styles = [...text.matchAll(/\bstyle=\{\{([^}]*)\}/g)].map(([, inner = ""]) => inner);
+  const isOwnSize = styles.some((inner) => /:\s*["'`]?-?\d*\.?\d/.test(inner));
+  if (isOwnSize || /["'`(\s]-?\d*\.?\d+(?:px|rem|em|vw|vh|ms)["'`)\s]/.test(text)) {
+    problems.push("a size or time in a script");
+  }
   if (/--sneck-leave/.test(text)) problems.push("the leave color in a script");
   if (!isLeaveFile && /["'` ]leave-(?!piece\b)[a-z]+/.test(text)) {
     problems.push("a leave class outside of Leave.tsx");

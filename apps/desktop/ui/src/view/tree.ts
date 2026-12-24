@@ -118,14 +118,6 @@ function isEntry(node: Node): node is NodeOf<"panel-action" | "panel-menu"> {
   return node.kind === "panel-action" || node.kind === "panel-menu";
 }
 
-/** All actions of a panel, also those in its menus, for their keys. */
-export function allActions(nodes: Nodes, panel: Node | undefined): NodeOf<"panel-action">[] {
-  return panelLines(nodes, panel).flatMap((line) => {
-    if (line.kind === "heading") return [];
-    return line.node.kind === "panel-action" ? [line.node] : allActions(nodes, line.node);
-  });
-}
-
 /** Every node of one page, from its root down. */
 export function* walk(nodes: Nodes, root: NodeId): Generator<Node> {
   const node = nodes.get(root);
