@@ -1,7 +1,7 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { scenes, type WindowName } from "../src/fake/scenes";
 import { problemsOn } from "./checks";
-import { open, shoot, themes } from "./open";
+import { open, shoot, test, themes } from "./open";
 
 // Every state of every window, as it is drawn on its own.
 for (const window of Object.keys(scenes) as WindowName[]) {

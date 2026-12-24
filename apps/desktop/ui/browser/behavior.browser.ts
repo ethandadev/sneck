@@ -1,6 +1,6 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { problemsOn } from "./checks";
-import { open, sent, settle, shoot } from "./open";
+import { open, sent, settle, shoot, test } from "./open";
 
 /** The name of what has the keyboard. */
 const focused = (page: Page) =>

@@ -1,8 +1,8 @@
-import { type CDPSession, expect, type Page, test } from "@playwright/test";
+import { type CDPSession, expect, type Page } from "@playwright/test";
 import { scenes, type WindowName } from "../src/fake/scenes";
 import { problemsOn } from "./checks";
 import { moments } from "./moments";
-import { open, settle, shoot, sizes, themes } from "./open";
+import { open, settle, shoot, sizes, test, themes } from "./open";
 
 const windows = Object.keys(scenes) as WindowName[];
 

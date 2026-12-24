@@ -1,7 +1,7 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { problemsOn } from "./checks";
 import { moments } from "./moments";
-import { open, settle, shoot, themes } from "./open";
+import { open, settle, shoot, test, themes } from "./open";
 
 // States that are only there after a key or a press.
 for (const [name, { window, scene, reach }] of Object.entries(moments)) {

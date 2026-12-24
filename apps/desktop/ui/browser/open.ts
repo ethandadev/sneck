@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { type Browser, expect, type Page } from "@playwright/test";
+import { type Browser, expect, type Page, test as base } from "@playwright/test";
 import type { WindowName } from "../src/fake/scenes";
 import type { FakeCore } from "../src/fake/core";
 
@@ -43,6 +43,18 @@ export interface Wish {
   forced?: boolean;
   system?: "macos" | "windows";
 }
+
+/** Closes the pages of each test after it. A few hundred open ones take all the
+ * memory of the machine. */
+export const test = base.extend<{ closesPages: void }>({
+  closesPages: [
+    async ({ browser }, use) => {
+      await use();
+      await Promise.all(browser.contexts().map((context) => context.close()));
+    },
+    { auto: true },
+  ],
+});
 
 /** A page with one state of one window, and a list of everything that the
  * browser complained about. */

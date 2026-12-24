@@ -1,6 +1,6 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { problemsOn } from "./checks";
-import { open } from "./open";
+import { open, test } from "./open";
 
 async function plant(page: Page, html: string): Promise<void> {
   await page.evaluate((content) => {
