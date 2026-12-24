@@ -352,6 +352,8 @@ mod tests {
         let (outcome, pastes, stop) = try_with(Pretend::with(1, Fault::OtherWindowOften));
         let expected = (Verdict::Fail, 1, Some(Stop::OtherWindow));
         assert_eq!((outcome.verdict, pastes, stop), expected);
+        let third = "left out, other window 3".to_owned();
+        assert!(outcome.facts().contains(&third));
     }
 
     #[test]
