@@ -114,6 +114,113 @@ fn sentence_case_lowers_names_and_acronyms() {
 }
 
 #[test]
+fn a_sentence_can_start_after_a_single_letter() {
+    let sentence = |text| change(text, CaseStyle::Sentence);
+    assert_eq!(
+        sentence("a. buy milk\nb. call ann"),
+        "A. Buy milk\nB. Call ann"
+    );
+    assert_eq!(
+        sentence("we need plan b. then we go home."),
+        "We need plan b. Then we go home."
+    );
+    assert_eq!(
+        sentence("take vitamin c. it helps"),
+        "Take vitamin c. It helps"
+    );
+}
+
+#[test]
+fn an_abbreviation_does_not_end_a_sentence() {
+    let sentence = |text| change(text, CaseStyle::Sentence);
+    for text in [
+        "Use one, e.g. this one",
+        "The u.s. economy",
+        "At 5 p.m. we wait",
+        "A ph.d. student",
+        "Das ist z. b. gut",
+        "И т. д. он",
+        "Apples, etc., and pears",
+        "Use one, e.g., this one",
+    ] {
+        assert_eq!(sentence(text), text);
+    }
+    assert_eq!(sentence("1.a. first"), "1.a. First");
+}
+
+#[test]
+fn a_greek_question_mark_ends_a_sentence() {
+    let text = "τι κάνεις; καλά είμαι";
+    let sentence = |language, text| change_in(language, text, CaseStyle::Sentence);
+    assert_eq!(sentence("el", text), "Τι κάνεις; Καλά είμαι");
+    assert_eq!(sentence("en", text), "Τι κάνεις; καλά είμαι");
+    assert_eq!(
+        sentence("en", "τι\u{37e} καλά"),
+        "Τι\u{37e} Καλά",
+        "this character is never a semicolon"
+    );
+    assert_eq!(sentence("hy", "բարև։ այո"), "Բարև։ Այո");
+}
+
+#[test]
+fn an_emoji_is_not_a_word() {
+    let text = "⚠️ warning: do not touch";
+    assert_eq!(
+        change(text, CaseStyle::Sentence),
+        "⚠️ Warning: do not touch"
+    );
+    assert_eq!(change(text, CaseStyle::Title), "⚠️ Warning: Do Not Touch");
+    assert_eq!(change(text, CaseStyle::Camel), "warningDoNotTouch");
+    assert_eq!(change(text, CaseStyle::Snake), "warning_do_not_touch");
+    assert_eq!(change(text, CaseStyle::Kebab), "warning-do-not-touch");
+    assert_eq!(change("MY ❤️ LIST\n❤️", CaseStyle::Snake), "my_list\n❤️");
+
+    for style in [CaseStyle::Kebab, CaseStyle::WebAddress] {
+        assert_eq!(change("ℹ️ note this", style), "note-this");
+        assert_eq!(change("1️⃣ first step", style), "1-first-step");
+    }
+    assert_eq!(
+        change("1️⃣ first step\nℹ️ note", CaseStyle::Sentence),
+        "1️⃣ First step\nℹ️ Note"
+    );
+}
+
+#[test]
+fn a_mark_that_nobody_sees_does_not_split_a_word() {
+    for unseen in ['\u{ad}', '\u{2060}', '\u{200c}', '\u{200d}', '\u{feff}'] {
+        let text = format!("co{unseen}operate now");
+        assert_eq!(
+            change(&text, CaseStyle::Title),
+            format!("Co{unseen}operate Now")
+        );
+        assert_eq!(change(&text, CaseStyle::Camel), "cooperateNow");
+        assert_eq!(change(&text, CaseStyle::Snake), "cooperate_now");
+        assert_eq!(change(&text, CaseStyle::Kebab), "cooperate-now");
+        assert_eq!(change(&text, CaseStyle::WebAddress), "cooperate-now");
+    }
+    assert_eq!(
+        change("don\u{ad}’\u{ad}t", CaseStyle::Title),
+        "Don\u{ad}’\u{ad}t"
+    );
+    assert_eq!(change("foo\u{200b}bar", CaseStyle::Snake), "foo_bar");
+    // In Persian the joiner is part of the spelling.
+    let persian = "می\u{200c}خواهم Go";
+    assert_eq!(change(persian, CaseStyle::Snake), "می\u{200c}خواهم_go");
+}
+
+#[test]
+fn a_sharp_s_among_capitals_is_a_capital() {
+    let text = "GROßE HAUPTSTRAßE 5";
+    let german = |style| change_in("de", text, style);
+    assert_eq!(german(CaseStyle::Snake), "große_hauptstraße_5");
+    assert_eq!(german(CaseStyle::Kebab), "große-hauptstraße-5");
+    assert_eq!(german(CaseStyle::Camel), "großeHauptstraße5");
+    assert_eq!(german(CaseStyle::Title), "Große Hauptstraße 5");
+    assert_eq!(change("weißBrot", CaseStyle::Snake), "weiß_brot");
+    assert_eq!(change("GROßStadt", CaseStyle::Snake), "groß_stadt");
+}
+
+#[test]
 fn splits_words_at_capitals() {
     let snake = |text| change(text, CaseStyle::Snake);
     assert_eq!(snake("vector4d"), "vector4d");
@@ -160,6 +267,16 @@ fn a_web_address_has_only_latin_letters_and_digits() {
 }
 
 #[test]
+fn a_web_address_does_not_depend_on_how_accents_are_stored() {
+    for (composed, address) in [("が ガ é", "ga-ga-e"), ("й ё", "i-io")] {
+        let separate: String = composed.nfd().collect();
+        assert_ne!(separate, composed);
+        assert_eq!(change(composed, CaseStyle::WebAddress), address);
+        assert_eq!(change(&separate, CaseStyle::WebAddress), address);
+    }
+}
+
+#[test]
 fn a_web_address_with_nothing_left_is_refused() {
     for text in ["!!!", "", "  \n ", "🎉"] {
         assert_eq!(
@@ -191,6 +308,7 @@ fn follows_the_language() {
             .to_string(),
         "“en_US” is not a language code. Use one like en or tr-TR."
     );
+    assert_eq!(change_in("es-ES_tradnl", "a", CaseStyle::Upper), "A");
 }
 
 #[test]
@@ -233,6 +351,36 @@ fn stops_when_asked_and_has_a_limit() {
     );
 }
 
+#[test]
+fn stops_inside_a_long_line() {
+    let words = "a b ".repeat(10_000);
+    let parts = "aB".repeat(10_000);
+    for style in [
+        CaseStyle::Title,
+        CaseStyle::Sentence,
+        CaseStyle::Camel,
+        CaseStyle::Snake,
+        CaseStyle::Kebab,
+        CaseStyle::WebAddress,
+    ] {
+        for text in [&words, &parts] {
+            if *text == parts && !matches!(style, CaseStyle::Camel | CaseStyle::Snake) {
+                continue;
+            }
+            let asked = Cell::new(0);
+            let stop = || {
+                asked.set(asked.get() + 1);
+                asked.get() == 3
+            };
+            assert_eq!(
+                change_case(text, style, "en", &stop),
+                Err(ChangeCaseError::Stopped)
+            );
+            assert_eq!(asked.get(), 3, "{style:?}");
+        }
+    }
+}
+
 const STYLES: [CaseStyle; 8] = [
     CaseStyle::Upper,
     CaseStyle::Lower,
@@ -249,6 +397,7 @@ fn many_lines() -> impl Strategy<Value = String> {
         any::<String>(),
         "[a-zA-Z0-9 _.'’\r\n-]{0,40}",
         "[aAßſıİΣσςǅŉﬁé\u{301}\u{307}数4. \n]{0,30}",
+        "[aBßو'‘1ℹ❤\u{301}\u{fe0f}\u{20e3}\u{ad}\u{200b}\u{200c}\u{200d}\u{feff}. ]{0,30}",
     ]
 }
 
