@@ -1,6 +1,7 @@
 //! One node of every kind, and the updates and events around them.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::slice;
 
 use sneck_contracts::capability::{KeyCombo, Modifier};
 use sneck_contracts::names::{ColorCode, CommandName, ExtensionId, HandlerId, ViewId};
@@ -404,7 +405,7 @@ fn what_each_kind_may_hold_limits_the_depth() {
         let mut next = BTreeMap::new();
         for way in &ways {
             for node in nodes() {
-                let longer = [&way[..], &[node.part.clone()]].concat();
+                let longer = [&way[..], slice::from_ref(&node.part)].concat();
                 if is_allowed(&longer) {
                     let menus = longer.iter().filter(is_menu).count();
                     let kind = serde_json::to_value(&node.part).unwrap()["kind"].to_string();
