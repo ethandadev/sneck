@@ -72,6 +72,16 @@ jobs:
           path: *cached
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
+      # GitHub turns transparency and motion off in the image of its Macs, which makes
+      # glass nearly solid. This is how they are on a new Mac.
+      - name: Turn transparency on
+        run: |
+          defaults write com.apple.universalaccess reduceTransparency -bool false
+          defaults write com.apple.universalaccess reduceMotion -bool false
+          killall universalaccessd || true
+          sleep 3
+          defaults read com.apple.universalaccess
+
       - name: Take the pictures
         timeout-minutes: 25
         run: '"$GLASS" --out "$PICTURES" --sharp'
