@@ -227,7 +227,7 @@ pub fn missed(system: System, miss: Miss, word_pasted: bool) -> String {
         return why.to_owned();
     }
     format!(
-        "{why} The test has already pasted a word that starts with sneck- into a document. Keep it if you go on there, and delete it otherwise."
+        "{why} If a document holds a word that starts with sneck-, go on there or delete the word."
     )
 }
 
@@ -240,7 +240,7 @@ fn why_missed(system: System, miss: Miss) -> &'static str {
             "The launcher appeared, but another window kept the keyboard. Press the hotkey again. If that happens twice, the test has failed."
         }
         Miss::NotBack => {
-            "The other window did not come back to the front after the launcher was hidden. Click into it and press the hotkey again. If that happens twice, the test has failed."
+            "The other window did not come back after the launcher was hidden. Click into it and press the hotkey again. If that happens twice, the test has failed."
         }
         Miss::KeyboardNotBack => {
             "The page came back, but its text field did not get the keyboard back. Click into it and press the hotkey again. If that happens twice, the test has failed."
