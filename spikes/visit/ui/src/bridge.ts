@@ -3,7 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 
-export type Verdict = "pass" | "fail" | "info" | "skipped" | "notRun";
+export type Verdict = "pass" | "fail" | "notProved" | "info" | "skipped" | "notRun";
 
 export interface Card {
   title: string;
@@ -19,7 +19,7 @@ export interface Card {
 export interface View {
   system: "macos" | "windows" | "other";
   build: string;
-  tests: { test: string; name: string; verdict: Verdict | null }[];
+  tests: { test: string; name: string; verdict: Verdict | null; tries: number }[];
   open: boolean;
   current: string | null;
   card: Card;

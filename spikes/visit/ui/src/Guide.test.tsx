@@ -1,5 +1,6 @@
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { emit } from "@tauri-apps/api/event";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test } from "vitest";
 
 import type { Card, View } from "./bridge";
@@ -23,8 +24,9 @@ const view: View = {
   system: "macos",
   build: "0.0.1",
   tests: [
-    { test: "programs", name: "Bundled programs", verdict: "pass" },
-    { test: "browser", name: "Paste, browser", verdict: null },
+    { test: "programs", name: "Bundled programs", verdict: "pass", tries: 1 },
+    { test: "browser", name: "Paste, browser", verdict: null, tries: 0 },
+    { test: "terminal", name: "Paste, terminal", verdict: "notProved", tries: 2 },
   ],
   open: true,
   current: "browser",
@@ -68,6 +70,7 @@ test("the list says in words how each test went and lets you choose one", async 
   const done = await screen.findByRole("button", { name: "Bundled programs, Passed" });
   const current = screen.getByRole("button", { name: "Paste, browser, Open" });
   expect(current.getAttribute("aria-current")).toBe("step");
+  screen.getByRole("button", { name: "Paste, terminal, Not proved, try 2" });
 
   fireEvent.click(done);
   expect(calls).toContainEqual(["answer", { answer: { test: "programs" } }]);
@@ -91,6 +94,28 @@ test("without a button the title has the focus", async () => {
   const title = await screen.findByRole("heading", { name: card.title });
   expect(document.activeElement).toBe(title);
   screen.getByText("18 of 50");
+});
+
+test("cleaning up on the last page keeps the focus on it", async () => {
+  const last = { title: "Copy the result into the chat", exact: "Sneck visit, build 0.0.1" };
+  open({ ...last, buttons: [{ press: "cleanUp", label: "Clean up" }] });
+  const cleanUp = await screen.findByRole("button", { name: "Clean up" });
+  cleanUp.focus();
+
+  const note: Card["note"] = { tone: "success", text: "Cleaned up." };
+  const cleaned = { ...view, card: { ...card, ...last, note, buttons: [] } };
+  await act(() => emit("view", cleaned));
+  await screen.findByText("Cleaned up.");
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Copy" }));
+});
+
+test("a page that only counts up leaves the focus where it is", async () => {
+  open({ progress: [18, 50] });
+  const skip = await screen.findByRole("button", { name: "Skip" });
+  skip.focus();
+  await act(() => emit("view", { ...view, card: { ...card, progress: [19, 50] } }));
+  await screen.findByText("19 of 50");
+  expect(document.activeElement).toBe(skip);
 });
 
 test("the result can be copied, and the page says that it was", async () => {

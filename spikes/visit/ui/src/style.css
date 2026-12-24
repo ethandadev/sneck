@@ -110,6 +110,7 @@ h1:focus-visible {
   color: var(--sneck-danger);
 }
 
+.test .notProved,
 .test .notRun {
   color: var(--sneck-warning);
 }
@@ -271,10 +272,7 @@ progress {
   }
 
   .buttons {
-    background: var(--sneck-ground-inside);
-    bottom: 0;
     padding: var(--sneck-space-3) var(--sneck-space-4);
-    position: sticky;
   }
 }
 

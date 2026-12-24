@@ -1,5 +1,6 @@
 import {
-  Check, CircleDashed, Copy, Info, type LucideIcon, SkipForward, TriangleAlert, X,
+  Check, CircleDashed, CircleQuestionMark, Copy, Info, type LucideIcon, SkipForward,
+  TriangleAlert, X,
 } from "lucide-react";
 import { type Ref, useEffect, useLayoutEffect, useRef, useState } from "react";
 
@@ -8,6 +9,7 @@ import { app, type Card, on, type Verdict, type View } from "./bridge";
 const verdicts: Record<Verdict, { icon: LucideIcon; word: string }> = {
   pass: { icon: Check, word: "Passed" },
   fail: { icon: X, word: "Failed" },
+  notProved: { icon: CircleQuestionMark, word: "Not proved" },
   info: { icon: Info, word: "Done" },
   skipped: { icon: SkipForward, word: "Skipped" },
   notRun: { icon: TriangleAlert, word: "Did not run" },
@@ -37,10 +39,11 @@ export function Guide() {
       <CardPage key={view.card.title} card={view.card} />
       <nav aria-label="Tests">
         <ul>
-          {view.tests.map(({ test, name, verdict }) => {
-            const { icon: Icon, word } = verdict
+          {view.tests.map(({ test, name, verdict, tries }) => {
+            const { icon: Icon, word: last } = verdict
               ? verdicts[verdict]
               : { icon: CircleDashed, word: "Open" };
+            const word = tries > 1 ? `${last}, try ${tries}` : last;
             return (
               <li key={test}>
                 <button
@@ -74,7 +77,14 @@ function CardPage({ card }: { card: Card }) {
   // that waits have no such button, so that a stray Enter answers and stops
   // nothing. The title gets the focus there, together with the page itself, so that
   // no key press is lost.
-  useLayoutEffect(() => (main.current ?? title.current)?.focus(), []);
+  //
+  // The last page keeps its title while its buttons go away. If the one that had the
+  // focus is gone, the page starts over with it.
+  const begin = () => (main.current ?? title.current)?.focus();
+  useLayoutEffect(begin, []);
+  useLayoutEffect(() => {
+    if (document.activeElement === document.body) begin();
+  }, [card]);
 
   const leads = !card.exact && goesOn.has(card.buttons[0]?.press ?? "");
   const Tone = card.note && tones[card.note.tone];

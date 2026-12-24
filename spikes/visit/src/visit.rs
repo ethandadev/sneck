@@ -16,6 +16,7 @@ pub fn run(mut desk: Desk) {
     let guide = window(&desk.app, GUIDE, "guide")
         .inner_size(832.0, 512.0)
         .min_inner_size(400.0, 320.0)
+        .zoom_hotkeys_enabled(true)
         .center()
         .build();
     if guide.is_err() {
