@@ -32,7 +32,7 @@ impl Look {
     /// else decides about glass.
     pub fn for_windows(self, system: System, version: (u32, u32), glass: bool) -> Self {
         let can = system == System::Macos && version.0 >= Self::FIRST_GLASS;
-        let material = if can && glass && !self.less_transparency {
+        let material = if can && glass && !self.less_transparency && !self.more_contrast {
             Material::Glass
         } else {
             Material::Solid

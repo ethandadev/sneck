@@ -141,7 +141,8 @@ pub const UNITS_US_OR_UK: Setting<UsOrUk> =
     Setting::new("units.us-or-uk", Shared, || UsOrUk::System);
 
 /// Glass behind the windows of Sneck. It has an effect only on macOS 26 or later,
-/// and only without "Reduce transparency". `Look::for_windows` decides.
+/// and only without "Reduce transparency" and without "Increase contrast".
+/// `Look::for_windows` decides.
 pub const WINDOW_GLASS: Setting<bool> = Setting::new("window.glass", ThisComputer, || true);
 
 /// The names are those of the choices in the actions.
