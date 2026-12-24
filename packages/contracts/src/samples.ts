@@ -1011,6 +1011,7 @@ export const interfaceNotices: Notices<sneck.InterfaceNotices> = {
   "window.look-changed": [
     {
       "look": {
+        "clock_24": true,
         "more_contrast": false,
         "reduced_motion": false,
         "scheduled": true,
@@ -1021,6 +1022,7 @@ export const interfaceNotices: Notices<sneck.InterfaceNotices> = {
   "window.shown": [
     {
       "look": {
+        "clock_24": true,
         "more_contrast": false,
         "reduced_motion": false,
         "scheduled": true,

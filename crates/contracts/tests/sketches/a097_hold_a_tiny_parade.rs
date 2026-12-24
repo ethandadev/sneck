@@ -86,6 +86,7 @@ impl Appearance for Calm {
             scheduled: false,
             reduced_motion: true,
             more_contrast: false,
+            clock_24: true,
         })
     }
 }

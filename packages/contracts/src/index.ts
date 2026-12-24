@@ -1643,7 +1643,11 @@ export type Look = { theme: Theme,
 /**
  * The theme follows a schedule, so it can switch back by itself.
  */
-scheduled: boolean, reduced_motion: boolean, more_contrast: boolean, };
+scheduled: boolean, reduced_motion: boolean, more_contrast: boolean,
+/**
+ * Times are written as `15:30` and not as `3:30 PM`.
+ */
+clock_24: boolean, };
 
 export type LookChanged = { look: Look, };
 

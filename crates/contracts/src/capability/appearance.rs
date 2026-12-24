@@ -12,6 +12,8 @@ pub struct Look {
     pub scheduled: bool,
     pub reduced_motion: bool,
     pub more_contrast: bool,
+    /// Times are written as `15:30` and not as `3:30 PM`.
+    pub clock_24: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]

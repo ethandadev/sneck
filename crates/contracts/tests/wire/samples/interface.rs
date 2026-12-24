@@ -308,6 +308,7 @@ fn windows(samples: &mut Samples) {
         scheduled: true,
         reduced_motion: false,
         more_contrast: false,
+        clock_24: true,
     };
     samples.notice(
         Interface,
