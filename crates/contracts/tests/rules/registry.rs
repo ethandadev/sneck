@@ -388,6 +388,23 @@ fn a_list_without_entries_is_nothing_given() {
     }
 }
 
+/// A form has one line for each entry, and a model writes a list.
+#[test]
+fn a_list_of_texts_is_tidy() {
+    let kind = "{ kind = \"text\", longest = 10 }";
+    let texts = "{ kind = \"texts\", most = 2 }";
+    let operation = entry(&ENTRY.replacen(kind, texts, 1)).operations.remove(0);
+    for given in [
+        Value::from(" Ada\n\n\tBob  \n"),
+        vec!["Ada", "Bob"].into(),
+        vec![" Ada", "", "\tBob  ", " "].into(),
+    ] {
+        let input = Input::default().with("word", given, InputSource::Assistant);
+        let accepted = operation.accept(input).unwrap();
+        assert_eq!(accepted.texts("word").unwrap(), ["Ada", "Bob"]);
+    }
+}
+
 /// `accept` puts a default in without a look at it.
 #[test]
 fn a_default_is_something() {
@@ -397,6 +414,8 @@ fn a_default_is_something() {
         ("{ kind = \"texts\", most = 2 }", "[]", false),
         ("{ kind = \"texts\", most = 2 }", "[\"\", \" \"]", false),
         ("{ kind = \"texts\", most = 2 }", "[\"Ada\"]", true),
+        ("{ kind = \"texts\", most = 2 }", "[\"Ada\", \"\"]", false),
+        ("{ kind = \"texts\", most = 2 }", "[\" Ada\"]", false),
         ("{ kind = \"files\", most = 2 }", "[]", false),
         ("{ kind = \"files\", most = 2 }", "[\"/tmp\"]", true),
         (
@@ -406,6 +425,7 @@ fn a_default_is_something() {
         ),
         ("{ kind = \"decimal\" }", "\"\"", false),
         ("{ kind = \"decimal\" }", "\"0.5\"", true),
+        ("{ kind = \"decimal\" }", "\" 0.5\"", false),
     ] {
         let accepts = format!("{accepts}\ndefault = {default}");
         let spec = entry(&ENTRY.replacen(kind, &accepts, 1));

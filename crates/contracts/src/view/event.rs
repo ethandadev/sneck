@@ -21,11 +21,11 @@ pub struct ViewEvent {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum EventValue {
-    /// A button or an action that submits nothing.
+    /// A button or an action that submits nothing and asks for no date.
     None,
     /// The new value of one field, the text of a search field, the key of the
-    /// selected item, or what a drawing reports. An empty text means no date and
-    /// no selected item.
+    /// selected item, the date of an action with `picks_date`, or what a drawing
+    /// reports. An empty text means no date and no selected item.
     Value { value: Value },
     /// Every field of a form by its name. An empty text means no date here too.
     Form { values: BTreeMap<String, Value> },

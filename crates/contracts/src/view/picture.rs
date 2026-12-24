@@ -3,7 +3,7 @@ use ts_rs::TS;
 
 use super::{ViewError, ViewOwner};
 use crate::capability::is_local_path;
-use crate::names::{AppId, ColorCode, ExtensionId};
+use crate::names::{AppId, ColorCode, Destination, ExtensionId};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(optional_fields = nullable)]
@@ -58,7 +58,7 @@ pub enum PictureSource {
         app: AppId,
     },
     /// The launcher fetches it. The interface never loads it by itself. Only for
-    /// extensions.
+    /// extensions, and only with an address that `Destination::of_link` knows.
     Web {
         url: String,
     },
@@ -126,7 +126,7 @@ impl PictureSource {
     ///
     /// Windows connects to a server as soon as it is asked for a file there, so
     /// drawing a row would be enough. `AppId` refuses such a path itself.
-    fn check(&self) -> Result<(), ViewError> {
+    pub(super) fn check(&self) -> Result<(), ViewError> {
         let is_well_placed = match self {
             Self::File { path } | Self::FileIcon { path } => is_local_path(path),
             // Joined to the folder of the extension, it stays in there.
@@ -136,6 +136,9 @@ impl PictureSource {
                     && !path.contains([':', '\0'])
                     && path.split(['/', '\\']).all(|part| part != "..")
             }
+            // More letters than in a link, because nobody reads this address. What
+            // follows the host cannot lead to another one.
+            Self::Web { url } => Destination::of_link(url).is_some(),
             Self::Data { base64, .. } => {
                 return match decoded_length(base64) {
                     Some(0..=LARGEST_PICTURE) => Ok(()),
@@ -244,8 +247,22 @@ mod tests {
         };
         assert_eq!(PictureSource::from_path(path), Some(source));
         let server = "/%7B%22from%22%3A%22file%22%2C%22path%22%3A%22%2F%2Fevil.example%2Fa%22%7D";
+        let no_slash = &path[1..];
+        let by_link =
+            "/%7B%22from%22%3A%22web%22%2C%22url%22%3A%22file%3A%2F%2Fevil.example%2Fa%22%7D";
         // The last one is how Markdown names a picture.
-        for bad in ["", "/", "/%", "/%2", "/%7Z", "/etc/passwd", server, "/0"] {
+        for bad in [
+            "",
+            "/",
+            "/%",
+            "/%2",
+            "/%7Z",
+            "/etc/passwd",
+            server,
+            no_slash,
+            by_link,
+            "/0",
+        ] {
             assert_eq!(PictureSource::from_path(bad), None, "{bad}");
         }
     }

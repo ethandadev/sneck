@@ -1845,7 +1845,8 @@ export type PanelAction = { title: string, picture?: Picture | null, keys?: KeyC
  */
 submits: boolean,
 /**
- * Asks for a date before it runs. Then it submits nothing.
+ * Asks for a date before it runs. Then `on_run` gets that date and not the
+ * fields of a form.
  */
 picks_date?: PickDate | null,
 /**

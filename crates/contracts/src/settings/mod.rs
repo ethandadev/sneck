@@ -199,11 +199,24 @@ impl Document {
     }
 
     pub fn get<T>(&self, setting: &Setting<T>) -> Reading<T> {
-        let mut names = setting.key.split('.');
-        let first = names.next().and_then(|name| self.table.get(name));
-        match names.try_fold(first, |place, name| Some(place?.get(name))) {
-            Some(Some(value)) => (setting.read)(value, setting.default),
-            _ => Reading::fine((setting.default)()),
+        let mut names: Vec<_> = setting.key.split('.').collect();
+        let last = names.pop().unwrap_or_default();
+        let mut section = &self.table;
+        for name in names {
+            section = match section.get(name) {
+                Some(Value::Table(section)) => section,
+                None => return Reading::fine((setting.default)()),
+                Some(_) => {
+                    // No setting takes this, so each answers as for any mistake.
+                    let unusable = Value::Float(f64::NAN);
+                    let safe = (setting.read)(&unusable, setting.default).value;
+                    return Reading::bad(safe, format!("{name} is not a section here"));
+                }
+            };
+        }
+        match section.get(last) {
+            Some(value) => (setting.read)(value, setting.default),
+            None => Reading::fine((setting.default)()),
         }
     }
 

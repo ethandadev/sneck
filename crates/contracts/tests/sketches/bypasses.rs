@@ -24,7 +24,8 @@ use sneck_contracts::clock::Moment;
 use sneck_contracts::message::interface::operation::StartItem;
 use sneck_contracts::message::interface::search::SearchResults;
 use sneck_contracts::names::{
-    ActionId, AppId, Destination, ExtensionId, FieldName, HostName, OperationId, RecordId,
+    ActionId, AppId, Destination, ExtensionId, FieldName, HandlerId, HostName, OperationId,
+    RecordId,
 };
 use sneck_contracts::outbound::{Outbound, OutboundRequest, OutboundResponse};
 use sneck_contracts::problem::Problem;
@@ -33,7 +34,7 @@ use sneck_contracts::system::System;
 use sneck_contracts::task::BoxFuture;
 use sneck_contracts::value::{Json, Timestamp};
 use sneck_contracts::view::{
-    Detail, Element, List, ListItem, Picture, PictureSource, View, ViewError, ViewOwner,
+    Alert, Detail, Element, List, ListItem, Picture, PictureSource, View, ViewError, ViewOwner,
 };
 
 use crate::harness::{
@@ -916,6 +917,19 @@ fn b13_a_view_of_our_own_loads_nothing_from_the_internet() {
             ..Detail::default()
         })),
         View::from(list.child(row)),
+        View {
+            alert: Some(Alert {
+                title: "Sure?".to_owned(),
+                text: None,
+                picture: Some(web().into()),
+                yes: "Yes".to_owned(),
+                yes_is_danger: false,
+                no: "No".to_owned(),
+                can_remember: false,
+                on_answer: HandlerId::fixed("h1"),
+            }),
+            ..View::default()
+        },
     ];
     for view in views {
         let changes = View::default().changes_to(&view);
@@ -977,9 +991,44 @@ fn b13_a_view_of_our_own_loads_nothing_from_the_internet() {
         asset("../../other/a.png"),
         asset(r"a\..\..\a.png"),
         asset(""),
+        asset("a\0.png"),
     ] {
         let refused = apply(bad.clone(), &extension);
         assert_eq!(refused, Err(ViewError::PictureElsewhere), "{bad:?}");
+    }
+    // The launcher fetches these, so each has to say plainly from which host.
+    let at = |url: &str| PictureSource::Web {
+        url: url.to_owned(),
+    };
+    for good in [
+        "https://example.com/a.png?b=c%20d",
+        "http://example.com",
+        "https://example.com/caf\u{e9} 1.png",
+    ] {
+        assert_eq!(apply(at(good), &extension), Ok(()), "{good}");
+    }
+    for bad in [
+        "",
+        "file://evil.example/share/a.png",
+        r"\\evil.example\share\a.png",
+        "//evil.example/a.png",
+        "/tmp/a.png",
+        "data:image/png;base64,QUJD",
+        "sneck-picture:/0",
+        "https://good.example@evil.example/a.png",
+        "https:example.com/a.png",
+        r"https://good.example\evil.example/a.png",
+        "https://ex\u{e4}mple.com/a.png",
+    ] {
+        let refused = apply(at(bad), &extension);
+        assert_eq!(refused, Err(ViewError::PictureElsewhere), "{bad}");
+        // Not even if its Markdown has just this address.
+        let view = View::from(Element::from(Detail {
+            markdown: Some(format!("![]({bad})")),
+            loads_pictures: true,
+            ..Detail::default()
+        }));
+        assert!(!view.shows(&at(bad)), "{bad}");
     }
     // What an extension keeps in its folder is for its own views.
     let other = PictureSource::Asset {
