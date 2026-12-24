@@ -2730,7 +2730,14 @@ export type ViewClosed = { view: ViewId, };
  * Something the person did in a view. The owner looks the handler up and drops
  * the event if it no longer has it.
  */
-export type ViewEvent = { view: ViewId, handler: HandlerId,
+export type ViewEvent = { view: ViewId,
+/**
+ * The last update that the window had drawn when the person did this, or 0
+ * if there was none, as for the toast of a command without a view. Where an
+ * owner cannot promise that a handler still acts on the same thing, it drops
+ * the event if that thing has changed since.
+ */
+revision: number, handler: HandlerId,
 /**
  * Goes up with every change of a text, a value or the selection. Every
  * event is answered by an update that carries it back.

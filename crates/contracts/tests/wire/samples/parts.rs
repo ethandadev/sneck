@@ -101,6 +101,7 @@ pub fn alert() -> Alert {
 pub fn event() -> ViewEvent {
     ViewEvent {
         view: ViewId::fixed("v1"),
+        revision: 1,
         handler: handler(),
         generation: Generation(5),
         value: EventValue::Value {

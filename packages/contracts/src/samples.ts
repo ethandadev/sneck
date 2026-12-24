@@ -473,6 +473,7 @@ export const interfaceRequests: Requests<sneck.InterfaceRequests> = {
         "event": {
           "generation": 5,
           "handler": "h1",
+          "revision": 1,
           "value": {
             "kind": "value",
             "value": "abc"
@@ -1590,6 +1591,7 @@ export const extensionNotices: Notices<sneck.ExtensionNotices> = {
       "event": {
         "generation": 5,
         "handler": "h1",
+        "revision": 1,
         "value": {
           "kind": "value",
           "value": "abc"

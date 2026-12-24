@@ -11,6 +11,11 @@ use crate::value::{Generation, Value};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct ViewEvent {
     pub view: ViewId,
+    /// The last update that the window had drawn when the person did this, or 0
+    /// if there was none, as for the toast of a command without a view. Where an
+    /// owner cannot promise that a handler still acts on the same thing, it drops
+    /// the event if that thing has changed since.
+    pub revision: u32,
     pub handler: HandlerId,
     /// Goes up with every change of a text, a value or the selection. Every
     /// event is answered by an update that carries it back.
