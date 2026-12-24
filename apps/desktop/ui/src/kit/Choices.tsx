@@ -99,6 +99,7 @@ export function Choices({
               else buttons.current.delete(choice.id);
             }}
             type="button"
+            tabIndex={0}
             data-choice
             data-selected={isSelected || undefined}
             data-tone={choice.tone}

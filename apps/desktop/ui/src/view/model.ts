@@ -17,6 +17,7 @@ import type {
   ViewOwner,
   ViewUpdate,
 } from "@sneck/contracts";
+import { settleLeaving } from "../core/leaving";
 import {
   childOf,
   childrenOf,
@@ -205,6 +206,7 @@ export class ViewModel {
   /** False if something in the form cannot be sent. The first such field gets
    * the keyboard. */
   checkForm(root: NodeId): boolean {
+    settleLeaving();
     const wrong = [...walk(this.nodes, root)].filter(
       (node): node is FieldNode => isField(node) && this.#problems.has(`${root}:${node.name}`),
     );

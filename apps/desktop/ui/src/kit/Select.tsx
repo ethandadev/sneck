@@ -1,5 +1,6 @@
 import { Check, ChevronDown, Search } from "lucide-react";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import { whenLeaving } from "../core/leaving";
 import { useKeys } from "../keys/desk";
 import type { FieldIds } from "./Field";
 import { Icon } from "./Icon";
@@ -91,7 +92,7 @@ export function Select({
     if (text !== "") search?.onType?.("");
     const back = before.current?.isConnected ? before.current : button.current;
     back?.focus();
-    if (back !== button.current) onLeave?.();
+    if (back !== button.current && onLeave) whenLeaving(onLeave);
   };
   const choose = (option: Option) => {
     onChoose(option.value);
@@ -139,12 +140,13 @@ export function Select({
         {...ids}
         ref={button}
         type="button"
+        tabIndex={0}
         role="combobox"
         className="input select-button"
         aria-label={name}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
-        aria-controls={isOpen ? listId : undefined}
+        aria-controls={isOpen && lines.length > 0 ? listId : undefined}
         aria-activedescendant={isOpen && !search && at >= 0 ? `${listId}-${at}` : undefined}
         aria-disabled={ids["aria-disabled"] || loading || undefined}
         aria-busy={ids["aria-busy"] || loading || undefined}
@@ -153,7 +155,7 @@ export function Select({
           if (event.key === "ArrowDown" && !isOpen && event.altKey) open();
         }}
         onBlur={() => {
-          if (!isOpen) onLeave?.();
+          if (!isOpen && onLeave) whenLeaving(onLeave);
         }}
       >
         {children ?? (
@@ -177,8 +179,8 @@ export function Select({
                 // The list belongs to it for as long as the menu is open.
                 autoFocus
                 role="combobox"
-                aria-expanded
-                aria-controls={listId}
+                aria-expanded={lines.length > 0}
+                aria-controls={lines.length > 0 ? listId : undefined}
                 aria-activedescendant={at >= 0 ? `${listId}-${at}` : undefined}
                 placeholder={search.hint}
                 value={text}

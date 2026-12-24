@@ -79,9 +79,19 @@
   grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
 }
 
+.skeleton-grid .skeleton-item {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sneck-space-1);
+}
+
 .skeleton-grid .skeleton-shape {
-  flex: 1;
   aspect-ratio: var(--shape);
+}
+
+.skeleton-grid .skeleton-label {
+  order: 1;
+  width: 60%;
 }
 
 .skeleton-text {

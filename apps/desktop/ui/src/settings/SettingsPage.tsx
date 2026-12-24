@@ -1,5 +1,5 @@
 import type { Settings, ThemeChoice } from "@sneck/contracts";
-import { ClipboardList, type LucideIcon, RotateCw, Search, SunMoon } from "lucide-react";
+import { CircleAlert, ClipboardList, type LucideIcon, RotateCw, Search, SunMoon } from "lucide-react";
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import { explain } from "../core/problem";
 import { useSurroundings } from "../core/system";
@@ -15,10 +15,15 @@ import type { SettingsModel } from "./settings";
 
 type Section = "look" | "search" | "clipboard";
 
-const sections: { id: Section; title: string; icon: LucideIcon }[] = [
-  { id: "look", title: "Look", icon: SunMoon },
-  { id: "search", title: "Search", icon: Search },
-  { id: "clipboard", title: "Clipboard history", icon: ClipboardList },
+const sections: { id: Section; title: string; icon: LucideIcon; keys: (keyof Settings)[] }[] = [
+  { id: "look", title: "Look", icon: SunMoon, keys: ["look.theme"] },
+  { id: "search", title: "Search", icon: Search, keys: ["search.funny-actions"] },
+  {
+    id: "clipboard",
+    title: "Clipboard history",
+    icon: ClipboardList,
+    keys: ["clipboard.keep", "clipboard.image-megabytes"],
+  },
 ];
 
 /** The settings. Each change is saved at once. */
@@ -35,16 +40,23 @@ export function SettingsPage({ model }: { model: SettingsModel }) {
     <div className="settings">
       <nav className="settings-nav" aria-label="Settings" data-part>
         <ul>
-          {sections.map(({ id, title: name, icon }) => (
+          {sections.map(({ id, title: name, icon, keys }) => (
             <li key={id}>
               <button
                 type="button"
+                tabIndex={0}
                 className="settings-link"
                 aria-current={id === open ? "page" : undefined}
                 onClick={() => setOpen(id)}
               >
                 <Icon of={icon} />
-                <span>{name}</span>
+                <span className="settings-name">{name}</span>
+                {keys.some((key) => model.problems[key] || model.failed.has(key)) && (
+                  <>
+                    <Icon of={CircleAlert} />
+                    <span className="unseen">, something is wrong here</span>
+                  </>
+                )}
               </button>
             </li>
           ))}

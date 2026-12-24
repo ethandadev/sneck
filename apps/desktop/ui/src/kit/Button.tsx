@@ -47,6 +47,8 @@ export function Button({
     <button
       ref={ref}
       type="button"
+      // Without it, WebKit skips buttons with Tab, and a press gives no focus.
+      tabIndex={0}
       className="button"
       data-kind={kind}
       data-size={size}

@@ -8,6 +8,7 @@ import {
   useId,
   useState,
 } from "react";
+import { whenLeaving } from "../core/leaving";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
 import { LeaveArrow } from "./Leave";
@@ -140,7 +141,7 @@ export function TextInput({
       autoCorrect="off"
       spellCheck={false}
       onChange={(event) => onChange(event.currentTarget.value)}
-      onBlur={onLeave}
+      onBlur={() => onLeave && whenLeaving(onLeave)}
     />
   );
   if (!secret) return input;
@@ -185,7 +186,7 @@ export function TextArea({
       autoCapitalize="off"
       spellCheck={false}
       onChange={(event) => onChange(event.currentTarget.value)}
-      onBlur={onLeave}
+      onBlur={() => onLeave && whenLeaving(onLeave)}
     />
   );
 }

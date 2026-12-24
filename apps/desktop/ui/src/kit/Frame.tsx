@@ -49,7 +49,7 @@ export function Frame({
 function whereToType(body: HTMLElement | null): HTMLElement | null | undefined {
   return (
     body?.querySelector<HTMLElement>("input, textarea") ??
-    body?.querySelector<HTMLElement>("[role='listbox'], [tabindex='0']")
+    body?.querySelector<HTMLElement>("[role='listbox'], [role='region'], form")
   );
 }
 

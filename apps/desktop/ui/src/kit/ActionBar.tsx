@@ -23,6 +23,7 @@ export function ActionBar({
   return (
     <button
       type="button"
+      tabIndex={0}
       className="action-bar"
       aria-disabled={isWorking || undefined}
       aria-busy={isWorking || undefined}

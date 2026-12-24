@@ -81,6 +81,9 @@ export class Desk {
 export function focusOf(element: Element | null): Focus {
   if (element instanceof HTMLTextAreaElement) return "lines";
   if (element instanceof HTMLInputElement) return element.type === "checkbox" ? "control" : "line";
+  // The button of an open list. The list has its own rules, and pressing the
+  // button would only close it.
+  if (element?.role === "combobox" && element.ariaExpanded === "true") return "choice";
   if (element instanceof HTMLButtonElement || element instanceof HTMLAnchorElement) {
     return element.dataset.choice === undefined ? "control" : "choice";
   }

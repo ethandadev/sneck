@@ -1,5 +1,6 @@
 import { Check } from "lucide-react";
 import { type ReactNode, type Ref, useId } from "react";
+import { whenLeaving } from "../core/leaving";
 import { Icon } from "./Icon";
 
 /** A box to tick. The words beside it belong to what can be pressed. */
@@ -31,6 +32,7 @@ export function Checkbox({
           <input
             ref={ref}
             type="checkbox"
+            tabIndex={0}
             className="checkbox-box"
             checked={checked}
             aria-disabled={disabledBecause !== undefined || undefined}
@@ -39,7 +41,7 @@ export function Checkbox({
             onChange={(event) => {
               if (disabledBecause === undefined) onChange(event.currentTarget.checked);
             }}
-            onBlur={onLeave}
+            onBlur={() => onLeave && whenLeaving(onLeave)}
           />
           <span className="checkbox-tick">
             <Icon of={Check} />

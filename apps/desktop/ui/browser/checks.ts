@@ -75,28 +75,31 @@ function layoutProblems(): string[] {
   const allPointable = pointable();
   // What a menu or a page above it hides does not count. Something that lets it
   // show through does not hide it.
-  const seen = texts.filter(({ element, box }) => {
-    for (const above of document.elementsFromPoint(
-      box.x + box.width / 2,
-      box.y + box.height / 2,
-    )) {
+  const isSeenAt = (element: Element, x: number, y: number) => {
+    for (const above of document.elementsFromPoint(x, y)) {
       if (above.contains(element) || element.contains(above)) return true;
       const ground = getComputedStyle(above).backgroundColor;
       if (ground !== "transparent" && !/[,/] ?0(\.\d+)?\)$/.test(ground)) return false;
     }
     return false;
-  });
-  allPointable();
+  };
+  const seen = texts.filter(({ element, box }) =>
+    isSeenAt(element, box.x + box.width / 2, box.y + box.height / 2),
+  );
   for (const [index, one] of seen.entries()) {
     for (const other of seen.slice(index + 1)) {
       if (one.element === other.element) continue;
       const wide = Math.min(one.box.right, other.box.right) - Math.max(one.box.x, other.box.x);
       const high = Math.min(one.box.bottom, other.box.bottom) - Math.max(one.box.y, other.box.y);
-      if (wide > 2 && high > 4) {
+      if (wide <= 2 || high <= 4) continue;
+      const x = Math.max(one.box.x, other.box.x) + wide / 2;
+      const y = Math.max(one.box.y, other.box.y) + high / 2;
+      if (isSeenAt(one.element, x, y) && isSeenAt(other.element, x, y)) {
         problems.push(`Two texts lie on each other: ${nameOf(one.element)}, ${nameOf(other.element)}`);
       }
     }
   }
+  allPointable();
   return [...new Set(problems)];
 
   /** Lets a point hit everything, also what lets clicks through. */
@@ -185,7 +188,13 @@ function contrastProblems(): string[] {
     if (element.closest(".picture-text")) continue;
     const range = document.createRange();
     range.selectNodeContents(node);
-    const box = range.getBoundingClientRect();
+    let box = range.getBoundingClientRect();
+    // Only the part that is not cut off, such as the start of a long name.
+    if (getComputedStyle(element).overflowX !== "visible") {
+      const frame = element.getBoundingClientRect();
+      const left = Math.max(box.left, frame.left);
+      box = new DOMRect(left, box.y, Math.min(box.right, frame.right) - left, box.height);
+    }
     if (box.width < 1) continue;
     check(element, box, 4.5, `"${node.textContent.trim().slice(0, 40)}"`);
   }
@@ -277,6 +286,9 @@ function accessProblems(): string[] {
     }
     if (element instanceof HTMLImageElement && element.getAttribute("alt") === null) {
       problems.push(`A picture without alt: ${element.src.slice(0, 60)}`);
+    }
+    if (element.matches("button, input[type='checkbox']") && !element.hasAttribute("tabindex")) {
+      problems.push(`Tab skips it on a Mac: ${describe(element)}`);
     }
     if (element.tabIndex > 0) problems.push(`Breaks the order of the Tab key: ${describe(element)}`);
     const takesKeys = element.matches(

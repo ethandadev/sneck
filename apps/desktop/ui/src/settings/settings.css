@@ -28,8 +28,13 @@
   overflow-wrap: anywhere;
 }
 
-.settings-link > span {
+.settings-name {
+  flex: 1;
   min-width: 0;
+}
+
+.settings-name ~ .icon {
+  color: var(--sneck-danger);
 }
 
 .settings-link:hover {

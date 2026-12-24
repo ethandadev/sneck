@@ -35,7 +35,7 @@ export function LeaveLink({
   onPress: () => void;
 }) {
   return (
-    <button type="button" className="leave-link" onClick={onPress}>
+    <button type="button" tabIndex={0} className="leave-link" onClick={onPress}>
       {text}
       {text !== address && <span className="exact"> {address}</span>}
       <Icon of={ArrowUpRight} />

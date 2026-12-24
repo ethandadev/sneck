@@ -121,7 +121,7 @@ export function Panel({
   });
 
   const id = `panel-${panel.id}`;
-  const effect =
+  const does =
     active?.kind === "panel-action" ? effectOf(model, active.on_run).does : "Shows more actions.";
   const everything = useMemo(() => panelLines(model.nodes, parent), [model.nodes, parent]);
   return (
@@ -133,8 +133,8 @@ export function Panel({
           ref={field}
           className="menu-field"
           role="combobox"
-          aria-expanded
-          aria-controls={id}
+          aria-expanded={lines.length > 0}
+          aria-controls={lines.length > 0 ? id : undefined}
           aria-activedescendant={at === -1 ? undefined : `${id}-${at}`}
           placeholder={parent.title ?? "Find an action"}
           value={text}
@@ -199,7 +199,7 @@ export function Panel({
         />
       )}
       </div>
-      <p className="panel-does">{effect}</p>
+      <p className="panel-does">{active && does}</p>
     </div>
   );
 }

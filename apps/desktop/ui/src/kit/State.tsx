@@ -115,7 +115,7 @@ export function Skeleton({
       {Array.from({ length: count }, (_, index) => (
         <div key={index} className="skeleton-item">
           {shape === "rows" && <span className="skeleton-icon" />}
-          {shape === "fields" && <span className="skeleton-label" />}
+          {(shape === "fields" || shape === "grid") && <span className="skeleton-label" />}
           <span className="skeleton-shape" />
         </div>
       ))}

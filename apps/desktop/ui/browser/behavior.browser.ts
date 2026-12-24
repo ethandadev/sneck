@@ -249,6 +249,39 @@ test.describe("a view", () => {
     });
   });
 
+  test("a press under a field that finds a mistake still counts", async ({ browser }) => {
+    const { page } = await open(browser, "launcher", "view/form");
+    const box = page.getByLabel("This happened before");
+    await page.getByLabel("Photos").fill("photo.png");
+    await box.click();
+    await expect(box).toBeChecked();
+    await expect(page.getByText(/^Use the full path/)).toBeVisible();
+    // The same for a path that is fine, and it goes along with the form.
+    await page.getByLabel("Photos").fill("/Users/Shared/photo.png");
+    await button(page, /^Send the report/).click();
+    await expect.poll(() => sent(page, "view.used")).toHaveLength(1);
+    expect((await sent(page, "view.used"))[0]?.params).toMatchObject({
+      event: { value: { values: { photos: ["/Users/Shared/photo.png"], again: true } } },
+    });
+  });
+
+  test("a list opens, moves and chooses with the keyboard alone", async ({ browser }) => {
+    const { page } = await open(browser, "launcher", "view/form");
+    const place = page.getByLabel("Place");
+    await place.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("listbox", { name: "Choices" })).toBeVisible();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".popup")).toBeHidden();
+    await expect(place).toContainText("Hall");
+    await expect(place).toBeFocused();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("Escape");
+    await expect(place).toContainText("Hall");
+  });
+
   test("the open actions stay with their item, whatever the pointer passes", async ({
     browser,
   }) => {
@@ -312,6 +345,20 @@ test("the keyboard comes back to where it was after a panel, a menu and a questi
     const after = await page.evaluate(() => document.activeElement?.className);
     expect(after, `${scene} ${opens}`).toBe(before);
   }
+});
+
+test("a long list of what gets destroyed scrolls with the keyboard", async ({ browser }) => {
+  const { page } = await open(browser, "launcher", "search/usual");
+  await page.keyboard.type("empty the trash");
+  await settle(page);
+  await page.keyboard.press("Enter");
+  await expect(button(page, /^Hold to destroy 214 items/)).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  const text = page.locator(".question-text");
+  await expect(text).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(page.getByText("Old report 214.txt")).toBeInViewport();
+  expect(await sent(page, "operation.confirm")).toEqual([]);
 });
 
 test.describe("undo", () => {

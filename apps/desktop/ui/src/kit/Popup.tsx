@@ -35,9 +35,11 @@ export function Popup({
   useLayoutEffect(() => {
     const edge = tokenPixels("--sneck-space-2");
     const gap = tokenPixels("--sneck-space-1");
+    let at: number | undefined;
     const put = () => {
       const from = anchor.current?.getBoundingClientRect();
       if (!from) return;
+      at = from.top;
       const most = window.innerWidth - 2 * edge;
       const least = tokenPixels(wide ? "--sneck-width-menu" : "--sneck-width-side");
       const width = Math.min(most, Math.max(from.width, least));
@@ -53,9 +55,10 @@ export function Popup({
     };
     put();
     window.addEventListener("resize", put);
-    // Scrolling moves the anchor away.
-    const scrolled = (event: Event) => {
-      if (!box.current?.contains(event.target as Node)) close.current();
+    // Scrolling moves the anchor away. The news of a scroll from just before it
+    // opened can come late, and then nothing moved.
+    const scrolled = () => {
+      if (anchor.current?.getBoundingClientRect().top !== at) close.current();
     };
     const pressed = (event: PointerEvent) => {
       const target = event.target as Node;

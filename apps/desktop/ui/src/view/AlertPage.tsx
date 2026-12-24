@@ -2,6 +2,7 @@ import { type Alert, HOLD_MS } from "@sneck/contracts";
 import { useId, useState } from "react";
 import { Checkbox } from "../kit/Checkbox";
 import { Choices } from "../kit/Choices";
+import { ScrollText } from "../kit/ScrollText";
 import type { ViewModel } from "./model";
 import { PictureView } from "./Pictures";
 import { effectOf } from "./tools";
@@ -15,7 +16,7 @@ export function AlertPage({ model, alert }: { model: ViewModel; alert: Alert }) 
   const { reach } = effectOf(model, alert.on_answer);
   return (
     <div className="question" role="alertdialog" aria-labelledby={`${id}-title`}>
-      <div className="question-text">
+      <ScrollText label="The question">
         {alert.picture && <PictureView large picture={alert.picture} />}
         <h2 id={`${id}-title`} className="head-title">
           {alert.title}
@@ -26,7 +27,7 @@ export function AlertPage({ model, alert }: { model: ViewModel; alert: Alert }) 
             Do not ask again
           </Checkbox>
         )}
-      </div>
+      </ScrollText>
       <Choices
         place="alert"
         label={alert.title}

@@ -1,6 +1,7 @@
 import type { Value } from "@sneck/contracts";
 import { Bold, FileText, Folder, Italic, Link, List, Plus, X } from "lucide-react";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { whenLeaving } from "../core/leaving";
 import { useSurroundings } from "../core/system";
 import { Button } from "../kit/Button";
 import { Checkbox } from "../kit/Checkbox";
@@ -255,7 +256,7 @@ function TagControl({ node, ids }: { node: NodeOf<"tag-picker">; ids: FieldIds }
 
 function TakeAway({ what, onPress }: { what: string; onPress: () => void }) {
   return (
-    <button type="button" className="take-away" title={`Take ${what} away`} onClick={onPress}>
+    <button type="button" tabIndex={0} className="take-away" title={`Take ${what} away`} onClick={onPress}>
       <Icon of={X} />
       <span className="unseen">Take {what} away</span>
     </button>
@@ -290,14 +291,20 @@ function FileControl({ node, ids }: { node: NodeOf<"file-picker">; ids: FieldIds
     change("");
     set(node.several ? [...new Set([...paths, ...found])] : found.slice(-1));
   };
+  const latest = useRef(add);
+  useLayoutEffect(() => {
+    latest.current = add;
+  });
   return (
     <div
       className="picked"
       onBlur={(event) => {
         if (!hasLeft(event)) return;
-        // Nobody types a path to leave it out.
-        add();
-        leave();
+        whenLeaving(() => {
+          // Nobody types a path to leave it out.
+          latest.current();
+          leave();
+        });
       }}
     >
       {paths.length > 0 && (

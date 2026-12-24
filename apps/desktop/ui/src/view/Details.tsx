@@ -207,6 +207,7 @@ function TagView({ node }: { node: NodeOf<"tag"> }) {
   return (
     <button
       type="button"
+      tabIndex={0}
       className="tag tag-button"
       style={style}
       aria-busy={model.working.has(handler) || undefined}

@@ -9,6 +9,7 @@ import type {
   UndoOffer,
   ViewId,
 } from "@sneck/contracts";
+import { settleLeaving } from "../core/leaving";
 import type { Link } from "../core/link";
 import { Peer, problemOf } from "../core/peer";
 import { followLauncher } from "../core/system";
@@ -212,6 +213,7 @@ export class Launcher {
   // Views.
 
   leaveView(): void {
+    settleLeaving();
     const { view } = this;
     if (view) this.#peer.notify("view.leave", { kept: view.kept() });
   }

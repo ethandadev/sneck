@@ -1,5 +1,6 @@
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { type Ref, useEffect, useRef, useState } from "react";
+import { whenLeaving } from "../core/leaving";
 import { useKeys } from "../keys/desk";
 import { Button } from "./Button";
 import {
@@ -83,7 +84,7 @@ export function DateInput({
       ref={anchor}
       className="date"
       onBlur={(event) => {
-        if (hasLeft(event) && !isOpen) onLeave?.();
+        if (hasLeft(event) && !isOpen && onLeave) whenLeaving(onLeave);
       }}
     >
       <div className="date-fields">

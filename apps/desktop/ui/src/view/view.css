@@ -255,6 +255,8 @@
 .split-items {
   --inside: 100%;
 
+  container-type: inline-size;
+
   display: flex;
   min-width: 0;
   min-height: 0;
@@ -270,9 +272,22 @@
   display: none;
 }
 
+.split-items .row-space {
+  display: none;
+}
+
 .split-items .accessories {
   flex: none;
+  gap: var(--sneck-space-2);
   max-width: 60%;
+  margin-inline-start: auto;
+}
+
+/* The titles tell the items apart, and the detail has the rest. */
+@container (width < 18rem) {
+  .split-items .accessories {
+    display: none;
+  }
 }
 
 .split-detail {
@@ -623,7 +638,8 @@
   flex-direction: column;
   width: calc(var(--sneck-width-menu) + var(--sneck-space-8));
   max-width: calc(100% - var(--sneck-window-outside) - var(--sneck-space-5));
-  max-height: calc(100% - var(--sneck-space-2));
+  /* It may cover the head, so that a few actions fit under a long title. */
+  max-height: max(100% - var(--sneck-space-2), var(--sneck-window-row) * 6);
   padding: var(--sneck-space-1);
   border: var(--sneck-stroke-thin) solid var(--sneck-border-control);
   border-radius: var(--sneck-radius-menu);
@@ -717,6 +733,10 @@
   overflow-wrap: anywhere;
   scrollbar-width: thin;
   scrollbar-color: var(--sneck-text-secondary) transparent;
+}
+
+.question-text:focus-visible {
+  outline-offset: calc(var(--sneck-stroke-ring) * -1);
 }
 
 .question-text > .head-title {
