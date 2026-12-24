@@ -23,6 +23,17 @@ pub enum Verdict {
     NotRun,
 }
 
+impl Verdict {
+    /// Whether the owner gets to see what was found and can repeat the test, before
+    /// the visit goes on.
+    pub fn needs_a_look(self) -> bool {
+        match self {
+            Self::Fail | Self::NotProved | Self::NotRun => true,
+            Self::Pass | Self::Info | Self::Skipped => false,
+        }
+    }
+}
+
 impl fmt::Display for Verdict {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
@@ -211,6 +222,20 @@ mod tests {
         assert_eq!(percentile(&times, 95), Some(Duration::from_millis(48)));
         assert_eq!(percentile(&times, 100), Some(Duration::from_millis(50)));
         assert_eq!(percentile(&[], 95), None);
+    }
+
+    #[test]
+    fn the_owner_can_repeat_everything_that_is_not_settled() {
+        for (verdict, repeat) in [
+            (Verdict::Pass, false),
+            (Verdict::Fail, true),
+            (Verdict::NotProved, true),
+            (Verdict::Info, false),
+            (Verdict::Skipped, false),
+            (Verdict::NotRun, true),
+        ] {
+            assert_eq!(verdict.needs_a_look(), repeat, "{verdict}");
+        }
     }
 
     #[test]

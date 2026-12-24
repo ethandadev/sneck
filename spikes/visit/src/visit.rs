@@ -64,13 +64,11 @@ fn try_out(desk: &mut Desk, test: Test) -> Option<Test> {
         save(desk);
         let outcome = run_test(desk, test);
         desk.saved.running = None;
-        let good = matches!(
-            outcome.verdict,
-            Verdict::Pass | Verdict::Info | Verdict::Skipped
-        );
         desk.saved.record(test, outcome.clone());
         save(desk);
-        if good || desk.ask_button(cards::problem(test, &outcome)) != Press::Again {
+        if !outcome.verdict.needs_a_look()
+            || desk.ask_button(cards::problem(test, &outcome)) != Press::Again
+        {
             return next(&desk.saved, Some(test));
         }
     }

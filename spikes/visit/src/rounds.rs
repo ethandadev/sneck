@@ -383,6 +383,10 @@ mod tests {
             let (outcome, sent, stopped) = try_with(Pretend::with(7, fault));
             assert_eq!(outcome.verdict, verdict, "{fault:?}");
             assert_eq!((stopped, sent), (Some(stop), pastes));
+            // A key that stays down ends the run with the third paste left out.
+            let held = if fault == Fault::KeyHeldForGood { 3 } else { 0 };
+            let fact = format!("left out, key held {held}");
+            assert!(outcome.facts().contains(&fact), "{fault:?}");
         }
     }
 
