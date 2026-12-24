@@ -9,7 +9,7 @@
 
 /* Long buttons go below the words and never press them into a narrow column. */
 .strip-text {
-  flex: 1 1 var(--sneck-space-8);
+  flex: 1 1 calc(var(--sneck-space-8) + var(--sneck-space-5));
   min-width: 0;
   font-size: var(--sneck-size-small);
   line-height: var(--sneck-size-small-line);
