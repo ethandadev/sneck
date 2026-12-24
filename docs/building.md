@@ -29,6 +29,10 @@ scripts/with-compile-lock.sh cargo test -p sneck-search
 
 Do not start the app that way. It would keep a slot until you quit it.
 
+Every commit needs a GitHub no-reply address as author and committer, and its message may not contain any other address, for example in a `Co-authored-by` line. Commits and merges made on github.com have GitHub itself as committer, which is accepted. The first commit in this repository is the only exception.
+
+All TypeScript in `apps/desktop/ui` and in each folder of `packages` is type-checked, and every `*.test.ts(x)` and `*.spec.ts(x)` file there is run. TypeScript anywhere else is not covered until it has its own `tsconfig.json` and `typecheck` script in a folder listed in `pnpm-workspace.yaml`.
+
 ## Before a release
 
 Every operation that is due has to be ready. This test fails and lists the ones that are missing, here for milestone 1:
@@ -38,10 +42,6 @@ SNECK_MILESTONE=1 scripts/with-compile-lock.sh cargo test -p sneck-actions --tes
 ```
 
 The milestones are 1, 2a, 2b and 2c, and each one includes those before it. `scripts/check.sh` leaves this test out, because it fails until the milestone is done.
-
-Every commit needs a GitHub no-reply address as author and committer, and its message may not contain any other address, for example in a `Co-authored-by` line. Commits and merges made on github.com have GitHub itself as committer, which is accepted. The first commit in this repository is the only exception.
-
-All TypeScript in `apps/desktop/ui` and in each folder of `packages` is type-checked, and every `*.test.ts(x)` and `*.spec.ts(x)` file there is run. TypeScript anywhere else is not covered until it has its own `tsconfig.json` and `typecheck` script in a folder listed in `pnpm-workspace.yaml`.
 
 ## Run the app
 

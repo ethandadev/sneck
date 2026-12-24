@@ -539,6 +539,10 @@ fn everyday_searches() {
         let keywords = &mut all.action(30).keywords;
         keywords.retain(|keyword| !keyword.contains("up"));
     });
+    finds("resize photo does not find 45", |all| {
+        let merge = std::mem::take(&mut all.action(47).keywords);
+        all.action(45).keywords = merge;
+    });
     finds("heic to jpg finds convert-images", |all| {
         all.action(46).keywords.push("heic".to_owned());
     });
