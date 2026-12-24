@@ -11,6 +11,9 @@ on:
       - crates/**
       - packages/extension-builder/**
       - packages/extension-host/**
+      - scripts/install/**
+      - scripts/release/**
+      - scripts/tests/**
       - "**/Cargo.toml"
       - Cargo.lock
       - pnpm-lock.yaml
@@ -69,6 +72,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: node scripts/check-npm-licenses.mjs
       - run: pnpm -r test
+      # With the bash 3.2 of macOS and the PowerShell 5.1 of Windows.
+      - run: node --test --test-reporter=spec scripts/tests/install-macos.test.mjs scripts/tests/install-windows.test.mjs scripts/tests/release.test.mjs
       # Unsigned, and thrown away afterwards. Releases have their own workflow.
       - name: Build the app
         run: pnpm tauri build --debug --no-bundle

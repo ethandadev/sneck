@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>An action or extension you ran asks this app to do something, such as naming the folder in front or emptying the Trash.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>An action or extension you ran works with files on your desktop.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>An action or extension you ran works with files in Documents.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>An action or extension you ran works with files in Downloads.</string>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>An action or extension you ran works with files on this drive.</string>
+	<key>NSNetworkVolumesUsageDescription</key>
+	<string>An action or extension you ran works with files on this network drive.</string>
+	<key>NSFileProviderDomainUsageDescription</key>
+	<string>An action or extension you ran works with files in this cloud folder.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>An extension you ran shows or changes your reminders.</string>
+</dict>
+</plist>

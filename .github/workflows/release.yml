@@ -1,0 +1,162 @@
+name: Release
+
+# Builds packages for macOS and Windows and publishes them as a prerelease with
+# checksums and a signed record of where they were built. Nothing is signed for
+# macOS or Windows here: the install script signs on your own Mac.
+#
+# Start it by hand on main, or push the tag v followed by the version in
+# Cargo.toml. Started by hand on another branch, it builds without publishing.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Read the version
+        id: version
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          version=$(node scripts/release/version.mjs "$TAG")
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+
+  build:
+    name: ${{ matrix.name }}
+    needs: version
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      # See native.yml.
+      OPENSSL_RUST_USE_NASM: "1"
+      VERSION: ${{ needs.version.outputs.version }}
+    strategy:
+      matrix:
+        include:
+          - name: macOS arm64
+            runner: macos-26
+            system: macos
+            options: --bundles app --no-sign
+            built: target/release/bundle/macos/Sneck.app
+          - name: Windows x64
+            runner: windows-2025
+            system: windows
+            options: --no-bundle
+            built: target/release/sneck.exe
+    steps:
+      # No cache is restored, so nothing an earlier run left behind gets in.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: rustup toolchain install
+      - run: cargo fetch --locked
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm tauri build ${{ matrix.options }}
+      - run: node scripts/release/package.mjs ${{ matrix.system }} ${{ matrix.built }} release
+
+      # The functions of the install script, on the real package. There is no
+      # certificate here, so it is signed without one and with no timestamp.
+      - name: Sign and start the package
+        if: matrix.system == 'macos'
+        shell: /bin/bash {0}
+        run: |
+          source scripts/install/install-macos.sh
+          certificate=-
+          timestamp=--timestamp=none
+          work=$RUNNER_TEMP/package
+          mkdir "$work"
+          tar -xzf "release/sneck-$VERSION-macos-arm64.tar.gz" -C "$work"
+          sign_app "$work/Sneck.app"
+          codesign --display --verbose=2 --entitlements - "$work/Sneck.app"
+          codesign --display --verbose=2 --entitlements - "$work/Sneck.app/Contents/Helpers/node"
+          plutil -p "$work/Sneck.app/Contents/Info.plist"
+          can_run "$work/Sneck.app" "$VERSION" || stop "The package does not start."
+      - name: Start the package
+        if: matrix.system == 'windows'
+        shell: powershell
+        run: |
+          . scripts/install/install-windows.ps1
+          $work = Join-Path $env:RUNNER_TEMP 'package'
+          Expand-Archive -LiteralPath "release/sneck-$env:VERSION-windows-x64.zip" -DestinationPath $work
+          Assert-Starts $work $env:VERSION $env:RUNNER_TEMP
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.system }}
+          path: release/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  # The only job that may write, and it runs no code from the build.
+  publish:
+    name: Publish
+    needs: [version, build]
+    if: github.ref == 'refs/heads/main' || github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: release
+          merge-multiple: true
+      - name: Write the checksums
+        working-directory: release
+        run: |
+          sha256sum "sneck-$VERSION-macos-arm64.tar.gz" "sneck-$VERSION-windows-x64.zip" >SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: release/*
+      # The install scripts ask GitHub for the same records, so a release that they
+      # would refuse is never published.
+      - name: Check GitHub's records of who built this
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          WORKFLOW: ${{ github.server_url }}/${{ github.repository }}/.github/workflows/release.yml@${{ github.ref }}
+        run: |
+          for file in release/*.tar.gz release/*.zip; do
+            gh attestation verify "$file" --repo "$GH_REPO" --cert-identity "$WORKFLOW"
+          done
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NOTES: >-
+            Unsigned packages for macOS 26 (Apple silicon) and Windows 11 24H2 (x64).
+            Do not open them directly. The install script checks them, and on a Mac signs them:
+            ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.sha }}/docs/install.md
+        run: |
+          gh release create "v$VERSION" release/* \
+            --prerelease --target "$GITHUB_SHA" --title "Sneck $VERSION" --notes "$NOTES"
