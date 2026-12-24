@@ -122,8 +122,79 @@ fn grays_have_no_hue() {
         let gray = Color::from_rgba8([level, level, level, 255]).formats();
         assert!(gray.hsl.starts_with("hsl(none 0% "), "{}", gray.hsl);
         assert!(gray.oklch.ends_with(" 0 none)"), "{}", gray.oklch);
-        assert_eq!(hex(&gray.hsl), gray.hex);
-        assert_eq!(hex(&gray.oklch), gray.hex);
+        for form in [&gray.hsl, &gray.oklch] {
+            assert_eq!(formats(form).hex, gray.hex, "{form}");
+            assert_eq!(formats(form).hsl, gray.hsl, "{form}");
+        }
+    }
+    for level in 0..=1000 {
+        let gray = formats(&format!("oklch({} 0 0)", f64::from(level) / 1000.0));
+        assert!(
+            gray.hsl.starts_with("hsl(none 0% "),
+            "{level}: {}",
+            gray.hsl
+        );
+    }
+}
+
+/// Close to white and black, the hue and saturation of HSL would come from
+/// what rounding left over.
+#[test]
+fn white_and_black_are_exact_in_every_format() {
+    let white = ("#FFFFFF", "hsl(none 0% 100%)");
+    let black = ("#000000", "hsl(none 0% 0%)");
+    for (text, (hex, hsl)) in [
+        ("oklch(1 0 0)", white),
+        ("oklch(100% 0 none)", white),
+        ("oklch(1.5 0 0)", white),
+        ("oklch(1 0.0001 90)", white),
+        ("oklch(1 0.0012 105.6)", white),
+        ("oklch(1 0.2 90)", white),
+        ("oklch(0.9999 0.0001 90)", white),
+        ("hsl(60 100% 99.96%)", white),
+        ("oklch(0 0.001 90)", black),
+        ("oklch(0 0.044722 229.8)", black),
+        ("oklch(0 0.06 333)", black),
+        ("oklch(0 0.2 90)", black),
+        ("oklch(0.001 0.0001 90)", black),
+    ] {
+        let formats = formats(text);
+        assert_eq!(
+            (formats.hex.as_str(), formats.hsl.as_str()),
+            (hex, hsl),
+            "{text}"
+        );
+    }
+    assert_eq!(formats("oklch(1 0 0 / 50%)").hsl, "hsl(none 0% 100% / 50%)");
+    assert_eq!(formats("#000001").hsl, "hsl(240 100% 0.2%)");
+}
+
+/// OKLCH would show numbers that are too large to read again.
+#[test]
+fn hsl_stops_before_its_oklch_text_is_too_large() {
+    assert_eq!(
+        error("hsl(.0 700000 700000 / 0)"),
+        ColorError::TooLarge { position: 8 }
+    );
+    for hue in 0..360 {
+        for lightness in [10_000, -10_000] {
+            let shown = formats(&format!("hsl({hue} 10000 {lightness})"));
+            assert_eq!(formats(&shown.oklch).hex, shown.hex);
+        }
+    }
+}
+
+/// The first three are what Chromium 159 computes too.
+#[test]
+fn halves_are_rounded_up() {
+    for (text, expected) in [
+        ("hsl(0 75% 60%)", "#E64D4D"),
+        ("hsl(0 100% 95%)", "#FFE6E6"),
+        ("rgb(238.5 16.5 238)", "#EF11EE"),
+        ("rgb(0 0 0 / 50%)", "#00000080"),
+        ("rgb(10% 30% 70%)", "#1A4DB3"),
+    ] {
+        assert_eq!(hex(text), expected, "{text}");
     }
 }
 
@@ -178,8 +249,6 @@ fn colors_outside_srgb_get_a_close_match_and_a_warning() {
     assert_eq!(match_of("hsl(0 0% -1%)"), Ok(Some(CloseMatch::Black)));
     assert_eq!(match_of("oklch(1 0.2 90)"), Ok(Some(CloseMatch::White)));
     assert_eq!(match_of("oklch(0 0.2 90)"), Ok(Some(CloseMatch::Black)));
-    assert_eq!(hex("oklch(100% 0.2 90)"), "#FFFFFF");
-    assert_eq!(hex("oklch(0 0.2 90)"), "#000000");
 }
 
 /// The primary colors sit on the edge of sRGB, where rounding could push them
@@ -307,6 +376,8 @@ fn mistakes_inside_a_function_are_named() {
         ),
         ("rgb(1 2 1e999)", ColorError::TooLarge { position: 9 }),
         ("hsl(1e7 1% 1%)", ColorError::TooLarge { position: 5 }),
+        ("hsl(0 10001 1%)", ColorError::TooLarge { position: 7 }),
+        ("hsl(0 1% -10001%)", ColorError::TooLarge { position: 10 }),
     ] {
         assert_eq!(error(text), expected, "{text}");
     }
@@ -349,6 +420,27 @@ proptest! {
         rgb in proptest::array::uniform3(prop_oneof![0..=3_u8, 252..=255_u8]),
     ) {
         assert_shown_text_comes_back([rgb[0], rgb[1], rgb[2], 255]);
+    }
+
+    /// The same colors with whole numbers only, so nothing is lost on the way.
+    #[test]
+    fn hsl_agrees_with_exact_arithmetic(
+        hue in 0..360_i64,
+        saturation in 0..=100_i64,
+        lightness in 0..=100_i64,
+    ) {
+        let channel = |offset: i64| {
+            let place = (offset * 30 + hue) % 360;
+            let part = (place - 90).min(270 - place).clamp(-30, 30);
+            let reach = saturation * lightness.min(100 - lightness);
+            // Out of 300,000.
+            let value = lightness * 3000 - reach * part;
+            (value * 255 * 2 + 300_000) / 600_000
+        };
+        prop_assert_eq!(
+            formats(&format!("hsl({hue} {saturation}% {lightness}%)")).rgb,
+            format!("rgb({} {} {})", channel(0), channel(8), channel(4))
+        );
     }
 
     #[test]

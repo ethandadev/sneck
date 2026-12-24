@@ -5,7 +5,9 @@
 
 use std::fmt;
 
-use super::a020_convert_a_color::{Color, ColorError, hex_text, read_color, to_byte, to_linear};
+use super::a020_convert_a_color::{
+    CloseMatch, Color, ColorError, hex_text, read_color, to_byte, to_linear,
+};
 
 /// Shown next to the result for large text.
 pub const LARGE_TEXT: &str = "Large text is at least 18 point, or 14 point if it is bold";
@@ -49,9 +51,18 @@ pub enum Part {
 /// Something to know about a result. Its text is for the person.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ContrastNote {
-    Blended { part: Part, hex: String },
-    OutsideSrgb { part: Part, hex: String },
-    Limited { part: Part },
+    Blended {
+        part: Part,
+        hex: String,
+    },
+    OutsideSrgb {
+        part: Part,
+        hex: String,
+        close_match: CloseMatch,
+    },
+    Limited {
+        part: Part,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -82,10 +93,20 @@ impl fmt::Display for ContrastNote {
             Self::Blended { part, hex } => {
                 write!(f, "Blended with what is behind it, {part} is {hex}")
             }
-            Self::OutsideSrgb { part, hex } => write!(
-                f,
-                "Outside sRGB, {part} becomes {hex}. That close match has the same OKLCH lightness and hue, but less chroma"
-            ),
+            Self::OutsideSrgb {
+                part,
+                hex,
+                close_match,
+            } => {
+                let reason = match close_match {
+                    CloseMatch::LessChroma => {
+                        ". That close match has the same OKLCH lightness and hue, but less chroma"
+                    }
+                    CloseMatch::White => ", because it is at least as light as white",
+                    CloseMatch::Black => ", because it is at least as dark as black",
+                };
+                write!(f, "Outside sRGB, {part} becomes {hex}{reason}")
+            }
             Self::Limited { part } => write!(
                 f,
                 "A value in {part} was past its limit, so the limit is used, as in CSS"
@@ -165,10 +186,11 @@ fn shown(
     if color.is_limited() {
         notes.push(ContrastNote::Limited { part });
     }
-    if color.close_match().is_some() {
+    if let Some(close_match) = color.close_match() {
         notes.push(ContrastNote::OutsideSrgb {
             part,
             hex: hex_text(solid),
+            close_match,
         });
     }
     let alpha = color.alpha();
@@ -367,11 +389,48 @@ mod tests {
             report.notes,
             [ContrastNote::OutsideSrgb {
                 part: Part::Text,
-                hex: "#00BE58".to_owned()
+                hex: "#00BE58".to_owned(),
+                close_match: CloseMatch::LessChroma,
             }]
         );
         let report = check("rgb(300 0 0)", "black");
         assert_eq!(report.notes, [ContrastNote::Limited { part: Part::Text }]);
+    }
+
+    /// The exact blends are 103.5 and 25.5. Chromium 159 paints 104 and 26.
+    #[test]
+    fn a_blend_of_exactly_half_a_step_is_rounded_up() {
+        for (text, background, blended, ratio) in [
+            ("rgb(0 0 0 / 55%)", "#E6E6E6", "#686868", "4.46:1"),
+            ("rgb(14 14 14 / 90%)", "#818181", "#1A1A1A", "4.46:1"),
+        ] {
+            let report = check(text, background);
+            assert_eq!(report.text_hex, blended);
+            assert_eq!(report.shown_ratio, ratio);
+            assert_eq!(report.text.aa, Fail);
+        }
+    }
+
+    #[test]
+    fn a_note_names_the_close_match_that_was_used() {
+        for (color, note) in [
+            (
+                "oklch(0.7 0.3 150)",
+                "Outside sRGB, the text color becomes #00BE58. That close match has the same OKLCH lightness and hue, but less chroma",
+            ),
+            (
+                "hsl(0 100% 150%)",
+                "Outside sRGB, the text color becomes #FFFFFF, because it is at least as light as white",
+            ),
+            (
+                "oklch(0 0.2 150)",
+                "Outside sRGB, the text color becomes #000000, because it is at least as dark as black",
+            ),
+        ] {
+            let notes = check(color, "#888").notes;
+            assert_eq!(notes.len(), 1);
+            assert_eq!(notes[0].to_string(), note);
+        }
     }
 
     fn hex() -> impl Strategy<Value = String> {
@@ -415,6 +474,22 @@ mod tests {
             let report = check_contrast(&text, &background, Some(&behind)).unwrap();
             let again = check(&report.text_hex, &report.background_hex);
             prop_assert_eq!(again.ratio, report.ratio);
+        }
+
+        /// Repeats the blend with whole numbers only, so nothing is lost.
+        #[test]
+        fn a_blend_agrees_with_exact_arithmetic(
+            text in 0..=255_u32,
+            background in 0..=255_u32,
+            percent in 0..=100_u32,
+        ) {
+            let report = check(
+                &format!("rgb({text} {text} {text} / {percent}%)"),
+                &format!("rgb({background} {background} {background})"),
+            );
+            let sum = text * percent + background * (100 - percent);
+            let expected = (sum * 2 + 100) / 200;
+            prop_assert_eq!(report.text_hex, format!("#{expected:02X}{expected:02X}{expected:02X}"));
         }
 
         #[test]

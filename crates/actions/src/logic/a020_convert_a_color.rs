@@ -14,6 +14,10 @@ const LONGEST: usize = 500;
 /// Every formula stays finite up to here, with either sign.
 const LARGEST_NUMBER: f64 = 1_000_000.0;
 
+/// For saturation and lightness in HSL. Their product decides how large the
+/// OKLCH numbers get, and those have to stay below `LARGEST_NUMBER`.
+const LARGEST_HSL_PERCENTAGE: f64 = 10_000.0;
+
 /// How far past 0 to 1 a channel may be before the color counts as outside
 /// sRGB. The decimals shown for OKLCH can put a color from the edge of sRGB
 /// 0.00031 past it. One step of an 8-bit channel is 0.0039.
@@ -228,11 +232,15 @@ impl Color {
     /// Red, green and blue with the sRGB curve, always from 0 to 1. A color
     /// outside sRGB gives its close match.
     pub fn channels(&self) -> [f64; 3] {
-        let channels = match self.close_match() {
-            None => self.srgb,
-            Some(CloseMatch::White) => [1.0; 3],
-            Some(CloseMatch::Black) => [0.0; 3],
-            Some(CloseMatch::LessChroma) => self.oklch.with_less_chroma(),
+        // Colors that `EDGE` lets through can have a lightness of 0 or 1 too.
+        let channels = if self.oklch.lightness >= 1.0 {
+            [1.0; 3]
+        } else if self.oklch.lightness <= 0.0 {
+            [0.0; 3]
+        } else if self.close_match().is_none() {
+            self.srgb
+        } else {
+            self.oklch.with_less_chroma()
         };
         channels.map(|channel| channel.clamp(0.0, 1.0))
     }
@@ -273,10 +281,11 @@ pub(super) fn hex_text([red, green, blue]: [u8; 3]) -> String {
     format!("#{red:02X}{green:02X}{blue:02X}")
 }
 
-/// Turns 0 to 1 into 0 to 255.
+/// Turns 0 to 1 into 0 to 255. Halves are rounded up, also those that an f64
+/// holds as a little less, such as 103.49999999999999.
 pub(super) fn to_byte(channel: f64) -> u8 {
     // A cast from f64 stops at the limits of u8.
-    (channel * 255.0).round() as u8
+    (channel * 255.0 + 1e-9).round() as u8
 }
 
 fn read_hex(text: &str, digits: &str, start: usize) -> Result<Color, ColorError> {
@@ -446,6 +455,13 @@ fn read_hsl(
             if matches!(value, Value::Number(_)) {
                 return Err(ColorError::MissingPercent);
             }
+        }
+    }
+    for (value, position) in [saturation, lightness] {
+        if let Value::Number(size) | Value::Percent(size) = value
+            && size.abs() > LARGEST_HSL_PERCENTAGE
+        {
+            return Err(ColorError::TooLarge { position });
         }
     }
     let hue = degrees(hue, function)?;
@@ -741,11 +757,14 @@ fn hsl_text(channels @ [red, green, blue]: [f64; 3]) -> String {
     let lowest = channels.into_iter().fold(1.0, f64::min);
     let spread = highest - lowest;
     let lightness = (highest + lowest) / 2.0;
-    let widest = 1.0 - (2.0 * lightness - 1.0).abs();
-    let saturation = if widest > 0.0 {
-        (spread / widest).min(1.0)
-    } else {
+    let shown_lightness = decimals(lightness * 100.0, 1);
+    // White and black have no saturation. This close to them, dividing would
+    // only blow up what rounding left over.
+    let saturation = if matches!(shown_lightness.as_str(), "0" | "100") {
         0.0
+    } else {
+        let widest = 1.0 - (2.0 * lightness - 1.0).abs();
+        (spread / widest).min(1.0)
     };
     let hue = if spread == 0.0 {
         0.0
@@ -758,7 +777,7 @@ fn hsl_text(channels @ [red, green, blue]: [f64; 3]) -> String {
     };
     let saturation = decimals(saturation * 100.0, 1);
     let hue = hue_text(hue.rem_euclid(360.0), 1, saturation == "0");
-    format!("{hue} {saturation}% {}%", decimals(lightness * 100.0, 1))
+    format!("{hue} {saturation}% {shown_lightness}%")
 }
 
 /// A gray has no hue, which CSS writes as `none`.
