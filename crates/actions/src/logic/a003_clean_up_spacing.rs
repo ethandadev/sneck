@@ -41,6 +41,9 @@ pub(super) fn is_blank(content: &str) -> bool {
     content.trim_end_matches(UNSEEN_AT_END).is_empty()
 }
 
+/// The longest text that is cleaned up, in UTF-8 bytes.
+pub const MAX_BYTES: usize = 16 * 1024 * 1024;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CleanedText {
     /// Every line break that is left is the one the input had there.
@@ -51,13 +54,29 @@ pub struct CleanedText {
     pub removed: Vec<Range<usize>>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum CleanUpError {
+    #[error("This text is larger than 16 MB. Clean up a part of it.")]
+    TooLong,
+    #[error("Cleaning up was stopped. Start again to see the result.")]
+    Stopped,
+}
+
 /// Removes spaces and tabs at line ends, turns several spaces into one and
 /// several blank lines into one. Indentation stays.
-pub fn clean_up_spacing(text: &str) -> CleanedText {
+///
+/// `stop` is asked before every line.
+pub fn clean_up_spacing(text: &str, stop: &dyn Fn() -> bool) -> Result<CleanedText, CleanUpError> {
+    if text.len() > MAX_BYTES {
+        return Err(CleanUpError::TooLong);
+    }
     let mut removed: Vec<Range<usize>> = Vec::new();
     let mut start = 0;
     let mut after_blank = false;
     for line in lines(text) {
+        if stop() {
+            return Err(CleanUpError::Stopped);
+        }
         let end = start + line.content.len() + line.ending.len();
         let blank = is_blank(line.content);
         if blank && after_blank {
@@ -72,10 +91,10 @@ pub fn clean_up_spacing(text: &str) -> CleanedText {
         after_blank = blank;
         start = end;
     }
-    CleanedText {
+    Ok(CleanedText {
         text: without(text, removed.iter().cloned()),
         removed,
-    }
+    })
 }
 
 /// One line without the spaces that `clean_up_spacing` would remove from it.
@@ -86,6 +105,15 @@ pub(super) fn clean_line(content: &str) -> Cow<'_, str> {
     Cow::Owned(without(content, surplus_spaces(content)))
 }
 
+/// The byte order mark that some Windows files start with, and the marks for the
+/// direction of a text. Behind them, spaces are still the indentation.
+fn is_unseen_at_start(c: char) -> bool {
+    matches!(
+        c,
+        '\u{feff}' | '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
 /// The spaces and tabs to take out of one line, as UTF-8 byte ranges.
 ///
 /// A gap is a run of any white space. Only a gap made entirely of ordinary
@@ -93,7 +121,8 @@ pub(super) fn clean_line(content: &str) -> Cow<'_, str> {
 /// non-breaking or ideographic space on purpose.
 fn surplus_spaces(content: &str) -> impl Iterator<Item = Range<usize>> {
     let body = content.trim_end_matches(UNSEEN_AT_END);
-    let mut position = body.len() - body.trim_start().len();
+    let indented = body.trim_start_matches(|c: char| c.is_whitespace() || is_unseen_at_start(c));
+    let mut position = body.len() - indented.len();
     let inside = std::iter::from_fn(move || {
         loop {
             let start = position + body[position..].find(char::is_whitespace)?;
@@ -121,12 +150,18 @@ fn without(text: &str, cuts: impl Iterator<Item = Range<usize>>) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use proptest::prelude::*;
 
     use super::*;
 
+    fn clean_up(text: &str) -> CleanedText {
+        clean_up_spacing(text, &|| false).unwrap()
+    }
+
     fn clean(text: &str) -> String {
-        clean_up_spacing(text).text
+        clean_up(text).text
     }
 
     #[test]
@@ -139,7 +174,7 @@ mod tests {
         assert_eq!(clean(cleaned), cleaned);
 
         let table = "name\tphone\tcity\nAnn\t\tOslo\n";
-        let result = clean_up_spacing(table);
+        let result = clean_up(table);
         assert_eq!(result.text, table);
         assert!(result.removed.is_empty());
     }
@@ -188,6 +223,35 @@ mod tests {
     }
 
     #[test]
+    fn keeps_indentation_behind_a_mark_that_nobody_sees() {
+        let text = "\u{feff}    x = 1\n    y = 2\n";
+        assert_eq!(clean(text), text);
+        assert_eq!(clean("\u{200f}   abc  d"), "\u{200f}   abc d");
+        assert_eq!(clean("  \u{2067}  a  b  "), "  \u{2067}  a b");
+        assert_eq!(clean("\u{feff}   \n"), "\u{feff}\n");
+        assert_eq!(clean("a \u{200f}  b"), "a \u{200f} b");
+    }
+
+    #[test]
+    fn stops_when_asked_and_has_a_limit() {
+        let asked = Cell::new(0);
+        let stop = || {
+            asked.set(asked.get() + 1);
+            asked.get() == 2
+        };
+        assert_eq!(
+            clean_up_spacing("a\nb\nc", &stop),
+            Err(CleanUpError::Stopped)
+        );
+        assert_eq!(asked.get(), 2);
+        assert_eq!(
+            clean_up_spacing(&" ".repeat(MAX_BYTES + 1), &stop),
+            Err(CleanUpError::TooLong)
+        );
+        assert_eq!(clean(&" ".repeat(MAX_BYTES)), "");
+    }
+
+    #[test]
     fn never_removes_a_joiner() {
         let family = "👨\u{200d}👩\u{200d}👧";
         assert_eq!(
@@ -201,7 +265,7 @@ mod tests {
     #[test]
     fn says_what_was_removed() {
         let text = "é  a\t\t\n \n \n\nb  ";
-        let removed = clean_up_spacing(text).removed;
+        let removed = clean_up(text).removed;
         let parts: Vec<_> = removed.iter().map(|cut| &text[cut.clone()]).collect();
         assert_eq!(parts, [" ", "\t\t", " ", " \n\n", "  "]);
         assert_eq!(removed[0], 3..4);
@@ -220,6 +284,7 @@ mod tests {
     fn spaced_text() -> impl Strategy<Value = String> {
         let piece = prop::sample::select(vec![
             " ", "  ", "\t", "\n", "\r\n", "\r", "a", "é", "\u{a0}", "\u{3000}", "\u{200d}", "👍🏽",
+            "\u{feff}", "\u{200f}",
         ]);
         prop::collection::vec(piece, 0..40).prop_map(|pieces| pieces.concat())
     }
@@ -228,14 +293,14 @@ mod tests {
         #[test]
         fn running_it_twice_changes_nothing(text in spaced_text()) {
             let once = clean(&text);
-            let twice = clean_up_spacing(&once);
+            let twice = clean_up(&once);
             prop_assert_eq!(&twice.text, &once);
             prop_assert!(twice.removed.is_empty());
         }
 
         #[test]
         fn only_spaces_tabs_and_line_breaks_go(text in spaced_text()) {
-            let result = clean_up_spacing(&text);
+            let result = clean_up(&text);
             let mut position = 0;
             let mut kept = String::new();
             for cut in &result.removed {
