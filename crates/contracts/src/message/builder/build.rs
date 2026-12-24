@@ -29,6 +29,12 @@ pub struct BuildExtension {
 }
 
 /// A part in Swift or Rust that was built beforehand for this system.
+///
+/// The file is a program. Its first argument is the name of a function. A part in
+/// Swift gets each value behind it as one argument with JSON. A part in Rust
+/// reads all values as one JSON list from its standard input. Both write the
+/// result as JSON to standard output, or an error to standard error and end
+/// with 1.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct PrebuiltPart {
     /// The folder of its code inside `source`, with `/` between names and none at

@@ -966,7 +966,17 @@ secret: boolean, };
  * Its value is `2026-12-23`, or `2026-12-23T14:00` with a time, in the
  * person's own time zone. An empty text is no date, in both directions.
  */
-export type DateField = { value?: string | null, default?: string | null, with_time: boolean, earliest?: string | null, latest?: string | null,
+export type DateField = { value?: string | null, default?: string | null, with_time: boolean,
+/**
+ * The first moment that can be picked, written like the value. With
+ * `with_time`, a day without a time means its start.
+ */
+earliest?: string | null,
+/**
+ * The last moment that can be picked. With `with_time`, a day without a time
+ * means its end, so whoever means midnight writes `T00:00` behind it.
+ */
+latest?: string | null,
 /**
  * Any text for an extension. A built-in action uses the name of its input.
  */
@@ -2021,7 +2031,11 @@ optional: boolean, };
  * `on_run` gets the date as a `date-field` writes it, and an empty text if the
  * person picks none. After Esc the action does not run.
  */
-export type PickDate = { with_time: boolean, earliest?: string | null, latest?: string | null, };
+export type PickDate = { with_time: boolean,
+/**
+ * Both limits mean what they mean in a `DateField`.
+ */
+earliest?: string | null, latest?: string | null, };
 
 /**
  * Opens the file dialog of the system for a `file-picker`. The launcher looks
@@ -2078,6 +2092,12 @@ export type PictureType = "image/png" | "image/jpeg" | "image/webp" | "image/gif
 
 /**
  * A part in Swift or Rust that was built beforehand for this system.
+ *
+ * The file is a program. Its first argument is the name of a function. A part in
+ * Swift gets each value behind it as one argument with JSON. A part in Rust
+ * reads all values as one JSON list from its standard input. Both write the
+ * result as JSON to standard output, or an error to standard error and end
+ * with 1.
  */
 export type PrebuiltPart = {
 /**

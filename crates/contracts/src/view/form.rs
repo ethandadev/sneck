@@ -107,7 +107,11 @@ pub struct DateField {
     pub value: Option<String>,
     pub default: Option<String>,
     pub with_time: bool,
+    /// The first moment that can be picked, written like the value. With
+    /// `with_time`, a day without a time means its start.
     pub earliest: Option<String>,
+    /// The last moment that can be picked. With `with_time`, a day without a time
+    /// means its end, so whoever means midnight writes `T00:00` behind it.
     pub latest: Option<String>,
 }
 

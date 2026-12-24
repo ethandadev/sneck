@@ -59,6 +59,7 @@ pub struct PanelAction {
 #[ts(optional_fields = nullable)]
 pub struct PickDate {
     pub with_time: bool,
+    /// Both limits mean what they mean in a `DateField`.
     pub earliest: Option<String>,
     pub latest: Option<String>,
 }
