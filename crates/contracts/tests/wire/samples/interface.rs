@@ -4,7 +4,9 @@ use sneck_contracts::action::{
     Input, InputSource, Invocation, OperationRef, Outgoing, Output, Reach, ReadNote, ReadSource,
     ResolvedCall, Risk, Target, TargetKind,
 };
-use sneck_contracts::approval::{ApprovalCard, ApprovalChoice, ApprovalQuestion, EarlierStep};
+use sneck_contracts::approval::{
+    ApprovalCard, ApprovalChoice, ApprovalQuestion, EarlierStep, StepEnd,
+};
 use sneck_contracts::capability::{
     AppInfo, Look, OverFullScreen, OverlayMotion, OverlayRequest, OverlaySize, Theme,
 };
@@ -352,10 +354,23 @@ fn approvals(samples: &mut Samples) {
         question: ApprovalQuestion {
             asked: "What is 100 dollars in rupees?".to_owned(),
             model: "Qwen".to_owned(),
-            earlier: vec![EarlierStep {
-                title: "Convert units".to_owned(),
-                left_at: None,
-            }],
+            earlier: vec![
+                EarlierStep {
+                    title: "Your question went to Qwen".to_owned(),
+                    ended: StepEnd::Worked,
+                    left_at: Some(Timestamp(1_798_000_000_000)),
+                },
+                EarlierStep {
+                    title: "Convert currency".to_owned(),
+                    ended: StepEnd::Failed,
+                    left_at: Some(Timestamp(1_798_000_001_000)),
+                },
+                EarlierStep {
+                    title: "Move the notes".to_owned(),
+                    ended: StepEnd::Unclear,
+                    left_at: None,
+                },
+            ],
             step: 2,
             title: "Convert currency".to_owned(),
             result_goes_to: Some(Destination::fixed("192.168.1.20:11434")),

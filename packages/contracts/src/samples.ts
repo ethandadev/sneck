@@ -573,8 +573,19 @@ export const interfaceNotices: Notices<sneck.InterfaceNotices> = {
           ],
           "earlier": [
             {
+              "ended": "worked",
+              "left_at": 1798000000000,
+              "title": "Your question went to Qwen"
+            },
+            {
+              "ended": "failed",
+              "left_at": 1798000001000,
+              "title": "Convert currency"
+            },
+            {
+              "ended": "unclear",
               "left_at": null,
-              "title": "Convert units"
+              "title": "Move the notes"
             }
           ],
           "model": "Qwen",

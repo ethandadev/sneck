@@ -672,7 +672,13 @@ asked: string,
 /**
  * The model that wants to run it, such as "Claude".
  */
-model: string, earlier: Array<EarlierStep>,
+model: string,
+/**
+ * What went before in this chain, in its order, beginning with the question
+ * itself. A step that changed nothing and sent nothing is not here, whether
+ * it failed or the person declined it.
+ */
+earlier: Array<EarlierStep>,
 /**
  * Counts from 1.
  */
@@ -1090,7 +1096,12 @@ export type DropdownItem = { value: string, title: string, picture?: Picture | n
 
 export type EarlierStep = { title: string,
 /**
- * When something of it left the computer.
+ * Only one that worked is called done.
+ */
+ended: StepEnd,
+/**
+ * When something of it left the computer, also if the step failed after
+ * that. Nothing if nothing left.
  */
 left_at?: Timestamp | null, };
 
@@ -2372,6 +2383,8 @@ export type Started = { "kind": "done", message?: string | null, undo?: UndoOffe
 export type StartedBy = { "kind": "item", key: ItemKey, generation: Generation, } | { "kind": "view", view: ViewId, handler: HandlerId, };
 
 export type State = "planned" | "ready";
+
+export type StepEnd = "worked" | "failed" | "unclear";
 
 /**
  * Asks the process to end. It is killed if it does not do so soon.
