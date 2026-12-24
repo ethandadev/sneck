@@ -430,6 +430,18 @@ function Get-RecordValue([string]$Record, [string]$Name) {
     [Text.Encoding]::GetEncoding(28591).GetString([Convert]::FromBase64String($text))
 }
 
+# The SHA-256 of a file. Get-FileHash is missing in Windows PowerShell when a program
+# that PowerShell 7 started, such as Sneck itself, starts this script. Such a program
+# passes on the module folders of PowerShell 7.
+function Get-Checksum([string]$File) {
+    $hash = [Security.Cryptography.SHA256]::Create()
+    $stream = [IO.File]::OpenRead($File)
+    try { [BitConverter]::ToString($hash.ComputeHash($stream)).Replace('-', '') } finally {
+        $stream.Dispose()
+        $hash.Dispose()
+    }
+}
+
 # True if a record says that this workflow built a file with this SHA-256. Its
 # certificate holds a byte 86, the length of the workflow's address, the address.
 function Test-Record([string]$Record, [string]$Digest, [string]$Signer) {
@@ -519,7 +531,7 @@ function Get-Release($Place, [string]$Wanted) {
     if (-not (Receive-File $Place "$ReleaseFiles/v$Wanted/$name" $file).Complete) {
         Stop-Here 'The download stopped before it was complete. Nothing was changed. Run this again.'
     }
-    if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $expected) {
+    if ((Get-Checksum $file) -ne $expected) {
         Stop-Here 'The download does not match its checksum, so it was thrown away. Nothing was changed.'
     }
     Write-Line "The download is complete. GitHub's records say that the release workflow of $Repository built it."

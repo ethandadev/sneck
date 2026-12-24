@@ -125,6 +125,13 @@ test("the file is plain ASCII, because 5.1 reads anything else wrongly", () => {
   assert.match(readFileSync(script, "latin1"), /^[\n\x20-\x7e]*$/);
 });
 
+// GitHub starts these tests from PowerShell 7, so there the rest of them proves it too.
+test("the script uses no command that 5.1 loses when PowerShell 7 is behind it", () => {
+  const lost = /\b(Get-FileHash|New-TemporaryFile|New-Guid|Format-Hex|Import-PowerShellDataFile|ConvertFrom-SddlString)\b/;
+  const code = readFileSync(script, "latin1").split("\n").filter((line) => !line.trimStart().startsWith("#"));
+  assert.deepEqual(code.filter((line) => lost.test(line)), []);
+});
+
 test("versions are compared as numbers", { skip }, async () => {
   const { status, output } = await run(setUp(), "", `
     foreach ($pair in @('0.10.0','0.9.0'), @('0.9.0','0.10.0'), @('1.0.0','0.99.99'), @('0.1.0','0.1.0')) {
