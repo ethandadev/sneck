@@ -169,6 +169,12 @@ fn destination(text: &str) -> bool {
     port_fits && host_fits
 }
 
+fn is_color(text: &str) -> bool {
+    text.strip_prefix('#').is_some_and(|digits| {
+        matches!(digits.len(), 6 | 8) && digits.bytes().all(|digit| digit.is_ascii_hexdigit())
+    })
+}
+
 fn printable(text: &str, longest: usize) -> bool {
     (1..=longest).contains(&text.len()) && !text.chars().any(char::is_control)
 }
@@ -229,6 +235,8 @@ names! {
     RecordId: |text| plain(text, 64);
     /// This computer, as a random id that says nothing about it.
     DeviceId: |text| plain(text, 64);
+    /// A color as `#RRGGBB`, or as `#RRGGBBAA` with how opaque it is.
+    ColorCode: is_color;
     /// One key of the database, as 32 hexadecimal digits. It says nothing about
     /// the key, so it can stand in plain text next to the file it opens.
     KeyId: |text| hexadecimal(text, 32);
@@ -330,6 +338,28 @@ fn hex(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A window puts it into a style, where other text could load something.
+    #[test]
+    fn a_color_is_only_digits() {
+        for good in ["#AA0000", "#aa0000", "#AA000080"] {
+            assert!(ColorCode::new(good).is_ok(), "{good}");
+        }
+        for bad in [
+            "",
+            "#",
+            "AA0000",
+            "#A00",
+            "#AA00008",
+            "#AA0000800",
+            "#GG0000",
+            "#AA0000;",
+            "red",
+            "url(https://evil.example/)",
+        ] {
+            assert!(ColorCode::new(bad).is_err(), "{bad}");
+        }
+    }
 
     #[test]
     fn a_host_is_a_lowercase_name_and_nothing_else() {

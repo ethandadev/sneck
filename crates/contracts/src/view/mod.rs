@@ -14,8 +14,8 @@ mod panel;
 mod picture;
 
 pub use detail::{
-    Detail, Drawing, ExactText, Mark, Metadata, MetadataLink, MetadataTags, MetadataText, Notice,
-    Tag, Tone,
+    Detail, Drawing, ExactText, Mark, MarkdownPicture, Metadata, MetadataLink, MetadataTags,
+    MetadataText, Notice, Tag, Tone,
 };
 pub use event::{EventValue, Kept, KeptField, ViewEvent};
 pub use feedback::{Alert, LoadState, Toast, ToastButton, ToastKind};
@@ -26,7 +26,9 @@ pub use form::{
 pub use grid::{Fit, Grid, GridItem, GridLayout, Inset};
 pub use list::{Accessory, Empty, Filter, List, ListItem, SearchField, Section};
 pub use panel::{ActionPanel, PanelAction, PanelMenu, PanelSection, PanelStyle};
-pub use picture::{Hue, PICTURE_SCHEME, Picture, PictureShape, PictureSource, Tint};
+pub use picture::{
+    Hue, LARGEST_PICTURE, PICTURE_SCHEME, Picture, PictureShape, PictureSource, PictureType, Tint,
+};
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -107,6 +109,7 @@ pub enum Part {
 impl Part {
     fn pictures(&self) -> Vec<&Picture> {
         match self {
+            Self::Detail(part) => part.pictures.iter().map(|one| &one.picture).collect(),
             Self::DropdownItem(part) => part.picture.iter().collect(),
             Self::Empty(part) => part.picture.iter().collect(),
             Self::GridItem(part) => {
@@ -124,7 +127,6 @@ impl Part {
             Self::ActionPanel(_)
             | Self::Checkbox(_)
             | Self::DateField(_)
-            | Self::Detail(_)
             | Self::Divider {}
             | Self::Drawing(_)
             | Self::Dropdown(_)
@@ -309,6 +311,10 @@ pub enum ViewError {
     PictureFromWeb,
     #[error("A picture is not at a plain path on this computer")]
     PictureElsewhere,
+    #[error("A picture belongs to another extension")]
+    PictureOfAnother,
+    #[error("A picture in the view is no base64 or has more than {LARGEST_PICTURE} bytes")]
+    PictureData,
     #[error("The view has more than {MOST_NODES} nodes or is deeper than {DEEPEST_NODE}")]
     TooLarge,
 }
@@ -348,9 +354,11 @@ impl View {
         let may_load = matches!(owner, ViewOwner::Extension { .. });
         let mut reached = BTreeSet::new();
         let node = |id: NodeId| self.nodes.get(&id).ok_or(ViewError::UnknownNode(id));
-        if let Some(picture) = self.alert.as_ref().and_then(|one| one.picture.as_ref()) {
-            picture.check(may_load)?;
-        }
+        let check = |picture: &Picture| {
+            let mut sources = picture.sources();
+            sources.try_for_each(|source| source.check_for(owner))
+        };
+        self.alert_picture().map_or(Ok(()), check)?;
         let mut open = Vec::new();
         for &root in &self.roots {
             if !node(root)?.part.may_be_root() {
@@ -366,9 +374,7 @@ impl View {
             if !may_load && matches!(&parent.part, Part::Detail(part) if part.loads_pictures) {
                 return Err(ViewError::PictureFromWeb);
             }
-            for picture in parent.part.pictures() {
-                picture.check(may_load)?;
-            }
+            parent.part.pictures().into_iter().try_for_each(check)?;
             for &child in &parent.children {
                 if !parent.part.may_hold(&node(child)?.part) {
                     return Err(ViewError::WrongParent { parent: id, child });
@@ -383,6 +389,25 @@ impl View {
             }
         }
         Ok(reached)
+    }
+
+    fn alert_picture(&self) -> Option<&Picture> {
+        self.alert.as_ref()?.picture.as_ref()
+    }
+
+    /// Whether a window that has this view may load the picture from the
+    /// launcher, because the view shows it. An address on the web that stands in
+    /// a Markdown counts too, letter for letter, where that may load pictures.
+    pub fn shows(&self, source: &PictureSource) -> bool {
+        let parts = || self.nodes.values().map(|node| &node.part);
+        let mut pictures = parts().flat_map(Part::pictures).chain(self.alert_picture());
+        let mut details = parts().filter_map(|part| match part {
+            Part::Detail(detail) if detail.loads_pictures => detail.markdown.as_deref(),
+            _ => None,
+        });
+        pictures.any(|picture| picture.sources().any(|one| one == source))
+            || matches!(source, PictureSource::Web { url }
+                if !url.is_empty() && details.any(|markdown| markdown.contains(url)))
     }
 
     /// The changes that turn this view into the next one.

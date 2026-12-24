@@ -113,6 +113,7 @@ fn write_constants(out: &mut String) {
         ("BUILDER_LIMIT", u128::from(Channel::Builder.limit())),
         ("MOST_NODES", view::MOST_NODES as u128),
         ("DEEPEST_NODE", view::DEEPEST_NODE as u128),
+        ("LARGEST_PICTURE", view::LARGEST_PICTURE as u128),
         ("HOLD_MS", milliseconds(approval::HOLD)),
         ("CARD_DEAF_MS", milliseconds(approval::CARD_DEAF)),
         ("APPROVAL_LIFETIME_MS", milliseconds(approval::LIFETIME)),

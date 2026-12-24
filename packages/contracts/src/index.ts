@@ -8,6 +8,7 @@ export const EXTENSION_LIMIT = 16777216;
 export const BUILDER_LIMIT = 4194304;
 export const MOST_NODES = 20000;
 export const DEEPEST_NODE = 16;
+export const LARGEST_PICTURE = 262144;
 export const HOLD_MS = 1200;
 export const CARD_DEAF_MS = 700;
 export const APPROVAL_LIFETIME_MS = 300000;
@@ -795,6 +796,11 @@ export type CloseWindow = { clears_search: boolean, next_open: NextOpen, };
 export type Collection = "journal" | "chats" | "clipboard" | "extension-data" | "network-log" | "search-history" | "plant" | "rates" | "reminders" | "rename-undo" | "saved-lists" | "timers" | "to-dos" | "tracked-time" | "volume-undo" | "weather-places";
 
 /**
+ * A color as `#RRGGBB`, or as `#RRGGBBAA` with how opaque it is.
+ */
+export type ColorCode = string;
+
+/**
  * The extension threw something that nothing caught.
  */
 export type CommandFailed = { message: string, stack?: string | null, };
@@ -881,10 +887,19 @@ loading: boolean,
  */
 markdown?: string | null,
 /**
- * Fetches the pictures in the Markdown, through the launcher and never from
- * the interface. Without it each of them is a link to press. A picture
- * address can carry away anything that is in the text, so only a view of an
- * extension may set this, and text of a model never does.
+ * The pictures that the Markdown shows by their place in this list, the
+ * first one with `![words](sneck-picture:/0)`. That is for everything but a
+ * plain address on the web: a file, an icon, a picture with a size. They are
+ * checked and loaded like all other pictures of a view, so the address
+ * needs no check of its own. A number without a picture shows its words.
+ */
+pictures: Array<MarkdownPicture>,
+/**
+ * Fetches the pictures that the Markdown names by an address on the web,
+ * through the launcher and never from the interface. Without it each of them
+ * is a link to press. A picture address can carry away anything that is in
+ * the text, so only a view of an extension may set this, and text of a model
+ * never does.
  */
 loads_pictures: boolean, };
 
@@ -1467,6 +1482,24 @@ export type Mark = { tone: Tone,
 label: string, start: number, end: number, };
 
 /**
+ * In points. With one of the two, the other follows from the shape of the
+ * picture, and none is drawn wider than its page.
+ */
+export type MarkdownPicture = { width?: number | null, height?: number | null, source: PictureSource,
+/**
+ * Used instead with the dark theme.
+ */
+dark_source?: PictureSource | null,
+/**
+ * Used when the source cannot be loaded.
+ */
+fallback?: PictureSource | null,
+/**
+ * Colors a picture of one color.
+ */
+tint?: Tint | null, shape: PictureShape, };
+
+/**
  * Facts with a label each.
  */
 export type Metadata = Record<symbol, never>;
@@ -1722,7 +1755,14 @@ tint?: Tint | null, shape: PictureShape, };
 
 export type PictureShape = "plain" | "circle" | "rounded";
 
-export type PictureSource = { "from": "icon", name: string, } | { "from": "asset", extension: ExtensionId, path: string, } | { "from": "file", path: string, } | { "from": "file-icon", path: string, } | { "from": "app-icon", app: AppId, } | { "from": "web", url: string, } | { "from": "text", text: string, } | { "from": "drawing", name: string, } | { "from": "swatch", color: Tint, };
+export type PictureSource = { "from": "icon", name: string, } | { "from": "asset", extension: ExtensionId, path: string, } | { "from": "file", path: string, } | { "from": "file-icon", path: string, } | { "from": "app-icon", app: AppId, } | { "from": "web", url: string, } | { "from": "data", media_type: PictureType,
+/**
+ * With the padding at its end and without spaces. The picture has at
+ * most `LARGEST_PICTURE` bytes. A larger one goes into a file.
+ */
+base64: string, } | { "from": "text", text: string, } | { "from": "drawing", name: string, } | { "from": "swatch", color: Tint, };
+
+export type PictureType = "image/png" | "image/jpeg" | "image/webp" | "image/gif" | "image/svg+xml";
 
 /**
  * A resolved call that waits. The interface shows it and can only name it.
@@ -2156,9 +2196,14 @@ export type Timestamp = number;
 
 /**
  * A color that an extension or an action asks for. The interface makes sure
- * that it stays readable.
+ * that it stays readable, so it may draw a text darker, lighter or less
+ * transparent than this.
  */
-export type Tint = { "kind": "named", hue: Hue, } | { "kind": "exact", light: string, dark?: string | null, };
+export type Tint = { "kind": "named", hue: Hue, } | { "kind": "exact", light: ColorCode,
+/**
+ * Used instead with the dark theme.
+ */
+dark?: ColorCode | null, };
 
 /**
  * A short message of an extension. Each command has at most one. It stays until

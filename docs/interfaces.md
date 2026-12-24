@@ -88,7 +88,10 @@ A `View` is a flat map of nodes that name their children, and a list of pages, e
 - `value` of a field is what its owner wants in it. Without one the field keeps what the person typed, starting from `default`. An empty text means no date and no selected item.
 - What the person typed stays when an older answer arrives. `ViewUpdate` has the exact rule.
 - `Kept` is what the person leaves in a view: the search text, the selected row and the fields. The window hands it over with `view.leave` and `window.clear`, forgets it, and gets it back with `view.opened`.
-- A view of a built-in action cannot load a picture from the internet. A view that names a picture outside of this computer, or one of an extension outside of its folder, is refused as a whole, so the runner for extensions leaves such a picture out before. For every other picture that is not in the window already, it asks the launcher at an address with `PICTURE_SCHEME`.
+- A view of a built-in action cannot load a picture from the internet. A view that names a picture outside of this computer, one of another extension, or one of its own outside of its folder, is refused as a whole, so the runner for extensions leaves such a picture out before. For every other picture that is not in the window already, it asks the launcher at an address with `PICTURE_SCHEME`. The launcher answers if `View::shows` knows the picture.
+- A small picture can travel inside the message as `data`, up to `LARGEST_PICTURE`. The window draws it with an image element, also an SVG, and never puts it into its page.
+- Markdown names a plain web address as it is, and only with `loads_pictures` it is loaded. Every other picture stands in `pictures` of the `Detail`, and the Markdown says which one with `sneck-picture:/0`. So the address carries nothing to check, and `apply` checks the list like all pictures.
+- An exact color is a `ColorCode`, `#RRGGBB` or `#RRGGBBAA`, so nothing else gets into a style.
 - A link in a view opens nothing. The window sends `view.open-link`, and the launcher decides.
 
 ## Messages

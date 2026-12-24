@@ -940,26 +940,40 @@ fn b13_a_view_of_our_own_loads_nothing_from_the_internet() {
         results[0].clone()
     };
     for owner in [&own, &extension] {
-        for good in [file("/tmp/a.png"), asset("icon.png"), asset("./a/b.png")] {
-            assert_eq!(apply(good, owner), Ok(()));
-        }
+        assert_eq!(apply(file("/tmp/a.png"), owner), Ok(()));
         for bad in [
             file(r"\\evil.example\hunter2\a.png"),
             file("a.png"),
             PictureSource::FileIcon {
                 path: "//evil.example@SSL/hunter2/a.png".to_owned(),
             },
-            asset(r"\\evil.example\a.png"),
-            asset("//evil.example/a.png"),
-            asset("/etc/a.png"),
-            asset(r"C:\a.png"),
-            asset("../../other/a.png"),
-            asset(r"a\..\..\a.png"),
-            asset(""),
         ] {
             let refused = apply(bad.clone(), owner);
             assert_eq!(refused, Err(ViewError::PictureElsewhere), "{bad:?}");
         }
+    }
+    for good in [asset("icon.png"), asset("./a/b.png")] {
+        assert_eq!(apply(good, &extension), Ok(()));
+    }
+    for bad in [
+        asset(r"\\evil.example\a.png"),
+        asset("//evil.example/a.png"),
+        asset("/etc/a.png"),
+        asset(r"C:\a.png"),
+        asset("../../other/a.png"),
+        asset(r"a\..\..\a.png"),
+        asset(""),
+    ] {
+        let refused = apply(bad.clone(), &extension);
+        assert_eq!(refused, Err(ViewError::PictureElsewhere), "{bad:?}");
+    }
+    // What an extension keeps in its folder is for its own views.
+    let other = PictureSource::Asset {
+        extension: ExtensionId::fixed("todoist"),
+        path: "icon.png".to_owned(),
+    };
+    for (source, owner) in [(asset("icon.png"), &own), (other, &extension)] {
+        assert_eq!(apply(source, owner), Err(ViewError::PictureOfAnother));
     }
 }
 

@@ -18,11 +18,29 @@ pub struct Detail {
     pub loading: bool,
     /// HTML in it is shown as text.
     pub markdown: Option<String>,
-    /// Fetches the pictures in the Markdown, through the launcher and never from
-    /// the interface. Without it each of them is a link to press. A picture
-    /// address can carry away anything that is in the text, so only a view of an
-    /// extension may set this, and text of a model never does.
+    /// The pictures that the Markdown shows by their place in this list, the
+    /// first one with `![words](sneck-picture:/0)`. That is for everything but a
+    /// plain address on the web: a file, an icon, a picture with a size. They are
+    /// checked and loaded like all other pictures of a view, so the address
+    /// needs no check of its own. A number without a picture shows its words.
+    pub pictures: Vec<MarkdownPicture>,
+    /// Fetches the pictures that the Markdown names by an address on the web,
+    /// through the launcher and never from the interface. Without it each of them
+    /// is a link to press. A picture address can carry away anything that is in
+    /// the text, so only a view of an extension may set this, and text of a model
+    /// never does.
     pub loads_pictures: bool,
+}
+
+/// In points. With one of the two, the other follows from the shape of the
+/// picture, and none is drawn wider than its page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(optional_fields = nullable)]
+pub struct MarkdownPicture {
+    #[serde(flatten)]
+    pub picture: Picture,
+    pub width: Option<u16>,
+    pub height: Option<u16>,
 }
 
 /// Text shown exactly as it is, with nothing cut or tidied up.

@@ -1,9 +1,10 @@
 use proptest::prelude::*;
-use sneck_contracts::names::ActionId;
+use sneck_contracts::names::{ActionId, CommandName, ExtensionId, HandlerId};
 use sneck_contracts::problem::Problem;
 use sneck_contracts::view::{
-    ActionPanel, DEEPEST_NODE, Detail, Element, Empty, Form, List, ListItem, LoadState, MOST_NODES,
-    Metadata, Node, NodeId, PanelMenu, PanelSection, Part, Section, View, ViewChange, ViewError,
+    ActionPanel, Alert, DEEPEST_NODE, Detail, Element, Empty, Form, LARGEST_PICTURE, List,
+    ListItem, LoadState, MOST_NODES, MarkdownPicture, Metadata, Node, NodeId, PanelMenu,
+    PanelSection, Part, Picture, PictureSource, PictureType, Section, View, ViewChange, ViewError,
     ViewOwner,
 };
 
@@ -11,6 +12,18 @@ fn own() -> ViewOwner {
     ViewOwner::Action {
         action: ActionId::fixed("clean-a-link"),
     }
+}
+
+fn extension() -> ViewOwner {
+    ViewOwner::Extension {
+        extension: ExtensionId::fixed("http.cat"),
+        command: CommandName::fixed("index"),
+    }
+}
+
+/// What a window with nothing in it makes of this view.
+fn check(view: &View, owner: &ViewOwner) -> Result<(), ViewError> {
+    View::default().apply(&View::default().changes_to(view), owner)
 }
 
 fn row(key: &str) -> Element {
@@ -198,6 +211,101 @@ fn a_menu_inside_a_menu_ends_at_the_deepest_node() {
     let fits = (DEEPEST_NODE - 3) / 2;
     assert_eq!(nested(fits), Ok(()));
     assert_eq!(nested(fits + 1), Err(ViewError::TooLarge));
+}
+
+fn web(url: &str) -> PictureSource {
+    PictureSource::Web {
+        url: url.to_owned(),
+    }
+}
+
+fn in_markdown(source: PictureSource) -> MarkdownPicture {
+    MarkdownPicture {
+        picture: source.into(),
+        width: Some(250),
+        height: None,
+    }
+}
+
+#[test]
+fn a_picture_inside_a_view_has_a_size_limit() {
+    let draw = |base64: String| {
+        let data = PictureSource::Data {
+            media_type: PictureType::Png,
+            base64,
+        };
+        check(
+            &Element::from(Detail {
+                pictures: vec![in_markdown(data)],
+                ..Detail::default()
+            })
+            .into(),
+            &own(),
+        )
+    };
+    // Four digits are three bytes, and 256 KiB is one byte more than that.
+    let digits = LARGEST_PICTURE / 3 * 4;
+    assert_eq!(draw("A".repeat(digits) + "AA=="), Ok(()));
+    for bad in ["AAA=", "AAAA", "AA\n="] {
+        let refused = draw("A".repeat(digits) + bad);
+        assert_eq!(refused, Err(ViewError::PictureData), "{bad}");
+    }
+}
+
+/// Without this a window could have the launcher read any file or call any
+/// address.
+#[test]
+fn a_window_gets_only_the_pictures_of_its_view() {
+    let file = |path: &str| PictureSource::File {
+        path: path.to_owned(),
+    };
+    let everywhere = Picture {
+        dark_source: Some(file("/tmp/dark.png")),
+        fallback: Some(file("/tmp/spare.png")),
+        ..Picture::from(file("/tmp/light.png"))
+    };
+    let markdown = "![a](https://example.com/a.png) ![b](sneck-picture:/0)";
+    let page = |loads_pictures| {
+        let detail = Detail {
+            markdown: Some(markdown.to_owned()),
+            pictures: vec![in_markdown(file("/tmp/b.png"))],
+            loads_pictures,
+            ..Detail::default()
+        };
+        let item = ListItem {
+            picture: Some(everywhere.clone()),
+            ..ListItem::default()
+        };
+        let list = Element::from(List::default()).child(Element::from(item).child(detail));
+        View {
+            alert: Some(Alert {
+                picture: Some(file("/tmp/alert.png").into()),
+                title: "Sure?".to_owned(),
+                text: None,
+                yes: "Yes".to_owned(),
+                no: "No".to_owned(),
+                yes_is_danger: false,
+                can_remember: false,
+                on_answer: HandlerId::fixed("h1"),
+            }),
+            ..View::from(list)
+        }
+    };
+    let view = page(true);
+    assert_eq!(check(&view, &extension()), Ok(()));
+    for name in ["light", "dark", "spare", "b", "alert"] {
+        assert!(view.shows(&file(&format!("/tmp/{name}.png"))), "{name}");
+    }
+    assert!(view.shows(&web("https://example.com/a.png")));
+    for other in [
+        web(""),
+        web("https://example.com/b.png"),
+        file("/tmp/a.png"),
+        file("https://example.com/a.png"),
+    ] {
+        assert!(!view.shows(&other), "{other:?}");
+    }
+    assert!(!page(false).shows(&web("https://example.com/a.png")));
 }
 
 fn any_view() -> impl Strategy<Value = View> {

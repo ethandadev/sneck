@@ -2092,7 +2092,21 @@ export const nodeSamples: sneck.Node[] = [
     "kind": "detail",
     "loading": false,
     "loads_pictures": true,
-    "markdown": "# Red\n\n**Warm**",
+    "markdown": "# Red\n\n**Warm** ![A coin](sneck-picture:/0)",
+    "pictures": [
+      {
+        "dark_source": null,
+        "fallback": null,
+        "height": null,
+        "shape": "plain",
+        "source": {
+          "from": "icon",
+          "name": "coins"
+        },
+        "tint": null,
+        "width": 250
+      }
+    ],
     "title": null
   },
   {
@@ -2159,7 +2173,7 @@ export const nodeSamples: sneck.Node[] = [
     "picture": null,
     "text": "Red",
     "tint": {
-      "dark": "#FF8888",
+      "dark": "#FF888880",
       "kind": "exact",
       "light": "#AA0000"
     }
@@ -2325,6 +2339,17 @@ export const pictureSamples: sneck.Picture[] = [
     "source": {
       "from": "web",
       "url": "https://example.com/a.png"
+    },
+    "tint": null
+  },
+  {
+    "dark_source": null,
+    "fallback": null,
+    "shape": "plain",
+    "source": {
+      "base64": "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=",
+      "from": "data",
+      "media_type": "image/svg+xml"
     },
     "tint": null
   },

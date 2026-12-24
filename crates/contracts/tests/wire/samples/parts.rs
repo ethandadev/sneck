@@ -3,15 +3,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use sneck_contracts::capability::{KeyCombo, Modifier};
-use sneck_contracts::names::{HandlerId, ViewId};
+use sneck_contracts::names::{ColorCode, HandlerId, ViewId};
 use sneck_contracts::value::{Generation, Timestamp};
 use sneck_contracts::view::{
     Accessory, ActionPanel, Alert, Checkbox, DateField, Detail, Drawing, Dropdown, DropdownItem,
     Empty, EventValue, ExactText, Field, FilePicker, Filter, Fit, Form, FormText, Grid, GridItem,
-    GridLayout, Hue, Inset, Kept, KeptField, List, ListItem, Mark, Metadata, MetadataLink,
-    MetadataTags, MetadataText, Node, NodeId, Notice, PanelAction, PanelMenu, PanelSection,
-    PanelStyle, Part, Picture, PictureSource, SearchField, Section, Tag, TagPicker, TextField,
-    Tint, Toast, ToastButton, ToastKind, Tone, View, ViewEvent, ViewUpdate,
+    GridLayout, Hue, Inset, Kept, KeptField, List, ListItem, Mark, MarkdownPicture, Metadata,
+    MetadataLink, MetadataTags, MetadataText, Node, NodeId, Notice, PanelAction, PanelMenu,
+    PanelSection, PanelStyle, Part, Picture, PictureSource, SearchField, Section, Tag, TagPicker,
+    TextField, Tint, Toast, ToastButton, ToastKind, Tone, View, ViewEvent, ViewUpdate,
 };
 
 fn handler() -> HandlerId {
@@ -281,7 +281,12 @@ fn details() -> Vec<Part> {
         Part::Detail(Detail {
             title: None,
             loading: false,
-            markdown: text("# Red\n\n**Warm**"),
+            markdown: text("# Red\n\n**Warm** ![A coin](sneck-picture:/0)"),
+            pictures: vec![MarkdownPicture {
+                picture: picture(),
+                width: Some(250),
+                height: None,
+            }],
             loads_pictures: true,
         }),
         Part::ExactText(ExactText {
@@ -309,8 +314,8 @@ fn details() -> Vec<Part> {
             text: text("Red"),
             picture: None,
             tint: Some(Tint::Exact {
-                light: "#AA0000".to_owned(),
-                dark: text("#FF8888"),
+                light: ColorCode::fixed("#AA0000"),
+                dark: Some(ColorCode::fixed("#FF888880")),
             }),
         }),
         Part::MetadataLink(MetadataLink {
