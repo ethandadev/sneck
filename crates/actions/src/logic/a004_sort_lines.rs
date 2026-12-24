@@ -279,10 +279,12 @@ impl Number {
         let (before, mut rest) = line.split_at(start);
 
         // The number can also start with its decimal separator, as in $.99. In
-        // v.5 and ...5 the point is something else.
+        // v.5, (a).5 and ...5 the point is something else.
         let point = before.strip_suffix(separators.decimal).filter(|text| {
             !text.ends_with(|c: char| {
-                c.is_alphanumeric() || matches!(c, '.' | ',' | '…') || c == separators.decimal
+                c.is_alphanumeric()
+                    || matches!(c, '.' | ',' | '…' | ')' | ']' | '}')
+                    || c == separators.decimal
             })
         });
         let negative = point

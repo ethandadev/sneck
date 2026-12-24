@@ -284,7 +284,7 @@ fn a_number_can_start_with_the_decimal_separator() {
 
 #[test]
 fn a_point_behind_a_letter_or_another_point_starts_no_number() {
-    for text in ["v.5", "p.5", "...5", "…5", ",.5", "..5"] {
+    for text in ["v.5", "p.5", "...5", "…5", ",.5", "..5", "(a).5", "[b].5"] {
         assert_eq!(read(text, POINT), "5", "{text}");
     }
     assert_eq!(read("v,5", COMMA), "5");
