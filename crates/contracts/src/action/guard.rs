@@ -2,7 +2,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use super::handler::{ScreenSink, Services};
-use super::{Caller, CheckedCall, OperationSpec, ReadSource, Risk, Target, TargetKind, Trigger};
+use super::{
+    Caller, CheckedCall, LinkKind, OperationSpec, ReadSource, Risk, Target, TargetKind, Trigger,
+};
 use crate::capability::{
     Answer, AppInfo, Appearance, Apps, AudioOutput, AwakeRequest, Bitmap, CapabilityError,
     Clipboard, ClipboardContents, CloseResult, Computer, ComputerDetails, Copied, CopiedSelection,
@@ -68,6 +70,9 @@ enum Need<'a> {
     /// The same, and it asks the system about these paths, so they are on this
     /// computer.
     ReadsAt(ReadSource, Vec<&'a str>),
+    /// Asks the system about a link that `LinkKind::of` refuses, which can be a
+    /// path or lead to a server.
+    AsksAboutNoLink,
     /// Reads, and takes over the screen for it or lets the system ask for a
     /// permission. That needs a person who just pressed something.
     Interrupts(ReadSource),
@@ -105,16 +110,19 @@ enum Thing<'a> {
     New(&'a str),
     /// This file, together with the name that it gets in the same folder.
     Renamed(&'a FileInfo, &'a str),
+    /// Not at all, but this path goes along, so it is on this computer.
+    Along(&'a str),
     /// Not at all, because the system does not say what it is.
     Unknown,
 }
 
-use Thing::{Any, File, Named, New, Opened, Path, Renamed, Same, Unknown};
+use Thing::{Along, Any, File, Named, New, Opened, Path, Renamed, Same, Unknown};
 
 impl<'a> Need<'a> {
     /// Asks about a file, a folder or a link.
     fn asks_about(source: ReadSource, what: &'a OpenTarget) -> Self {
         match what {
+            OpenTarget::Link(link) if LinkKind::of(link).is_none() => Self::AsksAboutNoLink,
             OpenTarget::Link(_) => Self::Reads(source),
             OpenTarget::Path(path) => Self::ReadsAt(source, vec![path]),
         }
@@ -140,6 +148,12 @@ impl<'a> Need<'a> {
             MayAsk::Yes => Self::Interrupts(ReadSource::Selection),
             MayAsk::No => Self::Copies,
         }
+    }
+
+    fn puts_on_the_clipboard(contents: &'a ClipboardContents) -> Self {
+        let mut things = vec![Any(TargetKind::Clipboard)];
+        things.extend(contents.files.iter().map(|path| Along(path)));
+        Self::changes(things)
     }
 
     fn changes(things: impl Into<Vec<Thing<'a>>>) -> Self {
@@ -212,6 +226,7 @@ impl Running {
                 Some(None) => any(&|target| is_at(target, &renamed(&file.path, name))),
                 None => false,
             },
+            Along(_) => true,
             Unknown => false,
         }
     }
@@ -222,7 +237,7 @@ impl Thing<'_> {
     fn is_on_this_computer(&self) -> bool {
         match self {
             File(file) => is_local_path(&file.path),
-            Path(path) | Opened(path) | New(path) => is_local_path(path),
+            Path(path) | Opened(path) | New(path) | Along(path) => is_local_path(path),
             Renamed(file, name) => {
                 let is_plain = !name.is_empty() && !name.contains(['/', '\\']);
                 is_plain && is_local_path(&file.path) && is_local_path(&renamed(&file.path, name))
@@ -282,7 +297,7 @@ impl Guard<'_> {
             Need::Acts(risk, things) => self.open().is_some_and(|running| {
                 running.call.risk >= *risk && things.iter().all(|thing| running.names(thing))
             }),
-            Need::Launcher => false,
+            Need::AsksAboutNoLink | Need::Launcher => false,
         }
     }
 
@@ -299,6 +314,7 @@ impl Guard<'_> {
             }
             Need::Nothing | Need::Reads(_) => "do this".to_owned(),
             Need::ReadsAt(..) => ELSEWHERE.to_owned(),
+            Need::AsksAboutNoLink => "ask about a link that nobody may open".to_owned(),
             Need::Interrupts(source) => format!("interrupt the person to read {source:?}"),
             Need::Copies => "copy in another app".to_owned(),
             Need::Shows => "show anything".to_owned(),
@@ -451,7 +467,7 @@ guard! {
     Clipboard clipboard {
         change() -> Answer<u64> = Need::Nothing;
         read(may_ask: MayAsk) -> Later<'a, Copied> = Need::reads(ReadSource::Clipboard, may_ask);
-        write(contents: ClipboardContents, privacy: CopyPrivacy) -> Later<'a, u64> = Need::changes([Any(TargetKind::Clipboard)]);
+        write(contents: ClipboardContents, privacy: CopyPrivacy) -> Later<'a, u64> = Need::puts_on_the_clipboard(&contents);
     }
     Computer computer {
         details() -> Later<'a, ComputerDetails> = Need::Reads(ReadSource::Computer);

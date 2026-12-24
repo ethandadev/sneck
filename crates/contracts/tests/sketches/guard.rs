@@ -946,6 +946,13 @@ fn no_method_takes_a_path_that_is_not_on_this_computer() {
         folders: folders.iter().map(|&folder| folder.to_owned()).collect(),
         ..query(contents)
     };
+    // The first one is always here.
+    fn copied(path: &str) -> ClipboardContents {
+        ClipboardContents {
+            files: vec![PATH.to_owned(), path.to_owned()],
+            ..ClipboardContents::default()
+        }
+    }
     let attempts = attempts! { |file, what|
         apps.open(what, None);
         apps.usual_for(what);
@@ -961,6 +968,7 @@ fn no_method_takes_a_path_that_is_not_on_this_computer() {
         trash.put(file);
         trash.put_back(file, NEW);
         trash.put_back(&FileInfo { path: "/tmp/other.txt".to_owned(), ..file.clone() }, &file.path);
+        clipboard.write(copied(&file.path), CopyPrivacy::ThisComputer);
     };
     for path in NETWORK.into_iter().chain(["a.txt", "", PATH]) {
         let is_here = path == PATH;
@@ -988,6 +996,7 @@ fn no_method_takes_a_path_that_is_not_on_this_computer() {
                     file.target().opened().renamed("b.txt"),
                     at("/tmp/other.txt").target(),
                     file_at(NEW).fact("seen", 1_u32),
+                    seen((TargetKind::Clipboard, "clipboard")),
                 ])
             };
             setup.look(&Fake::on(System::Macos), |context| {
@@ -1006,6 +1015,48 @@ fn no_method_takes_a_path_that_is_not_on_this_computer() {
     let all = methods().into_iter().map(|(name, ..)| name);
     for name in all.filter(|name| name.starts_with("files.") || name.starts_with("trash.put")) {
         assert!(attempts.iter().any(|(tried, _)| *tried == name), "{name}");
+    }
+}
+
+/// Which app opens a link is asked before anyone sees the link.
+#[test]
+fn nobody_is_asked_about_a_link_that_nobody_may_open() {
+    let asks = |link: &str| {
+        let what = OpenTarget::Link(link.to_owned());
+        [Stage::Preparing, Stage::Open].map(|stage| {
+            let setup = Setup {
+                stage,
+                ..Setup::open(vec![seen((TargetKind::App, "com.example.notes"))])
+            };
+            setup.look(&Fake::on(System::Windows), |context| {
+                let apps = context.platform().apps();
+                let answers = [
+                    wait_for(apps.usual_for(&what)).map(drop),
+                    wait_for(apps.that_open(&what)).map(drop),
+                ];
+                answers.map(|answer| match answer.unwrap_err() {
+                    CapabilityError::Unsupported(_) => true,
+                    CapabilityError::Blocked(why) => {
+                        assert!(why.contains("a link that nobody may open"), "{why}");
+                        false
+                    }
+                    other => panic!("{other:?}"),
+                })
+            })
+        })
+    };
+    for link in ["https://example.com/", LINK, "notes://today"] {
+        assert_eq!(asks(link), [[true; 2]; 2], "{link}");
+    }
+    for link in [
+        "file://evil.example/x.txt",
+        "//evil.example/x",
+        r"\\evil.example\x",
+        "search-ms:x",
+        PATH,
+        "",
+    ] {
+        assert_eq!(asks(link), [[false; 2]; 2], "{link}");
     }
 }
 

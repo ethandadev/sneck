@@ -8,7 +8,8 @@ use super::{Answer, Later, MayAsk, unsupported, unsupported_later};
 pub struct ClipboardContents {
     pub text: Option<String>,
     pub html: Option<String>,
-    /// Full paths of copied files.
+    /// Full paths of copied files. Sneck puts only paths there that `is_local_path`
+    /// accepts, and what another app copied can have others.
     pub files: Vec<String>,
     /// A PNG.
     pub image: Option<Vec<u8>>,
