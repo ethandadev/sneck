@@ -1680,7 +1680,7 @@ export type OfInput = { of_input: FieldName, };
 export type OfferQuickLink = { title?: string | null,
 /**
  * With `{text}` where the typed text goes, as in a saved quick link. One
- * that `LinkKind::of` refuses is refused, and a path is no link.
+ * that `LinkKind::of_template` refuses is refused, and a path is no link.
  */
 link: string,
 /**
@@ -1845,7 +1845,8 @@ export type PanelAction = { title: string, picture?: Picture | null, keys?: KeyC
  */
 submits: boolean,
 /**
- * Asks for a date before it runs. Then it submits nothing.
+ * Asks for a date before it runs. Then `on_run` gets that date and not the
+ * fields of a form.
  */
 picks_date?: PickDate | null,
 /**

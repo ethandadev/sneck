@@ -39,6 +39,19 @@ fn list(rows: impl IntoIterator<Item = Element>) -> View {
     Element::from(List::default()).children(rows).into()
 }
 
+fn alert(title: &str) -> Alert {
+    Alert {
+        title: title.to_owned(),
+        text: None,
+        picture: None,
+        yes: "Yes".to_owned(),
+        yes_is_danger: false,
+        no: "No".to_owned(),
+        can_remember: false,
+        on_answer: HandlerId::fixed("h1"),
+    }
+}
+
 fn menu() -> PanelMenu {
     PanelMenu {
         title: "More".to_owned(),
@@ -142,6 +155,24 @@ fn a_bad_update_changes_nothing() {
             vec![ViewChange::Reset { id: NodeId(1) }],
             ViewError::NoField(NodeId(1)),
         ),
+        (
+            vec![ViewChange::Focus { id: NodeId(1) }],
+            ViewError::NoField(NodeId(1)),
+        ),
+        // It is still there before the update and gone after it.
+        (
+            vec![node(0, list(), &[]), ViewChange::Focus { id: NodeId(1) }],
+            ViewError::UnknownNode(NodeId(1)),
+        ),
+        (
+            vec![node(0, list(), &[]), ViewChange::Reset { id: NodeId(1) }],
+            ViewError::UnknownNode(NodeId(1)),
+        ),
+        // It came with the update, and nothing leads to it.
+        (
+            vec![node(9, item(), &[]), ViewChange::Focus { id: missing }],
+            ViewError::UnknownNode(missing),
+        ),
         (vec![node(0, list(), &[9])], ViewError::UnknownNode(missing)),
         (
             vec![node(5, item(), &[]), roots(&[5])],
@@ -231,8 +262,10 @@ fn menus_go_three_deep() {
     assert_eq!(check(&page.into(), &own()), Ok(()));
 }
 
+/// The keyboard goes only where the person can type or pick something, and a
+/// reset starts over what they left there.
 #[test]
-fn a_reset_is_for_a_field_that_is_there() {
+fn a_reset_and_the_keyboard_are_for_a_field_that_is_there() {
     let field = || Field::new("name", "Name");
     let fields = [
         Element::from(Checkbox {
@@ -289,12 +322,19 @@ fn a_reset_is_for_a_field_that_is_there() {
     let form = Element::from(Form::default()).children(fields).child(text);
     let mut view = View::from(form);
     let before = view.clone();
-    let mut reset = |id: u32| view.apply(&[ViewChange::Reset { id: NodeId(id) }], &own());
+    let mut named = |id: u32| {
+        let id = NodeId(id);
+        let reset = view.apply(&[ViewChange::Reset { id }], &own());
+        assert_eq!(view.apply(&[ViewChange::Focus { id }], &own()), reset);
+        reset
+    };
     for id in 1..=count {
-        assert_eq!(reset(id), Ok(()));
+        assert_eq!(named(id), Ok(()));
     }
-    let words = count + 1;
-    assert_eq!(reset(words), Err(ViewError::NoField(NodeId(words))));
+    // The form, and the words in it.
+    for id in [0, count + 1] {
+        assert_eq!(named(id), Err(ViewError::NoField(NodeId(id))));
+    }
     // The fields themselves are as they were, so nothing has to be sent back.
     assert_eq!(view, before);
 }
@@ -366,13 +406,7 @@ fn a_window_gets_only_the_pictures_of_its_view() {
         View {
             alert: Some(Alert {
                 picture: Some(file("/tmp/alert.png").into()),
-                title: "Sure?".to_owned(),
-                text: None,
-                yes: "Yes".to_owned(),
-                no: "No".to_owned(),
-                yes_is_danger: false,
-                can_remember: false,
-                on_answer: HandlerId::fixed("h1"),
+                ..alert("Sure?")
             }),
             ..View::from(list)
         }
@@ -392,6 +426,89 @@ fn a_window_gets_only_the_pictures_of_its_view() {
         assert!(!view.shows(&other), "{other:?}");
     }
     assert!(!page(false).shows(&web("https://example.com/a.png")));
+}
+
+/// Changes in one update build on each other, in their order.
+#[test]
+fn the_last_change_of_a_node_counts() {
+    let list = || Part::List(List::default());
+    let item = |key: &str| {
+        let item = ListItem {
+            key: key.to_owned(),
+            ..ListItem::default()
+        };
+        Part::ListItem(item)
+    };
+    let holds = |id, children: &[u32]| ViewChange::Children {
+        id: NodeId(id),
+        children: children.iter().copied().map(NodeId).collect(),
+    };
+    let after = |changes: &[ViewChange]| {
+        let mut view = self::list(["a", "b"].map(row));
+        view.apply(changes, &own())?;
+        let Node { children, .. } = &view.nodes[&NodeId(0)];
+        let keys = children.iter().map(|id| match &view.nodes[id].part {
+            Part::ListItem(item) => item.key.clone(),
+            other => panic!("{other:?}"),
+        });
+        let keys: Vec<_> = keys.collect();
+        assert_eq!(view.nodes.len(), keys.len() + 1);
+        Ok::<_, ViewError>(keys.join(" "))
+    };
+    let keys = |changes: &[ViewChange]| after(changes).unwrap();
+    assert_eq!(keys(&[holds(0, &[2, 1])]), "b a");
+    assert_eq!(keys(&[holds(0, &[2]), holds(0, &[1])]), "a");
+    assert_eq!(keys(&[holds(0, &[2]), node(0, list(), &[1])]), "a");
+    assert_eq!(keys(&[node(0, list(), &[1]), holds(0, &[2])]), "b");
+    assert_eq!(
+        keys(&[node(1, item("c"), &[]), node(1, item("d"), &[])]),
+        "d b"
+    );
+    assert_eq!(keys(&[node(7, item("c"), &[]), holds(0, &[7, 1])]), "c a");
+    // Only what was sent before has children.
+    let early = after(&[holds(7, &[]), node(7, item("c"), &[])]);
+    assert_eq!(early, Err(ViewError::UnknownNode(NodeId(7))));
+}
+
+/// A picture can be long, and a list can have many of them.
+#[test]
+fn a_picture_is_checked_when_it_comes_and_not_again() {
+    let data = PictureSource::Data {
+        media_type: PictureType::Png,
+        base64: "?".to_owned(),
+    };
+    let item = ListItem {
+        picture: Some(data.into()),
+        ..ListItem::default()
+    };
+    let not_read = View::from(Element::from(List::default()).child(item));
+    let refused = check(&not_read, &extension());
+    assert_eq!(refused, Err(ViewError::PictureData));
+    for small in [
+        ViewChange::State {
+            state: LoadState::Loading,
+        },
+        ViewChange::Children {
+            id: NodeId(1),
+            children: Vec::new(),
+        },
+    ] {
+        assert_eq!(not_read.clone().apply(&[small], &extension()), Ok(()));
+    }
+    let again = [ViewChange::Put {
+        node: not_read.nodes[&NodeId(1)].clone(),
+    }];
+    let refused = not_read.clone().apply(&again, &extension());
+    assert_eq!(refused, Err(ViewError::PictureData));
+
+    // New children for a node that came just now do not make it an old one.
+    let children = ViewChange::Children {
+        id: NodeId(1),
+        children: Vec::new(),
+    };
+    let [put] = again;
+    let refused = not_read.clone().apply(&[put, children], &extension());
+    assert_eq!(refused, Err(ViewError::PictureData));
 }
 
 fn any_view() -> impl Strategy<Value = View> {
@@ -416,7 +533,12 @@ fn any_view() -> impl Strategy<Value = View> {
     let page = Just(Element::from(Detail::default()).into());
     let full = prop::collection::vec(prop_oneof![any_row, section, empty], 0..6).prop_map(list);
     let view = prop_oneof![4 => full, 1 => page, 1 => Just(View::default())];
-    (view, state).prop_map(|(view, state)| View { state, ..view })
+    let alert = prop_oneof![Just(None), "[a-c]".prop_map(|title| Some(alert(&title)))];
+    (view, state, alert).prop_map(|(view, state, alert)| View {
+        state,
+        alert,
+        ..view
+    })
 }
 
 proptest! {

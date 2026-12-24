@@ -94,3 +94,43 @@ pub trait Windows: Send + Sync {
         unsupported_later()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::capability::AppInfo;
+    use crate::names::AppId;
+
+    #[test]
+    fn a_window_without_a_title_has_the_name_of_its_app() {
+        let named = |title: Option<&str>| {
+            let window = WindowInfo {
+                id: 7,
+                app: RunningApp {
+                    app: AppInfo {
+                        id: AppId::fixed("com.example.notes"),
+                        name: "Notes".to_owned(),
+                        path: None,
+                    },
+                    process: 1,
+                    started_at: Timestamp(2),
+                    elevated: false,
+                },
+                title: title.map(str::to_owned),
+                frame: Rect {
+                    x: 0,
+                    y: 0,
+                    width: 1,
+                    height: 1,
+                },
+                screen: 0,
+                full_screen: FullScreen::No,
+            };
+            window.target().name
+        };
+        assert_eq!(named(Some("Plan")), "Plan");
+        for title in [None, Some(""), Some(" \t")] {
+            assert_eq!(named(title), "Notes", "{title:?}");
+        }
+    }
+}

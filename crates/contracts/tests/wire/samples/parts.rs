@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::slice;
 
+use serde_json::Value;
 use sneck_contracts::capability::{KeyCombo, Modifier};
 use sneck_contracts::names::{ColorCode, CommandName, ExtensionId, HandlerId, ViewId};
 use sneck_contracts::value::{Generation, Timestamp};
@@ -13,7 +14,7 @@ use sneck_contracts::view::{
     Mark, MarkdownPicture, Metadata, MetadataLink, MetadataTags, MetadataText, Node, NodeId,
     Notice, PanelAction, PanelMenu, PanelSection, PanelStyle, Part, PickDate, Picture,
     PictureSource, SearchField, Section, StripButton, Tag, TagPicker, TextField, Tint, Toast,
-    ToastButton, ToastKind, Tone, View, ViewEvent, ViewOwner, ViewUpdate,
+    ToastButton, ToastKind, Tone, View, ViewChange, ViewError, ViewEvent, ViewOwner, ViewUpdate,
 };
 
 pub fn handler() -> HandlerId {
@@ -383,42 +384,124 @@ fn panels() -> Vec<Part> {
     ]
 }
 
-/// Whether a node may be under another one depends on their kinds and on how
-/// many menus are above it, so one way to each of these is enough to try.
-#[test]
-fn what_each_kind_may_hold_limits_the_depth() {
-    let extension = ViewOwner::Extension {
+fn extension() -> ViewOwner {
+    ViewOwner::Extension {
         extension: ExtensionId::fixed("color-names"),
         command: CommandName::fixed("index"),
-    };
-    let is_allowed = |way: &[Part]| {
-        let mut parts = way.iter().rev().cloned();
-        let last = Element::from(parts.next().unwrap());
-        let page = parts.fold(last, |child, part| Element::from(part).child(child));
-        let changes = View::default().changes_to(&page.into());
-        View::default().apply(&changes, &extension).is_ok()
-    };
+    }
+}
+
+/// Draws a page in which each part is under the one before.
+fn draw(way: &[Part]) -> Result<(), ViewError> {
+    let mut parts = way.iter().rev().cloned();
+    let last = Element::from(parts.next().unwrap());
+    let page = parts.fold(last, |child, part| Element::from(part).child(child));
+    let changes = View::default().changes_to(&page.into());
+    View::default().apply(&changes, &extension())
+}
+
+fn kind(part: &Part) -> String {
+    serde_json::to_value(part).unwrap()["kind"].to_string()
+}
+
+/// Every way from a page down to a part, one step longer each time. Whether a
+/// node may be under another one depends on their kinds and on how many menus are
+/// above it, so there is one way to each of these.
+fn ways_down() -> Vec<Vec<Vec<Part>>> {
     let is_menu = |part: &&Part| matches!(part, Part::PanelMenu(_));
-    let mut ways = vec![Vec::new()];
-    let mut depth = 0;
+    let mut steps: Vec<Vec<Vec<Part>>> = Vec::new();
     loop {
+        let start = vec![Vec::new()];
         let mut next = BTreeMap::new();
-        for way in &ways {
+        for way in steps.last().unwrap_or(&start) {
             for node in nodes() {
                 let longer = [&way[..], slice::from_ref(&node.part)].concat();
-                if is_allowed(&longer) {
+                if draw(&longer).is_ok() {
                     let menus = longer.iter().filter(is_menu).count();
-                    let kind = serde_json::to_value(&node.part).unwrap()["kind"].to_string();
-                    next.insert((kind, menus), longer);
+                    next.insert((kind(&node.part), menus), longer);
                 }
             }
         }
         if next.is_empty() {
-            break;
+            return steps;
         }
-        ways = next.into_values().collect();
-        depth += 1;
-        assert!(depth <= DEEPEST_NODE, "there is a way down that has no end");
+        steps.push(next.into_values().collect());
+        assert!(
+            steps.len() <= DEEPEST_NODE,
+            "there is a way down that has no end"
+        );
     }
-    assert_eq!(depth, DEEPEST_NODE);
+}
+
+#[test]
+fn what_each_kind_may_hold_limits_the_depth() {
+    assert_eq!(ways_down().len(), DEEPEST_NODE);
+}
+
+/// The place of each picture, as a path in the JSON of a sample. One that is
+/// empty in the sample counts too, and one in a Markdown has fields beside it.
+fn pictures_in(value: &Value, at: &str) -> Vec<String> {
+    let inside: Vec<(String, &Value)> = match value {
+        Value::Object(fields) => fields
+            .iter()
+            .map(|(name, value)| (format!("{at}/{name}"), value))
+            .collect(),
+        Value::Array(items) => (0..)
+            .zip(items)
+            .map(|(number, value): (u32, _)| (format!("{at}/{number}"), value))
+            .collect(),
+        _ => Vec::new(),
+    };
+    let is_picture =
+        |(at, value): &(String, &Value)| at.ends_with("/picture") || value.get("source").is_some();
+    let (here, others): (Vec<_>, Vec<_>) = inside.into_iter().partition(is_picture);
+    let below = others.iter().flat_map(|(at, value)| pictures_in(value, at));
+    here.iter().map(|(at, _)| at.clone()).chain(below).collect()
+}
+
+/// Windows would connect to this server as soon as somebody draws it.
+#[test]
+fn a_picture_on_a_server_is_refused_in_every_place() {
+    let bad = Picture::from(PictureSource::File {
+        path: "//evil.example/share/a.png".to_owned(),
+    });
+    let swap = |sample: &Value, at: &str| {
+        let mut changed = sample.clone();
+        *changed.pointer_mut(at).unwrap() = serde_json::to_value(&bad).unwrap();
+        changed
+    };
+    let ways: Vec<_> = ways_down().into_iter().flatten().collect();
+    let mut places = BTreeSet::new();
+    for node in nodes() {
+        let sample = serde_json::to_value(&node.part).unwrap();
+        for at in pictures_in(&sample, "") {
+            let part: Part = serde_json::from_value(swap(&sample, &at)).unwrap();
+            let kind = kind(&part);
+            let way = ways
+                .iter()
+                .find(|way| self::kind(&way[way.len() - 1]) == kind);
+            let mut way = way.unwrap().clone();
+            assert_eq!(draw(&way), Ok(()));
+            way.pop();
+            way.push(part);
+            assert_eq!(draw(&way), Err(ViewError::PictureElsewhere), "{kind} {at}");
+            places.insert(kind + &at);
+        }
+    }
+    let known = r#""detail"/pictures/0 "dropdown-item"/picture "empty"/picture
+        "grid-item"/accessory/picture "grid-item"/picture "list-item"/accessories/0/picture
+        "list-item"/picture "metadata-text"/picture "panel-action"/picture
+        "panel-menu"/picture "tag"/picture"#;
+    assert_eq!(
+        places,
+        known.split_whitespace().map(str::to_owned).collect()
+    );
+
+    let sample = serde_json::to_value(alert()).unwrap();
+    for at in pictures_in(&sample, "") {
+        let alert = serde_json::from_value(swap(&sample, &at)).unwrap();
+        let shows = [ViewChange::Alert { alert: Some(alert) }];
+        let refused = View::default().apply(&shows, &extension());
+        assert_eq!(refused, Err(ViewError::PictureElsewhere));
+    }
 }

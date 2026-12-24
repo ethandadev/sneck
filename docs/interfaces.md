@@ -45,7 +45,7 @@ A handler gets everything through `Context`: the platform, the clock, chance, sa
 | Shows or plays something | After `recheck` |
 | Changes something | After `recheck`, with risk `change` or `destroy`, and the call has exactly this thing as a target, with the same facts |
 | Destroys something | The same with risk `destroy` |
-| Sends something | After `recheck`, to a host in `sends`, if `OutboundRequest::stays_with_its_host` agrees. The client asks that too. |
+| Sends something | After `recheck`, to a host in `sends`, if `OutboundRequest::stays_with_its_host` agrees with the path and the headers. The client asks that too. |
 | Belongs to the launcher | Never |
 
 - **Targets.** The types in `capability` make their own targets, for example `RunningApp::target`, `FileInfo::target` and `Themes::target`. Use those, because the guard compares with them. `AppInfo::target` is for opening an app or opening something with it. A new file is named by its full path, or by the folder it goes into. A file that comes back from the trash is named by its full path, next to its own target. A method that does not say what it acts on, such as `Lock::lock`, needs any target of the kind `computer`, and `Clipboard::write` needs one of the kind `clipboard`.
@@ -80,9 +80,11 @@ Web and mail links are ASCII only, so that no letter hides or only looks like an
 
 A file can stand for something else too, such as a `.url`, `.webloc` or `.lnk` file. Nobody sees where it leads before it opens. `is_link_file` knows them by their endings, and every `FileKind::Link` counts too, because it can lead to one of them. A call that opens one reaches `unseen`, also if its entry says less, so the row of such a file says `unseen` before the person presses Enter. For a model `Operation::check` refuses the call before there is a card, and the sentence says why. What a link in a folder leads to can be opened by its own path. The list is not complete, and a program or a script does what it wants anyway once it is open.
 
+A quick link can have `{text}` where the typed words go. `LinkKind::of_template` checks one before anybody has typed something, for the form and for `offer.quick-link`, and `LinkKind::of` checks the finished link when it opens.
+
 ## Views
 
-A `View` is a flat map of nodes that name their children, and a list of pages, each with its own root. The last page is shown, and Esc goes back to the one under it. Code writes nested `Element` values and turns them into a `View`. `changes_to` finds the difference to the next one, and `apply` checks a whole update before it changes anything.
+A `View` is a flat map of nodes that name their children, and a list of pages, each with its own root. The last page is shown, and Esc goes back to the one under it. Code writes nested `Element` values and turns them into a `View`. `changes_to` finds the difference to the next one, and `apply` checks a whole update before it changes anything. It checks only the pictures that come with the update, so a receiver starts with an empty view.
 
 - A handler is an id. The interface sends back the id and a value, never a call. The reply to `view.used` says how it went.
 - A built-in action gets its handler ids from `Screen::on`. The id comes from the call itself, so an event that arrives late cannot start a different one. Each needs a sentence, and the same call has the same one everywhere in a screen. Tests stop if not. `effects` in `view.changed` says how far each handler reaches.
@@ -90,10 +92,10 @@ A `View` is a flat map of nodes that name their children, and a list of pages, e
 - `LoadState` says whether the view is ready, loading, partly there or failed. What is already there stays usable. A `Detail` beside a list has a `loading` of its own. For one that is a whole page its owner sets both, and they agree.
 - An alert belongs to a view and never stands in for an approval. A toast has its own message, because it can outlive the view. It has a number, so that a change that arrives after the person closed it does not bring it back, and `view.toast-closed` tells the extension.
 - `value` of a field is what its owner wants in it. Without one the field keeps what the person typed, starting from `default`. An empty text means no date and no selected item.
-- What the person typed stays when an older answer arrives. `ViewUpdate` has the exact rule. `reset` starts one field over in any case.
+- What the person typed stays when an older answer arrives. `ViewUpdate` has the exact rule. `reset` starts one field over in any case. `reset` and `focus` are only for fields that are there after the update.
 - An action with `picks_date` asks for a date and gets it as its value. A menu can hold menus, up to `DEEPEST_MENU` inside one another. The runner for extensions puts the entries of a deeper one into the third.
 - `Kept` is what the person leaves in a view: the search text, the selected row and the fields. The window hands it over with `view.leave` and `window.clear`, forgets it, and gets it back with `view.opened`.
-- A view of a built-in action cannot load a picture from the internet. A view that names a picture outside of this computer, one of another extension, or one of its own outside of its folder, is refused as a whole, so the runner for extensions leaves such a picture out before. For every other picture that is not in the window already, the window asks the launcher at an address with `PICTURE_SCHEME`. The launcher answers if `View::shows` knows the picture.
+- A view of a built-in action cannot load a picture from the internet. A view that names a picture on a server by its path, one of another extension, one of its own outside of its folder, or one on the web without a plain `http` or `https` address, is refused as a whole, so the runner for extensions leaves such a picture out before. For every other picture that is not in the window already, the window asks the launcher at an address with `PICTURE_SCHEME`. The launcher answers if `View::shows` knows the picture.
 - An `asset` is named from the folder of the extension, so a picture that an extension calls `icon.png` is sent as `assets/icon.png`.
 - What an extension leaves out stays empty. The runner makes up no title for an `Empty` and no `picture_words` for a grid item, and the window uses its own words.
 - A small picture can travel inside the message as `data`, up to `LARGEST_PICTURE`. The window draws it with an image element, also an SVG, and never puts it into its page.

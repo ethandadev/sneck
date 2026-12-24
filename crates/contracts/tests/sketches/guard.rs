@@ -1060,11 +1060,18 @@ fn a_file_that_only_stands_for_something_else_is_opened_by_a_person_only() {
             operation.check(&caller, Trigger::Enter, call).map(drop)
         };
         assert_eq!(by(Caller::Person), Ok(()), "{file:?}");
-        match by(model()) {
-            Ok(()) => assert!(!stands_for_another, "{file:?}"),
-            Err(why) => {
-                assert!(stands_for_another, "{file:?}");
-                assert!(why.contains("only stands for something else"), "{why}");
+        // The second file counts as much as the first one.
+        let second = opens(at("/tmp/first.pdf").target().opened());
+        let second = second.target(file.target().opened());
+        assert_eq!(second.reach(), reach, "{file:?}");
+        let second = operation.check(&model(), Trigger::Enter, second);
+        for by_a_model in [by(model()), second.map(drop)] {
+            match by_a_model {
+                Ok(()) => assert!(!stands_for_another, "{file:?}"),
+                Err(why) => {
+                    assert!(stands_for_another, "{file:?}");
+                    assert!(why.contains("only stands for something else"), "{why}");
+                }
             }
         }
         let what = OpenTarget::Path(file.path.clone());
@@ -1132,6 +1139,7 @@ fn a_file_is_renamed_only_within_its_folder() {
         assert!(!renames("/tmp/a.txt", name), "{name:?}");
     }
     assert!(!renames(r"C:\a.txt", "b.txt:hidden"));
+    assert!(!renames(r"C:\a.txt:hidden", "b.txt"));
 }
 
 /// The card shows the name that the file gets, so it gets no other, also not the
@@ -1330,6 +1338,12 @@ fn a_running_call_goes_on_with_what_it_made() {
             );
             assert!(!gets("c.txt"), "{number}");
             assert!(wait_for(files.append(&made, b"")).is_ok(), "{number}");
+            // Something else is there by now.
+            let other = FileInfo {
+                bytes: made.bytes + 1,
+                ..made.clone()
+            };
+            assert!(wait_for(files.append(&other, b"")).is_err(), "{number}");
             assert!(wait_for(platform.trash().put(&made)).is_ok(), "{number}");
         });
     }
