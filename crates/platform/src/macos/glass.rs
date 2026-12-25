@@ -45,14 +45,6 @@ pub fn set(window: &NSWindow, material: Material, theme: Theme) -> Answer<()> {
                     "This macOS has no glass".to_owned(),
                 ));
             }
-            // Every opening comes here. Setting all of it again would make the system
-            // work on a glass that is already right.
-            let same = window
-                .appearance()
-                .is_some_and(|now| now.name().isEqualToString(name(theme)));
-            if same && old.is_some() && !window.isOpaque() {
-                return Ok(());
-            }
             // The glass and the page have to agree about light and dark, also when
             // the person chose another theme for Sneck than for the system.
             window.setAppearance(NSAppearance::appearanceNamed(name(theme)).as_deref());

@@ -1,6 +1,7 @@
 //! A window that has the keyboard while another app stays the active one.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::ffi::c_void;
 use std::ptr;
 
@@ -38,6 +39,14 @@ define_class!(
         /// decides what Esc does.
         #[unsafe(method(cancelOperation:))]
         fn cancel_operation(&self, _sender: Option<&AnyObject>) {}
+
+        /// Tauri closes a window only to throw it away, and frees it right after.
+        #[unsafe(method(close))]
+        fn close(&self) {
+            // SAFETY: The method of NSWindow. It takes nothing and gives nothing back.
+            let () = unsafe { msg_send![super(self), close] };
+            change_back(self);
+        }
     }
 );
 
@@ -104,9 +113,9 @@ fn change_class(window: &NSWindow, class: &AnyClass) -> Answer<()> {
             "This macOS cannot turn a window into a panel".to_owned(),
         ));
     }
-    // WebKit observes the window that its page is in, and AppKit keeps the list of
-    // observers with a hidden class of its own. Without the page there is no
-    // observer that would later look for the old class.
+    // Whoever observes a window is noted together with its class, and is not found
+    // under another one. WebKit does it while its page is in the window, and starts
+    // over when the page comes back.
     let content = window.contentView();
     let focus = window.firstResponder();
     window.setContentView(None);
@@ -115,11 +124,35 @@ fn change_class(window: &NSWindow, class: &AnyClass) -> Answer<()> {
     // in its own class stays where it is, in the same block of memory, and its class
     // needs no clean-up. This is the main thread, because the window can be on no
     // other.
-    unsafe { ffi::object_setClass(pointer.cast_mut().cast(), class) };
+    let old = unsafe { ffi::object_setClass(pointer.cast_mut().cast(), class) };
+    // SAFETY: The class of an object that is there, and classes stay for ever.
+    if let Some(old) = unsafe { old.as_ref() } {
+        CLASSES.with_borrow_mut(|all| all.insert(pointer as usize, old));
+    }
     window.setContentView(content.as_deref());
     window.setStyleMask(STYLE);
     window.makeFirstResponder(focus.as_deref());
     Ok(())
+}
+
+thread_local! {
+    /// The class that each panel had before.
+    static CLASSES: RefCell<HashMap<usize, &'static AnyClass>> = RefCell::default();
+}
+
+/// AppKit observes every window itself, from its start until it is freed. It looks
+/// for that under the old class and throws if it finds another one. macOS 26 then
+/// leaves the rest of the clean-up out, and macOS 27 ends the program.
+fn change_back(window: &NSWindow) {
+    let pointer = ptr::from_ref(window);
+    let Some(old) = CLASSES.with_borrow_mut(|all| all.remove(&(pointer as usize))) else {
+        return;
+    };
+    // The page and the glass observe the window as well, but under the new class.
+    window.setContentView(None);
+    // SAFETY: The window was made with this class, and `change_class` has left the
+    // memory of it as it was. This is the main thread, as there.
+    unsafe { ffi::object_setClass(pointer.cast_mut().cast(), old) };
 }
 
 /// Some functions of Tauri, such as the one that makes a window resizable, put
