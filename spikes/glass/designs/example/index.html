@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Symbols of the system</title>
+    <style>
+      :root { color-scheme: light dark; font: 13px/1.5 system-ui; color: CanvasText; }
+      body { margin: 0; padding: 20px 28px; background: rgb(247 250 251 / 0.55); }
+      :root[data-theme="dark"] body { background: rgb(8 17 19 / 0.62); }
+      section { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; min-height: 34px; }
+      p { display: flex; gap: 8px; align-items: center; margin: 0; }
+      .boxes [data-symbol] { outline: 0.5px solid #e0457b; }
+      .accent { color: #0a84ff; }
+    </style>
+  </head>
+  <body>
+    <section id="sizes" class="boxes"></section>
+    <section id="weights" class="boxes"></section>
+    <section id="scales" class="boxes"></section>
+    <section class="accent">
+      <p><span data-symbol="cloud.sun.rain.fill" data-symbol-size="28"></span>monochrome</p>
+      <p><span data-symbol="cloud.sun.rain.fill" data-symbol-size="28" data-symbol-rendering="hierarchical"></span>hierarchical</p>
+      <p><span data-symbol="cloud.sun.rain.fill" data-symbol-size="28" data-symbol-rendering="multicolor"></span>multicolor</p>
+      <p><span data-symbol="no.such.symbol">[missing]</span>no.such.symbol</p>
+    </section>
+    <script src="example.js"></script>
+  </body>
+</html>

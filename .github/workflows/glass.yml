@@ -4,10 +4,12 @@ name: Glass on a real Mac
 # macOS with the window code of crates/platform, and photographs the screen. The
 # app itself is not part of the product.
 #
-# The runner macos-26 has macOS 26, and xcode-27 has macOS 27.
+# On this branch it photographs designs and what macOS itself shows, for the look
+# of the Mac version. The pictures of macOS are only for measuring, so they are
+# gone after a day.
 on:
   push:
-    branches: [build/glass-native]
+    branches: [build/mac-look]
     paths:
       - .github/workflows/glass.yml
       - crates/platform/**
@@ -32,8 +34,6 @@ jobs:
         include:
           - name: macOS 26 arm64
             runner: macos-26
-          - name: macOS 27 arm64
-            runner: xcode-27
     env:
       PICTURES: ${{ github.workspace }}/pictures
       GLASS: spikes/glass/target/release/bundle/macos/Sneck Glass.app/Contents/MacOS/sneck-glass
@@ -84,17 +84,36 @@ jobs:
           sleep 3
           defaults read com.apple.universalaccess
 
-      # This one changes settings of the system while the window is open,
-      # and puts them back. It comes first, because the others end with a crash on
-      # purpose, and macOS then shows a dialog over everything.
-      - name: Take the pictures while the system changes
-        timeout-minutes: 8
-        run: '"$GLASS" --out "$PICTURES" --sharp --set system'
+      # The Macs of GitHub have a coarse screen. This makes one with two pixels for
+      # each point, which is there for as long as the program runs.
+      - name: Make a sharp screen
+        run: |
+          defaults write com.apple.CrashReporter DialogType none
+          mkdir -p "$PICTURES"
+          nohup "$GLASS" --screen "$PICTURES/screen.json" > "$PICTURES/screen.log" 2>&1 &
+          for _ in $(seq 30); do
+            [ -f "$PICTURES/screen.json" ] && break
+            sleep 1
+          done
+          cat "$PICTURES/screen.log"
+          system_profiler SPDisplaysDataType
+          mdutil -s / || true
 
-      - name: Take the pictures
+      - name: Photograph the designs
+        timeout-minutes: 20
+        run: '"$GLASS" --camera spikes/glass/designs --out "$PICTURES/designs"'
+
+      - name: Measure text and symbols
         if: always()
-        timeout-minutes: 25
-        run: '"$GLASS" --out "$PICTURES" --sharp'
+        timeout-minutes: 10
+        run: '"$GLASS" --measure --out "$PICTURES/measures"'
+
+      - name: Photograph what macOS shows
+        if: always()
+        timeout-minutes: 30
+        run: |
+          "$GLASS" --builtin dark --out "$PICTURES/builtin" || echo "dark: something failed"
+          "$GLASS" --builtin light --out "$PICTURES/builtin" || echo "light: something failed"
 
       # What macOS says about a crash of the app, apart from the one on purpose.
       - name: Look for crashes
@@ -103,8 +122,6 @@ jobs:
           mkdir -p "$PICTURES"
           ls ~/Library/Logs/DiagnosticReports || true
           cp ~/Library/Logs/DiagnosticReports/sneck-glass* "$PICTURES" || true
-          dyld_info -exports /System/Library/PrivateFrameworks/UniversalAccess.framework/UniversalAccess \
-            | grep -iE 'transparen|contrast' || true
 
       - name: Keep the pictures
         if: always()
@@ -114,9 +131,4 @@ jobs:
           path: ${{ env.PICTURES }}
           if-no-files-found: error
           compression-level: 0
-          retention-days: 7
-
-      - name: Lint the test app
-        if: always()
-        run: cargo clippy --locked --release -- -D warnings
-        working-directory: spikes/glass
+          retention-days: 1

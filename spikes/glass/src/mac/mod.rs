@@ -1,8 +1,18 @@
+mod access;
+mod builtin;
+mod camera;
 mod input;
+mod names;
+mod native;
 mod other;
 mod page;
 mod picture;
+mod room;
+mod screen;
+mod symbols;
 mod system;
+mod text;
+mod view;
 
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
@@ -14,7 +24,9 @@ use std::thread::{self, sleep};
 use std::time::{Duration, Instant};
 
 use objc2::MainThreadMarker;
-use objc2_app_kit::{NSApplication, NSFloatingWindowLevel, NSScreen, NSWindow, NSWorkspace};
+use objc2_app_kit::{
+    NSApplication, NSFloatingWindowLevel, NSNormalWindowLevel, NSScreen, NSWindow, NSWorkspace,
+};
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_quartz_core::CATransaction;
 use serde_json::{Value, json};
@@ -56,6 +68,7 @@ pub fn main() -> ExitCode {
     let mut sharp = false;
     let mut other = None;
     let mut full = false;
+    let mut job = None;
     let mut arguments = std::env::args().skip(1);
     while let Some(argument) = arguments.next() {
         match (argument.as_str(), &mut arguments) {
@@ -64,8 +77,16 @@ pub fn main() -> ExitCode {
             ("--sharp", _) => sharp = true,
             ("--other", rest) => other = rest.next().map(PathBuf::from),
             ("--full", _) => full = true,
+            ("--screen" | "--camera" | "--design" | "--builtin" | "--alert", rest) => {
+                job = rest.next().map(|what| (argument, what));
+            }
+            ("--measure", _) => job = Some((argument, String::new())),
             _ => {
                 eprintln!("usage: sneck-glass [--out FOLDER] [--set NAME] [--sharp]");
+                eprintln!("       sneck-glass --camera DESIGNS [--out FOLDER]");
+                eprintln!("       sneck-glass --measure [--out FOLDER]");
+                eprintln!("       sneck-glass --builtin dark|light [--out FOLDER]");
+                eprintln!("       sneck-glass --screen FILE");
                 eprintln!("sets: {}, system", SETS.join(", "));
                 return ExitCode::from(64);
             }
@@ -73,6 +94,21 @@ pub fn main() -> ExitCode {
     }
     if let Some(file) = other {
         return other::main(file, full);
+    }
+    if let Some((job, what)) = job {
+        let theme = if what == "light" {
+            Theme::Light
+        } else {
+            Theme::Dark
+        };
+        return match job.as_str() {
+            "--screen" => screen::main(Path::new(&what)),
+            "--camera" => camera::all(Path::new(&what), &folder),
+            "--design" => camera::one(Path::new(&what), folder),
+            "--builtin" => builtin::main(folder, theme),
+            "--alert" => native::alert(theme),
+            _ => measure(folder),
+        };
     }
     if let Err(problem) = fs::create_dir_all(folder.join("data")) {
         eprintln!("{}: {problem}", folder.display());
@@ -83,6 +119,51 @@ pub fn main() -> ExitCode {
         None => run_all(&folder, sharp),
     }
 }
+
+/// Writes down what AppKit and WebKit say about text and symbols.
+fn measure(folder: PathBuf) -> ExitCode {
+    room::enter(folder, 10, NSNormalWindowLevel - 1, |room| {
+        let keep = |name: &str, value: &Value| {
+            fs::write(room.folder.join(name), format!("{value:#}")).map_err(Problem::from)
+        };
+        // First, while nothing has been drawn in this process yet.
+        let list = room.folder.join("symbol-names.tsv");
+        let names: Vec<_> = COMMON.map(str::to_owned).to_vec();
+        let cold = room.main(move |_| symbols::time(&names, 13.0))?;
+        let all = room.main(move |_| names::write(&list))??;
+        println!("{} symbols are there", all.len());
+        let hundred: Vec<_> = all
+            .iter()
+            .step_by((all.len() / 100).max(1))
+            .take(100)
+            .cloned()
+            .collect();
+        let others = hundred.clone();
+        let fresh = room.main(move |_| symbols::time(&others, 14.0))?;
+        let page = text::time_symbols(room, &hundred)?;
+        keep(
+            "symbol-times.json",
+            &json!({ "ten first ones": cold, "hundred": fresh, "hundred from a page": page }),
+        )?;
+        keep("native.json", &room.main(native::numbers)?)?;
+        keep("text.json", &text::compare(room)?)?;
+        Ok(())
+    })
+}
+
+/// Ten that a launcher needs at once.
+const COMMON: [&str; 10] = [
+    "magnifyingglass",
+    "clock",
+    "timer",
+    "doc",
+    "cloud.sun",
+    "ticket",
+    "trash",
+    "circle",
+    "gearshape",
+    "folder",
+];
 
 fn run_all(folder: &Path, sharp: bool) -> ExitCode {
     let mut failed = Vec::new();

@@ -11,8 +11,8 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, NSObjectProtocol};
 use objc2::{ClassType, MainThreadMarker, msg_send, sel};
 use objc2_app_kit::{
-    NSAppKitVersionNumber, NSAppearanceCustomization, NSApplication, NSPanel, NSScreen, NSWindow,
-    NSWorkspace,
+    NSAppKitVersionNumber, NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua,
+    NSAppearanceNameDarkAqua, NSApplication, NSPanel, NSScreen, NSWindow, NSWorkspace,
 };
 use objc2_core_foundation::{
     CFArray, CFBoolean, CFDictionary, CFRetained, CGPoint, CGRect, CGSize,
@@ -24,6 +24,7 @@ use objc2_core_graphics::{
 use objc2_foundation::{NSBundle, NSProcessInfo, NSString, ns_string};
 use objc2_web_kit::WKWebView;
 use serde_json::{Value, json};
+use sneck_contracts::capability::Theme;
 
 use super::picture::AROUND;
 
@@ -132,6 +133,18 @@ pub fn place(mtm: MainThreadMarker, window: &NSWindow) -> CGRect {
         CGPoint::new(origin.x - AROUND, top - AROUND),
         CGSize::new(size.width + 2.0 * AROUND, size.height + 2.0 * AROUND),
     )
+}
+
+/// The look of AppKit for a theme.
+pub fn appearance(theme: Theme) -> Option<Retained<NSAppearance>> {
+    // SAFETY: Constants of AppKit that never change.
+    let name = unsafe {
+        match theme {
+            Theme::Dark => NSAppearanceNameDarkAqua,
+            Theme::Light => NSAppearanceNameAqua,
+        }
+    };
+    NSAppearance::appearanceNamed(name)
 }
 
 /// Tells the window server, as the product does, or takes it back.
@@ -254,8 +267,8 @@ impl Way {
     }
 }
 
-/// Everything that the main screen can be set to.
-fn modes() -> Option<CFRetained<CFArray<CGDisplayMode>>> {
+/// Everything that a screen can be set to.
+pub fn modes(screen: u32) -> Option<CFRetained<CFArray<CGDisplayMode>>> {
     // SAFETY: Two constants of the right types.
     let options = unsafe {
         CFDictionary::from_slices(
@@ -266,7 +279,7 @@ fn modes() -> Option<CFRetained<CFArray<CGDisplayMode>>> {
     // SAFETY: The options have the types that the function asks for, and it gives
     // back a list of display modes.
     unsafe {
-        CGDisplayCopyAllDisplayModes(CGMainDisplayID(), Some(options.as_opaque()))
+        CGDisplayCopyAllDisplayModes(screen, Some(options.as_opaque()))
             .map(|modes| CFRetained::cast_unchecked(modes))
     }
 }
@@ -274,17 +287,22 @@ fn modes() -> Option<CFRetained<CFArray<CGDisplayMode>>> {
 /// Shows two pixels per point, if the screen can. The system takes it back when
 /// the program ends.
 pub fn sharpen() -> Option<[usize; 2]> {
-    set_mode(1280, |wide, pixels| pixels == 2 * wide)
+    set_mode(CGMainDisplayID(), 1280, |wide, pixels| pixels == 2 * wide)
 }
 
 /// Shows one pixel per point on a larger screen, as if the window moved to
 /// another one.
 pub fn coarsen() -> Option<[usize; 2]> {
-    set_mode(1600, |wide, pixels| pixels == wide)
+    set_mode(CGMainDisplayID(), 1600, |wide, pixels| pixels == wide)
 }
 
-fn set_mode(wanted: usize, fits: impl Fn(usize, usize) -> bool) -> Option<[usize; 2]> {
-    let mode = modes()?
+/// Chooses the mode that is closest to the wanted width.
+pub fn set_mode(
+    screen: u32,
+    wanted: usize,
+    fits: impl Fn(usize, usize) -> bool,
+) -> Option<[usize; 2]> {
+    let mode = modes(screen)?
         .iter()
         .filter(|mode| {
             let wide = CGDisplayMode::width(Some(mode));
@@ -295,7 +313,7 @@ fn set_mode(wanted: usize, fits: impl Fn(usize, usize) -> bool) -> Option<[usize
         })
         .min_by_key(|mode| CGDisplayMode::width(Some(mode)).abs_diff(wanted))?;
     // SAFETY: The mode belongs to this screen.
-    let done = unsafe { CGDisplaySetDisplayMode(CGMainDisplayID(), Some(&mode), None) };
+    let done = unsafe { CGDisplaySetDisplayMode(screen, Some(&mode), None) };
     (done == CGError::Success).then(|| {
         [
             CGDisplayMode::width(Some(&mode)),
