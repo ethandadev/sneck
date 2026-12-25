@@ -20,6 +20,7 @@ It needs macOS 26 or later on Apple silicon. The program that starts it, such as
 | `panel` | Opens over another app, in a window and in full screen, and sends real keys and clicks |
 | `strip` | Opens the small window of a message, which never gets the keyboard, over another app and beside the launcher |
 | `life` | Loads the page again, changes the height, the style and the screen, and closes the window |
+| `plain`, `unused` | Closes a window as Tauri makes it, and one that became a panel and never opened |
 | `timing` | Measures the time from the order to open until the window is on the screen, once as the product does it and once with less work, to show what the time goes into |
 | `abort`, `stopped`, `again` | Ends the program between the note and the first drawing, and starts it two more times |
 | `system` | Changes "Reduce transparency", "Increase contrast" and light or dark while the window is open. It changes settings of the Mac, so it runs only when asked for with `--set system` |

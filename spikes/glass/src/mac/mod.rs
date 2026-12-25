@@ -3,6 +3,7 @@ mod other;
 mod page;
 mod picture;
 mod system;
+mod thrown;
 
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
@@ -43,8 +44,9 @@ const REST: Duration = Duration::from_millis(700);
 /// the others with it. The set "abort" ends without warning on purpose, between
 /// the note and the first drawing, and the next two find what it left.
 /// Nothing is measured after "abort", because macOS then shows a dialog about it.
-const SETS: [&str; 9] = [
-    "open", "change", "panel", "strip", "life", "timing", "abort", "stopped", "again",
+const SETS: [&str; 11] = [
+    "open", "change", "panel", "strip", "life", "plain", "unused", "timing", "abort", "stopped",
+    "again",
 ];
 
 const THEMES: [Theme; 2] = [Theme::Dark, Theme::Light];
@@ -111,6 +113,7 @@ fn run_all(folder: &Path, sharp: bool) -> ExitCode {
 
 fn run(set: String, folder: PathBuf, sharp: bool) -> ExitCode {
     let start = Instant::now();
+    thrown::say_it();
     if sharp {
         println!("{set}: two pixels per point: {:?}", system::sharpen());
     }
@@ -199,13 +202,17 @@ impl Desk {
             system::classes(&window(mtm, windows[0]))
         );
         println!(
-            "{set}: without its page: {}",
-            system::class_without_page(&window(mtm, windows[0]))
+            "{set}: before the panel: {}",
+            system::observers(&window(mtm, windows[0]))
         );
         println!("{set}: the panel: {:?}", glass.prepare(handle));
         println!(
             "{set}: after the panel: {}",
             system::classes(&window(mtm, windows[0]))
+        );
+        println!(
+            "{set}: after the panel: {}",
+            system::observers(&window(mtm, windows[0]))
         );
 
         window(mtm, windows[1]).setLevel(NSFloatingWindowLevel - 1);
@@ -259,6 +266,8 @@ impl Desk {
             "panel" => self.panel(),
             "strip" => self.strip(),
             "life" => self.life(),
+            "plain" => self.close(false),
+            "unused" => self.close(true),
             "abort" => self.abort(),
             "stopped" => self.stopped(),
             "again" => self.again(),
@@ -672,6 +681,8 @@ impl Desk {
         let off = self.glass.open(self.handle, Self::now(Theme::Dark), tell);
         self.note(&json!({ "called on another thread": format!("{off:?}") }))?;
 
+        let observed = self.with_window(|_, launcher| system::observers(launcher))?;
+        self.note(&json!({ "before it closes": observed }))?;
         self.launcher.destroy()?;
         sleep(Duration::from_secs(1));
         let (glass, gone) = (Arc::clone(&self.glass), self.handle);
@@ -802,6 +813,32 @@ impl Desk {
             }
         }
         Ok(())
+    }
+
+    /// Closes a window that never opened, as a panel or as Tauri makes it.
+    fn close(&self, panel: bool) -> Result<(), Problem> {
+        let address = WebviewUrl::App("strip.html".into());
+        let made = WebviewWindowBuilder::new(&self.app, "closes", address)
+            .decorations(false)
+            .visible(false)
+            .focused(false)
+            .transparent(glass::can_draw())
+            .build()?;
+        page::wait_for(&made, "globalThis.presses === 0")?;
+        let (glass, window) = (Arc::clone(&self.glass), made.clone());
+        let observed = self.main(move |mtm| {
+            let pointer = window.ns_window()?;
+            let ready = panel.then(|| glass.prepare(WindowHandle::new(pointer)));
+            let window = system::window(mtm, pointer as usize);
+            Ok::<_, tauri::Error>(json!({
+                "the panel": format!("{ready:?}"), "before it closes": system::observers(&window),
+            }))
+        })??;
+        self.note(&observed)?;
+        made.destroy()?;
+        sleep(Duration::from_secs(2));
+        self.main(|_| ())?;
+        self.note(&json!({ "still running": true }))
     }
 
     /// "all" is what the product does. The other two leave something out, to show

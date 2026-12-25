@@ -8,7 +8,7 @@ use std::thread::sleep;
 use std::time::Duration;
 
 use objc2::rc::Retained;
-use objc2::runtime::{AnyClass, NSObjectProtocol};
+use objc2::runtime::{AnyClass, NSObject, NSObjectProtocol};
 use objc2::{ClassType, MainThreadMarker, msg_send, sel};
 use objc2_app_kit::{
     NSAppKitVersionNumber, NSAppearanceCustomization, NSApplication, NSPanel, NSScreen, NSWindow,
@@ -78,14 +78,30 @@ pub fn classes(window: &NSWindow) -> Value {
     })
 }
 
-/// The class while the page is taken out, which shows whether anybody but WebKit
-/// observes the window.
-pub fn class_without_page(window: &NSWindow) -> String {
+/// Who observes the window: with its page, and while the page is taken out.
+/// Somebody who is still there without it is not WebKit.
+pub fn observers(window: &NSWindow) -> Value {
+    let now = |window: &NSWindow| {
+        // SAFETY: A property that every object has. It is nothing or an object of
+        // Foundation, and it is only read before anything can change it.
+        let all = unsafe {
+            let all: *mut c_void = msg_send![window, observationInfo];
+            all.cast::<NSObject>().as_ref()
+        };
+        let all = all.and_then(|all| all.description().downcast::<NSString>().ok());
+        json!({
+            "class": window.class().name().to_string_lossy(),
+            "observers": all.map(|all| {
+                all.to_string().lines().map(|line| line.trim().to_owned()).collect::<Vec<_>>()
+            }),
+        })
+    };
+    let with = now(window);
     let content = window.contentView();
     window.setContentView(None);
-    let class = window.class().name().to_string_lossy().into_owned();
+    let without = now(window);
     window.setContentView(content.as_deref());
-    class
+    json!({ "with the page": with, "without the page": without })
 }
 
 /// What a window really is.
