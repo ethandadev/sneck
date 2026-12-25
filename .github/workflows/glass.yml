@@ -84,15 +84,17 @@ jobs:
           sleep 3
           defaults read com.apple.universalaccess
 
-      - name: Take the pictures
-        timeout-minutes: 25
-        run: '"$GLASS" --out "$PICTURES" --sharp'
-
-      # This one changes settings of the system while the window is open.
+      # This one changes settings of the system while the window is open,
+      # and puts them back. It comes first, because the others end with a crash on
+      # purpose, and macOS then shows a dialog over everything.
       - name: Take the pictures while the system changes
-        if: always()
         timeout-minutes: 8
         run: '"$GLASS" --out "$PICTURES" --sharp --set system'
+
+      - name: Take the pictures
+        if: always()
+        timeout-minutes: 25
+        run: '"$GLASS" --out "$PICTURES" --sharp'
 
       # What macOS says about a crash of the app, apart from the one on purpose.
       - name: Look for crashes

@@ -42,8 +42,9 @@ const REST: Duration = Duration::from_millis(700);
 /// Every set runs in a process of its own, so that one that fails does not take
 /// the others with it. The set "abort" ends without warning on purpose, between
 /// the note and the first drawing, and the next two find what it left.
+/// Nothing is measured after "abort", because macOS then shows a dialog about it.
 const SETS: [&str; 9] = [
-    "open", "change", "panel", "strip", "life", "abort", "stopped", "again", "timing",
+    "open", "change", "panel", "strip", "life", "timing", "abort", "stopped", "again",
 ];
 
 const THEMES: [Theme; 2] = [Theme::Dark, Theme::Light];
@@ -756,48 +757,77 @@ impl Desk {
             place.origin.x + AROUND + 640.0,
             place.origin.y + AROUND + 60.0,
         );
-        // The first round is the first window that this program ever shows.
-        for material in ["glass", "solid"] {
+        // The first round is the first window that this program ever shows. The ways
+        // take turns, so that a busy moment of the machine meets all of them.
+        for (material, ways) in [
+            ("glass", &["all", "page not told", "only shown"][..]),
+            ("solid", &["all", "only shown"][..]),
+        ] {
             self.switch(material == "glass")?;
-            let mut all = Vec::new();
+            let mut all = vec![Vec::new(); ways.len()];
             for round in 0..20 {
-                let before = glimpse.at(x, y).ok_or("the screen cannot be copied")?;
-                let (glass, launcher, window) =
-                    (Arc::clone(&self.glass), self.launcher.clone(), self.handle);
-                let start = Instant::now();
-                let look = self.main(move |_| {
-                    let look = glass.open(window, Self::now(Theme::Dark), |look| {
-                        page::tell(&launcher, look, true);
-                    });
-                    CATransaction::flush();
-                    look
-                })??;
-                let ordered = start.elapsed();
-                let (mut asked, mut changed) = (Duration::ZERO, None);
-                while start.elapsed() < Duration::from_secs(3) {
-                    asked = start.elapsed();
-                    if glimpse.at(x, y).is_some_and(|now| now != before) {
-                        changed = Some(start.elapsed());
-                        break;
+                for (way, times) in ways.iter().zip(&mut all) {
+                    let before = glimpse.at(x, y).ok_or("the screen cannot be copied")?;
+                    let start = Instant::now();
+                    self.open_by(way)?;
+                    let ordered = start.elapsed();
+                    let (mut asked, mut changed) = (Duration::ZERO, None);
+                    while start.elapsed() < Duration::from_secs(3) {
+                        asked = start.elapsed();
+                        if glimpse.at(x, y).is_some_and(|now| now != before) {
+                            changed = Some(start.elapsed());
+                            break;
+                        }
                     }
+                    let ms = |time: Duration| (time.as_secs_f64() * 10_000.0).round() / 10.0;
+                    self.note(&json!({
+                        "ground": material, "way": way, "round": round,
+                        "order given ms": ms(ordered),
+                        // The new color appeared between these two.
+                        "copy begun ms": changed.map(|_| ms(asked)),
+                        "seen ms": changed.map(ms),
+                    }))?;
+                    times.extend(changed.map(ms));
+                    sleep(Duration::from_millis(500));
+                    self.hide()?;
+                    sleep(Duration::from_millis(500));
                 }
-                let ms = |time: Duration| (time.as_secs_f64() * 10_000.0).round() / 10.0;
-                self.note(&json!({
-                    "ground": look.material, "round": round, "order given ms": ms(ordered),
-                    // The new color appeared between these two.
-                    "copy begun ms": changed.map(|_| ms(asked)), "seen ms": changed.map(ms),
-                }))?;
-                all.extend(changed.map(ms));
-                sleep(Duration::from_millis(500));
-                self.hide()?;
-                sleep(Duration::from_millis(500));
             }
-            all.sort_by(f64::total_cmp);
-            self.note(&json!({
-                "ground": material, "windows": all.len(),
-                "median ms": all.get(all.len() / 2), "most ms": all.last(),
-            }))?;
+            for (way, mut times) in ways.iter().zip(all) {
+                times.sort_by(f64::total_cmp);
+                self.note(&json!({
+                    "ground": material, "way": way, "windows": times.len(),
+                    "median ms": times.get(times.len() / 2), "most ms": times.last(),
+                }))?;
+            }
         }
+        Ok(())
+    }
+
+    /// "all" is what the product does. The other two leave something out, to show
+    /// what the time goes into.
+    fn open_by(&self, way: &str) -> Result<(), Problem> {
+        let (glass, launcher, window) =
+            (Arc::clone(&self.glass), self.launcher.clone(), self.handle);
+        let [number, _] = self.windows;
+        let (only, told) = (way == "only shown", way == "all");
+        self.main(move |mtm| {
+            let done = if only {
+                let window = system::window(mtm, number);
+                window.orderFrontRegardless();
+                window.makeKeyWindow();
+                Ok(())
+            } else {
+                let tell = |look| {
+                    if told {
+                        page::tell(&launcher, look, true);
+                    }
+                };
+                glass.open(window, Self::now(Theme::Dark), tell).map(drop)
+            };
+            CATransaction::flush();
+            done
+        })??;
         Ok(())
     }
 
