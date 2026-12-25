@@ -7,13 +7,16 @@
 //! // At the start, once it is sure that no other Sneck runs.
 //! let glass = Glass::start(&data_folder, settings.get(&WINDOW_GLASS));
 //! // Every window that can get glass has no title bar and is made hidden.
-//! // `focused(false)` keeps wry from making Sneck the active app right away.
+//! // `focused(false)` keeps wry from making Sneck the active app right away. The
+//! // strip also gets `focusable(false)`, which leaves the keyboard where it is, and
+//! // `accept_first_mouse(true)`, or its button would need two clicks.
 //! let made = builder.decorations(false).visible(false).focused(false)
 //!     .transparent(glass::can_draw()).build()?;
 //! let window = WindowHandle::new(made.ns_window()?);
 //! glass.prepare(window)?;
 //!
-//! // To open it. `now` is `Appearance::look`, with the theme from the settings.
+//! // To open it. `now` is `Appearance::look`, with the theme from the settings. If the
+//! // window has another height on glass, it gets it here, before the page is told.
 //! glass.open(window, now, |look| send(WindowShown { look, message: glass.message(), .. }))?;
 //! // When the system or a setting changed, and when a page has loaded again.
 //! glass.change(window, now, |look| send(LookChanged { look }))?;
@@ -171,7 +174,8 @@ impl Glass {
     }
 
     /// Turns a new window into a panel, which has the keyboard while another app
-    /// stays the active one. Without this, opening the window makes Sneck active.
+    /// stays the active one. Without this, opening the window makes Sneck active. A
+    /// window that was made with `focusable(false)` never gets the keyboard.
     pub fn prepare(&self, window: WindowHandle) -> Answer<()> {
         let panel = self.native.make_panel(window);
         // Tauri made the window clear together with its page, so it needs a ground
@@ -181,7 +185,7 @@ impl Glass {
         panel
     }
 
-    /// Shows the window and gives it the keyboard. `tell` gets the look that the
+    /// Shows the window and gives it the keyboard, if it may have it. `tell` gets the look that the
     /// page has to draw, after the window has the ground for it.
     pub fn open(&self, window: WindowHandle, now: Look, tell: impl FnOnce(Look)) -> Answer<Look> {
         self.native.is_shown(window)?;

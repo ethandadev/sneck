@@ -92,9 +92,11 @@ fn glass_in(content: &NSView) -> Option<Retained<NSView>> {
 /// again at every change is a risk without a difference that anybody sees.
 fn add(content: &NSView) {
     let mtm = MainThreadMarker::from(content);
-    let glass = NSGlassEffectView::initWithFrame(NSGlassEffectView::alloc(mtm), content.bounds());
+    let frame = content.bounds();
+    let glass = NSGlassEffectView::initWithFrame(NSGlassEffectView::alloc(mtm), frame);
     glass.setStyle(NSGlassEffectViewStyle::Regular);
-    glass.setCornerRadius(RADIUS);
+    // The strip is lower than two corners of the launcher.
+    glass.setCornerRadius(RADIUS.min(frame.size.height / 2.0));
     glass.setClipsToBounds(true);
     glass.setAutoresizingMask(
         NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable,

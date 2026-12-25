@@ -48,7 +48,9 @@ impl Native for Mac {
     }
 
     fn set_ground(&self, window: WindowHandle, material: Material, theme: Theme) -> Answer<()> {
-        glass::set(&*find(main_thread()?, window)?, material, theme)
+        let window = find(main_thread()?, window)?;
+        panel::keep(&window);
+        glass::set(&window, material, theme)
     }
 
     fn show(&self, window: WindowHandle) -> Answer<()> {
