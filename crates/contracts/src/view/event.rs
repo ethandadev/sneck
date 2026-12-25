@@ -11,6 +11,11 @@ use crate::value::{Generation, Value};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct ViewEvent {
     pub view: ViewId,
+    /// The last update that the window had drawn when the person did this, or 0
+    /// if there was none, as for the toast of a command without a view. Where an
+    /// owner cannot promise that a handler still acts on the same thing, it drops
+    /// the event if that thing has changed since.
+    pub revision: u32,
     pub handler: HandlerId,
     /// Goes up with every change of a text, a value or the selection. Every
     /// event is answered by an update that carries it back.
@@ -21,11 +26,11 @@ pub struct ViewEvent {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum EventValue {
-    /// A button or an action that submits nothing.
+    /// A button or an action that submits nothing and asks for no date.
     None,
     /// The new value of one field, the text of a search field, the key of the
-    /// selected item, or what a drawing reports. An empty text means no date and
-    /// no selected item.
+    /// selected item, the date of an action with `picks_date`, or what a drawing
+    /// reports. An empty text means no date and no selected item.
     Value { value: Value },
     /// Every field of a form by its name. An empty text means no date here too.
     Form { values: BTreeMap<String, Value> },

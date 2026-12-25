@@ -10,11 +10,20 @@ use crate::names::HandlerId;
 #[ts(optional_fields = nullable)]
 pub struct Form {
     pub title: Option<String>,
+    /// Beside the title, for example to the page that explains the fields.
+    pub link: Option<FormLink>,
     /// Keeps what was typed when the form is closed without submitting, and
     /// hands it back when the command starts again.
     pub keeps_draft: bool,
     /// Gets every field after each change of one of them.
     pub on_change: Option<HandlerId>,
+}
+
+/// Opened through the launcher, like every link in a view.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct FormLink {
+    pub text: String,
+    pub url: String,
 }
 
 /// What every field has. All of them have two values more:
@@ -40,6 +49,8 @@ pub struct Field {
     /// picked one by itself, from last time or because a dropdown always has
     /// one.
     pub on_change: Option<HandlerId>,
+    /// Gets the value when the field gets the keyboard.
+    pub on_focus: Option<HandlerId>,
     /// Gets the value when the field loses the keyboard.
     pub on_leave: Option<HandlerId>,
 }
@@ -53,6 +64,7 @@ impl Field {
             error: None,
             remembers: false,
             on_change: None,
+            on_focus: None,
             on_leave: None,
         }
     }
@@ -95,7 +107,11 @@ pub struct DateField {
     pub value: Option<String>,
     pub default: Option<String>,
     pub with_time: bool,
+    /// The first moment that can be picked, written like the value. With
+    /// `with_time`, a day without a time means its start.
     pub earliest: Option<String>,
+    /// The last moment that can be picked. With `with_time`, a day without a time
+    /// means its end, so whoever means midnight writes `T00:00` behind it.
     pub latest: Option<String>,
 }
 
@@ -132,7 +148,8 @@ pub struct TagPicker {
     pub hint: Option<String>,
 }
 
-/// Its value is a list of full paths.
+/// Its value is a list of full paths. The window gets them from the dialog of the
+/// system with `view.pick-files`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(optional_fields = nullable)]
 pub struct FilePicker {

@@ -16,7 +16,8 @@ pub struct List {
     pub selected: Option<String>,
     /// Gets the key of each item that is selected.
     pub on_select: Option<HandlerId>,
-    /// There are more items. Runs when the person gets near the end.
+    /// There are more items. Runs when the person gets near the end. How many
+    /// come at a time is not known here, so the window shows one row for them.
     pub on_more: Option<HandlerId>,
 }
 
@@ -61,13 +62,19 @@ pub struct ListItem {
     pub key: String,
     pub title: String,
     pub subtitle: Option<String>,
-    /// More about it, shown when the pointer rests on it.
+    /// More about it, shown when the pointer rests on the row, except where one of
+    /// the next three has something else to say.
     pub hint: Option<String>,
+    pub title_hint: Option<String>,
+    pub subtitle_hint: Option<String>,
+    pub picture_hint: Option<String>,
     pub picture: Option<Picture>,
     pub accessories: Vec<Accessory>,
     /// More words that find it.
     pub keywords: Vec<String>,
-    /// The full path of a file to preview.
+    /// The full path of a file on this computer to preview. See
+    /// `capability::is_local_path`. The preview carries the name of the file and
+    /// has no other.
     pub preview: Option<String>,
 }
 
@@ -89,7 +96,9 @@ pub struct Accessory {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(optional_fields = nullable)]
 pub struct Empty {
-    pub title: String,
+    /// Without a title and a text the window uses its own words, such as
+    /// "Nothing found" after a search.
+    pub title: Option<String>,
     pub text: Option<String>,
     pub picture: Option<Picture>,
 }

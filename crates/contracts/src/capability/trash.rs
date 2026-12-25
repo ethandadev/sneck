@@ -50,8 +50,9 @@ pub trait Trash: Send + Sync {
         unsupported_later()
     }
 
-    /// Moves a file from the trash to a full path. `Blocked` if that name is
-    /// taken or this is another file by now.
+    /// Moves a file from the trash to a full path, which the call has as a target
+    /// next to the file. `Blocked` if that name is taken or this is another file
+    /// by now.
     fn put_back<'a>(&'a self, _file: &'a FileInfo, _to: &'a str) -> Later<'a, FileInfo> {
         unsupported_later()
     }

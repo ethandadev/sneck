@@ -14,7 +14,8 @@ pub struct Grid {
     pub selected: Option<String>,
     /// Gets the key of each item that is selected.
     pub on_select: Option<HandlerId>,
-    /// There are more items. Runs when the person gets near the end.
+    /// There are more items. Runs when the person gets near the end. How many
+    /// come at a time is not known here, so the window shows one row for them.
     pub on_more: Option<HandlerId>,
 }
 
@@ -53,13 +54,17 @@ pub struct GridItem {
     /// Tells the item apart, so that the selection stays on it when cells move.
     pub key: String,
     pub picture: Picture,
-    /// Read aloud, because a picture alone says nothing to a screen reader.
+    /// What the picture shows, as the hint of the picture and for a screen reader.
+    /// Only what the owner wrote about it. An item without a title and without
+    /// these words is read by its place in the grid, and nobody fills the title in
+    /// here, because it would be read twice.
     pub picture_words: Option<String>,
     pub title: Option<String>,
     pub subtitle: Option<String>,
     pub accessory: Option<Box<Accessory>>,
     /// More words that find it.
     pub keywords: Vec<String>,
-    /// The full path of a file to preview.
+    /// The full path of a file on this computer to preview. See
+    /// `capability::is_local_path`.
     pub preview: Option<String>,
 }

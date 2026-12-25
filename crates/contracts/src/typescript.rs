@@ -9,6 +9,7 @@ use std::fmt::Write;
 use ts_rs::{Config, TS, TypeVisitor};
 
 use crate::action::{ActionSpec, Input, OperationSpec, Output};
+use crate::message::interface::strip::HIGHEST_STRIP;
 use crate::message::{Channel, Frame, MOST_OPEN_REQUESTS, Method, PROTOCOL};
 use crate::settings;
 use crate::storage::Collection;
@@ -113,6 +114,10 @@ fn write_constants(out: &mut String) {
         ("BUILDER_LIMIT", u128::from(Channel::Builder.limit())),
         ("MOST_NODES", view::MOST_NODES as u128),
         ("DEEPEST_NODE", view::DEEPEST_NODE as u128),
+        ("DEEPEST_MENU", view::DEEPEST_MENU as u128),
+        ("LARGEST_PICTURE", view::LARGEST_PICTURE as u128),
+        ("MOST_BUTTONS", view::MOST_BUTTONS as u128),
+        ("HIGHEST_STRIP", u128::from(HIGHEST_STRIP)),
         ("HOLD_MS", milliseconds(approval::HOLD)),
         ("CARD_DEAF_MS", milliseconds(approval::CARD_DEAF)),
         ("APPROVAL_LIFETIME_MS", milliseconds(approval::LIFETIME)),

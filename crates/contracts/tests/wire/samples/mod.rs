@@ -5,7 +5,7 @@
 mod builder;
 mod extension;
 mod interface;
-mod parts;
+pub mod parts;
 mod values;
 
 use std::collections::{BTreeMap, BTreeSet};

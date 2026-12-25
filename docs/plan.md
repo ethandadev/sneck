@@ -16,6 +16,8 @@ Launcher process (Rust, Tauri 2.13.x stable)
   window B   settings and chat, loads nothing from the network
   window C   AI approval card, the only window allowed to approve
   window D   overlays for 66 to 68, 97 and 98, made on demand
+  window E   the short message strip after the launcher hides, for 8 seconds,
+             never takes the keyboard
      | JSON-RPC over a private channel, one per child
 Extension processes (Node 26, one per running command, one warm spare)
 Extension builder (separate short-lived process)

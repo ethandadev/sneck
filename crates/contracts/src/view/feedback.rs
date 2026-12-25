@@ -1,4 +1,5 @@
-use serde::{Deserialize, Serialize};
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer, Serialize};
 use ts_rs::TS;
 
 use super::Picture;
@@ -36,8 +37,26 @@ pub struct Toast {
     pub kind: ToastKind,
     pub title: String,
     pub text: Option<String>,
-    /// At most two.
+    /// At most `MOST_BUTTONS`.
+    #[serde(deserialize_with = "few_buttons")]
     pub buttons: Vec<ToastButton>,
+}
+
+/// On a toast, and on the short message of a command.
+pub const MOST_BUTTONS: usize = 2;
+
+/// Refuses the whole message if it has more.
+pub(crate) fn few_buttons<'de, D, T>(source: D) -> Result<Vec<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    let buttons = Vec::deserialize(source)?;
+    if buttons.len() > MOST_BUTTONS {
+        let count = buttons.len();
+        return Err(D::Error::invalid_length(count, &"at most two buttons"));
+    }
+    Ok(buttons)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -56,6 +75,14 @@ pub struct ToastButton {
     pub on_press: HandlerId,
 }
 
+/// On the short message of a command. It has no key, because the strip never
+/// takes the keyboard.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct StripButton {
+    pub title: String,
+    pub on_press: HandlerId,
+}
+
 /// A question that has to be answered before anything else. It never stands in
 /// for an approval.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -68,8 +95,11 @@ pub struct Alert {
     pub yes: String,
     pub yes_is_danger: bool,
     pub no: String,
+    /// The button for no does the harm, as in "Keep" and "Delete all".
+    pub no_is_danger: bool,
     /// Offers not to ask again. The owner keeps the choice.
     pub can_remember: bool,
-    /// Gets `answer`. Esc means no.
+    /// Gets `answer`. Esc means no, but it does nothing with `no_is_danger`,
+    /// because closing something must never do harm.
     pub on_answer: HandlerId,
 }

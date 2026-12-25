@@ -9,24 +9,26 @@ use std::task::{Context as TaskContext, Poll, Waker};
 use std::time::Duration;
 
 use sneck_contracts::action::{
-    ActionHandlers, ActionSpec, Caller, Context, Input, Needs, OperationRef, OperationSpec,
-    Outcome, Press, ResolvedCall, Services, Trigger, UncheckedCall,
+    ActionHandlers, ActionSpec, Caller, CheckedCall, Context, Input, Operation, Outcome,
+    ResolvedCall, Screen, ScreenSink, Services, Trigger, UncheckedCall, Undo,
 };
 use sneck_contracts::approval::{
-    ApprovalChoice, ApprovalQuestion, HOLD, Hold, PendingApproval, Step,
+    Answered, Approval, ApprovalChoice, ApprovalQuestion, HOLD, PendingApproval, Press,
 };
 use sneck_contracts::capability::{
-    Appearance, Apps, Clipboard, Files, Lock, Missing, Overlays, Paste, Platform, Trash,
+    Answer, Appearance, Apps, Clipboard, FileManager, Files, Lock, Missing, Overlays, Paste,
+    Platform, Region, RegionDetails, Trash,
 };
 use sneck_contracts::clock::{Clock, Moment};
-use sneck_contracts::names::{ApprovalId, OperationId, RecordId};
+use sneck_contracts::names::{ApprovalId, ConversationId, OperationId, RecordId, ToolCallId};
 use sneck_contracts::outbound::Outbound;
 use sneck_contracts::problem::Problem;
 use sneck_contracts::random::{Chance, RandomError, SecureRandom};
+use sneck_contracts::settings::{AnySetting, Document, Reading, SettingsReader};
 use sneck_contracts::storage::{Collection, Record, RecordChange, Records, StoreError, Stored};
 use sneck_contracts::system::System;
 use sneck_contracts::task::BoxFuture;
-use sneck_contracts::value::Timestamp;
+use sneck_contracts::value::{Json, Timestamp};
 
 /// Nothing here ever waits for real, so asking again at once is fine.
 pub fn wait_for<T>(mut future: BoxFuture<'_, T>) -> T {
@@ -49,69 +51,49 @@ pub fn entry(catalog: &str, handlers: &ActionHandlers) -> ActionSpec {
 /// One operation, ready to run.
 pub struct Bench<'a> {
     handlers: &'a ActionHandlers,
-    operation: OperationRef,
-    spec: OperationSpec,
+    operation: Operation,
 }
 
 impl<'a> Bench<'a> {
     pub fn new(spec: &ActionSpec, handlers: &'a ActionHandlers, operation: &'static str) -> Self {
-        let id = OperationId::fixed(operation);
-        let found = spec.operation(&id).expect("the operation exists").clone();
+        let operation = Operation::of(spec, &OperationId::fixed(operation));
         Self {
             handlers,
-            operation: OperationRef::built_in(spec.id.clone(), id),
-            spec: found,
+            operation: operation.expect("the operation exists"),
         }
     }
 
     pub fn context<'b>(&'b self, services: &'b dyn Services) -> Context<'b> {
-        Context::new(&self.operation, &self.spec, services)
+        Context::new(&self.operation, services)
     }
 
     /// Checks the input, resolves the call and checks that too.
-    pub fn prepare(&self, input: Input, context: &Context) -> Result<ResolvedCall, Problem> {
-        let input = self.spec.accept(input)?;
-        let handler = &self.handlers.operations[&self.operation.operation];
+    pub fn prepare(&self, input: Input, context: &Context) -> Result<CheckedCall, Problem> {
+        let input = self.operation.spec().accept(input)?;
+        let handler = &self.handlers.operations[&self.operation.name().operation];
         let call = wait_for(handler.prepare(input, context))?;
-        assert_eq!(
-            self.spec.check(&self.operation, context.trigger, &call),
-            Ok(())
-        );
-        Ok(call)
+        Ok(self.check(call, context).unwrap())
+    }
+
+    pub fn check(&self, call: ResolvedCall, context: &Context) -> Result<CheckedCall, String> {
+        self.operation
+            .check(context.caller(), context.trigger(), call)
     }
 
     /// Runs a call after everything that has to come before: what the person
     /// presses, or a yes to a step of a model.
-    pub fn execute(&self, call: ResolvedCall, context: &Context) -> Result<Outcome, Problem> {
-        let allowed = match &context.caller {
-            Caller::Person => {
-                let press = match call.needs() {
-                    Needs::Press => Press::Once,
-                    Needs::SecondPress => Press::Again,
-                    Needs::Hold => Press::Held(whole_hold()),
-                };
-                UncheckedCall::by_person(call, &context.caller, press).unwrap()
-            }
-            Caller::Assistant {
-                conversation,
-                tool_call,
-            } => {
-                let step = Step {
-                    conversation: conversation.clone(),
-                    tool_call: tool_call.clone(),
-                };
-                let mut card = card(call.clone(), &step);
-                let yes = card
-                    .answer(ApprovalChoice::RunAndSend, Some(whole_hold()))
-                    .unwrap();
-                yes.redeem(call, &step, after(10)).unwrap().call
-            }
+    pub fn execute(&self, call: CheckedCall, context: &Context) -> Result<Outcome, Problem> {
+        let allowed = if *call.caller() == Caller::Person {
+            UncheckedCall::by_person(call, whole_hold(), Some(after(1))).unwrap()
+        } else {
+            let yes = yes(card(&call).answer(ApprovalChoice::RunAndSend, whole_hold()));
+            yes.redeem(call, after(10)).unwrap().call
         };
         self.start(allowed, context)
     }
 
     pub fn start(&self, call: UncheckedCall, context: &Context) -> Result<Outcome, Problem> {
-        let handler = &self.handlers.operations[&self.operation.operation];
+        let handler = &self.handlers.operations[&self.operation.name().operation];
         let context = context.to_execute(&call);
         wait_for(handler.execute(call, &context))
     }
@@ -121,11 +103,18 @@ impl<'a> Bench<'a> {
         self.execute(call, context)
     }
 
+    /// Undoes something the way the launcher does.
+    pub fn undo(&self, undo: &Undo, context: &Context) -> Result<Outcome, Problem> {
+        assert_eq!(undo.call.operation, *self.operation.name());
+        let call = self.prepare(undo.call.input.clone(), context)?;
+        undo.still_fits(&call)?;
+        self.execute(call, context)
+    }
+
     /// What happens on each key while the person types.
-    pub fn type_in(&self, input: Input, context: &mut Context) -> Result<Outcome, Problem> {
-        assert!(self.spec.as_you_type);
-        context.trigger = Trigger::Typing;
-        self.run(input, context)
+    pub fn type_in(&self, input: Input, context: Context) -> Result<Outcome, Problem> {
+        assert!(self.operation.spec().as_you_type);
+        self.run(input, &context.started_by(Caller::Person, Trigger::Typing))
     }
 }
 
@@ -137,26 +126,39 @@ pub fn after(seconds: u64) -> Moment {
     }
 }
 
-pub fn whole_hold() -> Hold {
-    let pressed = after(5);
-    Hold {
-        pressed,
-        released: Moment {
-            elapsed: pressed.elapsed + HOLD,
-            ..pressed
-        },
+/// Long after everything was shown, and long enough for everything.
+pub fn whole_hold() -> Press {
+    let began = after(5);
+    Press::new(began).released(Moment {
+        elapsed: began.elapsed + HOLD,
+        ..began
+    })
+}
+
+/// A step of a model.
+pub fn model() -> Caller {
+    Caller::Assistant {
+        conversation: ConversationId::fixed("chat"),
+        tool_call: ToolCallId::fixed("one"),
     }
 }
 
-/// A card for a local model that offers all four answers.
-pub fn card(call: ResolvedCall, step: &Step) -> PendingApproval {
-    let question = ApprovalQuestion {
+/// The approval in an answer that has to be a yes.
+pub fn yes<E: std::fmt::Debug>(answer: Result<Answered, E>) -> Approval {
+    match answer {
+        Ok(Answered::Run(approval)) => approval,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// What a card for a local model asks, with all four answers.
+pub fn question() -> ApprovalQuestion {
+    ApprovalQuestion {
         asked: "Do it".to_owned(),
         model: "A local model".to_owned(),
         earlier: Vec::new(),
         step: 1,
         title: "Do it".to_owned(),
-        call,
         result_goes_to: None,
         choices: vec![
             ApprovalChoice::RunAndShow,
@@ -164,8 +166,19 @@ pub fn card(call: ResolvedCall, step: &Step) -> PendingApproval {
             ApprovalChoice::Skip,
             ApprovalChoice::Stop,
         ],
-    };
-    PendingApproval::new(ApprovalId::fixed("card"), question, step.clone(), after(0))
+    }
+}
+
+/// That card, on the screen.
+pub fn card(call: &CheckedCall) -> PendingApproval {
+    card_with(question(), call)
+}
+
+pub fn card_with(question: ApprovalQuestion, call: &CheckedCall) -> PendingApproval {
+    let id = ApprovalId::fixed("card");
+    let mut card = PendingApproval::new(id, question, call, after(0)).unwrap();
+    card.shown(after(1));
+    card
 }
 
 /// The parts of a system that a sketch uses. The others answer `Unsupported`.
@@ -174,15 +187,19 @@ pub struct Fake {
     pub appearance: Box<dyn Appearance>,
     pub apps: Box<dyn Apps>,
     pub clipboard: Box<dyn Clipboard>,
+    pub file_manager: Box<dyn FileManager>,
     pub files: Box<dyn Files>,
     pub lock: Box<dyn Lock>,
     pub overlays: Box<dyn Overlays>,
     pub paste: Box<dyn Paste>,
+    pub region: Box<dyn Region>,
     pub trash: Box<dyn Trash>,
     pub outbound: Box<dyn Outbound>,
     pub clock: FakeClock,
     pub outcomes: Mutex<Vec<u32>>,
     pub records: FakeRecords,
+    pub settings: FakeSettings,
+    pub shown: FakeScreen,
 }
 
 impl Fake {
@@ -192,15 +209,19 @@ impl Fake {
             appearance: Box::new(Missing),
             apps: Box::new(Missing),
             clipboard: Box::new(Missing),
+            file_manager: Box::new(Missing),
             files: Box::new(Missing),
             lock: Box::new(Missing),
             overlays: Box::new(Missing),
             paste: Box::new(Missing),
+            region: Box::new(Missing),
             trash: Box::new(Missing),
             outbound: Box::new(Missing),
             clock: FakeClock::default(),
             outcomes: Mutex::default(),
             records: FakeRecords::default(),
+            settings: FakeSettings::default(),
+            shown: FakeScreen::default(),
         }
     }
 }
@@ -229,6 +250,14 @@ impl Services for Fake {
     fn records(&self) -> &dyn Records {
         &self.records
     }
+
+    fn settings(&self) -> &dyn SettingsReader {
+        &self.settings
+    }
+
+    fn screen(&self) -> &dyn ScreenSink {
+        &self.shown
+    }
 }
 
 impl Platform for Fake {
@@ -252,6 +281,10 @@ impl Platform for Fake {
         &*self.clipboard
     }
 
+    fn file_manager(&self) -> &dyn FileManager {
+        &*self.file_manager
+    }
+
     fn files(&self) -> &dyn Files {
         &*self.files
     }
@@ -268,8 +301,20 @@ impl Platform for Fake {
         &*self.paste
     }
 
+    fn region(&self) -> &dyn Region {
+        &*self.region
+    }
+
     fn trash(&self) -> &dyn Trash {
         &*self.trash
+    }
+}
+
+pub struct FakeRegion(pub RegionDetails);
+
+impl Region for FakeRegion {
+    fn details(&self) -> Answer<RegionDetails> {
+        Ok(self.0.clone())
     }
 }
 
@@ -324,6 +369,24 @@ impl Clock for FakeClock {
         self.now
             .fetch_add(time.as_millis() as u64, Ordering::Relaxed);
         Box::pin(std::future::ready(()))
+    }
+}
+
+#[derive(Default)]
+pub struct FakeSettings(pub Document);
+
+impl SettingsReader for FakeSettings {
+    fn read(&self, setting: &dyn AnySetting) -> Answer<Reading<Json>> {
+        Ok(setting.read(&self.0))
+    }
+}
+
+#[derive(Default)]
+pub struct FakeScreen(pub Mutex<Vec<Screen>>);
+
+impl ScreenSink for FakeScreen {
+    fn show(&self, screen: Screen) {
+        self.0.lock().unwrap().push(screen);
     }
 }
 

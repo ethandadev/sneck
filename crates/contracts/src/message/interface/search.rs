@@ -67,11 +67,14 @@ pub struct Row {
     pub matches: Vec<TextRange>,
     pub subtitle: Option<String>,
     pub picture: Option<Picture>,
-    /// How far Enter reaches, which is the length of the bar.
+    /// How far Enter reaches, which is the length of the bar. A quick link has
+    /// that of `LinkKind::of` with the typed text already in it.
     pub reach: Reach,
-    /// What Enter does, as a sentence.
+    /// What Enter does, as a sentence. If the reach is `unseen`, it says that
+    /// Sneck cannot see where this leads.
     pub does: String,
-    /// The word on the bar, such as "Show" or "Open".
+    /// The word on the bar, such as "Show" or "Open". For an action it is `enter`
+    /// of its entry.
     pub enter: String,
     /// The parts of the typed text that Enter sends away.
     pub leaves: Vec<TextRange>,

@@ -32,6 +32,7 @@ mod permissions;
 mod ports;
 mod power;
 mod processes;
+mod region;
 mod screen;
 mod secrets;
 mod selection;
@@ -40,14 +41,16 @@ mod system_index;
 mod trash;
 mod windows;
 
-pub use appearance::{Appearance, Look, Theme, Themes};
+pub use appearance::{Appearance, Look, Material, Theme, Themes};
 pub use apps::{AppInfo, Apps, CloseResult, OpenTarget, RunningApp};
 pub use audio::{AudioOutput, Microphone, MicrophoneUse, MuteKind, SoundDevice, Sounds};
 pub use clipboard::{Clipboard, ClipboardContents, ClipboardMarks, Copied, CopyPrivacy};
 pub use computer::{Battery, Computer, ComputerDetails, Disk};
 pub use drives::{Drive, Drives, Volume};
 pub use file_manager::{FileManager, FrontFolder};
-pub use files::{FileInfo, FileKind, Files, is_local_path};
+pub use files::{
+    FileInfo, FileKind, Files, MOMENT_NAME, is_link_file, is_local_path, is_moment_name,
+};
 pub use hotkeys::{HotkeyId, Hotkeys, KeyCombo, Modifier, OnPress};
 pub use lock::{Lock, LockState};
 pub use login_item::{LoginItem, LoginItemState};
@@ -59,6 +62,7 @@ pub use permissions::{MayAsk, PermissionState, Permissions};
 pub use ports::{PortOwner, PortUse, Ports, Protocol};
 pub use power::{AwakeRequest, Power, PowerEvent, SessionEnd, SleepStart};
 pub use processes::{ProcessInfo, ProcessLoad, Processes, StopHow};
+pub use region::{DateOrder, Measures, Region, RegionDetails, Weekday};
 pub use screen::{Bitmap, Picked, PickedColor, RecognizedText, ScreenCapture, TextRecognition};
 pub use secrets::{Secret, SecretName, SecretStore};
 pub use selection::{CopiedSelection, Selected, Selection};
@@ -205,6 +209,9 @@ pub trait Platform: Send + Sync {
     fn processes(&self) -> &dyn Processes {
         &Missing
     }
+    fn region(&self) -> &dyn Region {
+        &Missing
+    }
     fn screen_capture(&self) -> &dyn ScreenCapture {
         &Missing
     }
@@ -258,6 +265,7 @@ impl Permissions for Missing {}
 impl Ports for Missing {}
 impl Power for Missing {}
 impl Processes for Missing {}
+impl Region for Missing {}
 impl ScreenCapture for Missing {}
 impl SecretStore for Missing {}
 impl Selection for Missing {}

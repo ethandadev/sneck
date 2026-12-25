@@ -10,6 +10,7 @@ pub const METHODS: &[Method] = &[
     Method::request::<ListApps>(),
     Method::request::<FrontApp>(),
     Method::request::<OpenThing>(),
+    Method::request::<FindUsualApp>(),
 ];
 
 const EXTENSION: &[Party] = &[Party::Extension];
@@ -30,12 +31,27 @@ pub struct AppList {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct FrontApp {}
 
-/// Opens a file, a folder or a link.
+/// Opens a file or a folder by its full path, or a link. The launcher refuses a
+/// path that `is_local_path` refuses and a link that `LinkKind::of` refuses.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(optional_fields = nullable)]
 pub struct OpenThing {
     pub what: String,
     pub with: Option<AppId>,
+}
+
+/// Asks which app `apps.open` uses for this if none is named. It refuses the same
+/// paths and links.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct FindUsualApp {
+    pub what: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(optional_fields = nullable)]
+pub struct UsualApp {
+    /// Nothing if this computer has none for it.
+    pub app: Option<AppInfo>,
 }
 
 impl Message for ListApps {
@@ -63,4 +79,13 @@ impl Message for OpenThing {
 
 impl Request for OpenThing {
     type Reply = Happened;
+}
+
+impl Message for FindUsualApp {
+    const METHOD: &'static str = "apps.usual";
+    const SENDERS: &'static [Party] = EXTENSION;
+}
+
+impl Request for FindUsualApp {
+    type Reply = UsualApp;
 }

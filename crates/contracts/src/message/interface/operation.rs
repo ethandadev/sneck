@@ -9,6 +9,7 @@ use crate::value::{Generation, Timestamp};
 pub const METHODS: &[Method] = &[
     Method::request::<StartItem>(),
     Method::request::<StartOperation>(),
+    Method::notice::<PreparedShown>(),
     Method::notice::<HoldChanged>(),
     Method::request::<ConfirmPrepared>(),
     Method::notice::<DropPrepared>(),
@@ -60,6 +61,9 @@ pub enum Started {
 #[ts(optional_fields = nullable)]
 pub struct Prepared {
     pub id: PreparedId,
+    /// The title of the operation, or else of the action, on this system. For a
+    /// tool it is the title of the tool.
+    pub title: String,
     pub reach: Reach,
     pub call: ResolvedCall,
     /// How long to hold. Without it a second press is enough, and `call.confirm`
@@ -68,17 +72,27 @@ pub struct Prepared {
     pub hold_ms: Option<u32>,
 }
 
+/// The call and what it asks for are on the screen now. The launcher refuses a
+/// press or a hold that began before this.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct PreparedShown {
+    pub id: PreparedId,
+}
+
 /// The key or button was pressed or let go. The launcher measures the time
-/// between this and `operation.confirm` itself.
+/// between this and `operation.confirm` itself. The Enter that prepared the call
+/// is still down when the call appears. It and whatever it repeats is no press
+/// and is not reported.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct HoldChanged {
     pub id: PreparedId,
     pub held: bool,
 }
 
-/// Runs a prepared call after the second press or the complete hold. Works once.
-/// After a hold that was too short the call goes on waiting, and the reply is
-/// the problem `NotApproved`.
+/// Runs a prepared call after the second press or the complete hold. Works once,
+/// and each press and each hold counts once. After a press that was too early,
+/// and after a hold that was too short, the call goes on waiting and the reply
+/// is the problem `NotApproved`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct ConfirmPrepared {
     pub id: PreparedId,
@@ -146,6 +160,11 @@ impl Message for StartOperation {
 
 impl Request for StartOperation {
     type Reply = Started;
+}
+
+impl Message for PreparedShown {
+    const METHOD: &'static str = "operation.shown";
+    const SENDERS: &'static [Party] = MAIN;
 }
 
 impl Message for HoldChanged {

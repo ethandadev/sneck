@@ -20,7 +20,7 @@ pub const METHODS: &[Method] = &[
 
 /// Runs the one command of this process. The reply comes when it ends: at once
 /// for a command without a view, and otherwise when its view closes. The process
-/// stays as long as a toast with buttons is there.
+/// stays as long as a toast or a short message with buttons is there.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(optional_fields = nullable)]
 pub struct RunCommand {
@@ -112,6 +112,11 @@ pub struct CommandFailed {
 }
 
 /// Runs another command, in a process of its own.
+///
+/// Sneck has no commands for the menu bar. One of those runs nothing and is
+/// answered with `Unsupported`, whatever the `reason` is and without asking the
+/// person. A command that is not there or that the person switched off is
+/// answered with `Failed`. An extension gets both as an error.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(optional_fields = nullable)]
 pub struct LaunchCommand {

@@ -6,8 +6,8 @@ use sneck_contracts::action::{
     ActionHandlers, Context, Handler, Input, LauncherWindow, Outcome, UncheckedCall,
 };
 use sneck_contracts::capability::{
-    Answer, Appearance, Front, Later, Look, OverFullScreen, OverlayMotion, OverlayRequest,
-    OverlaySize, Overlays, Theme,
+    Answer, Appearance, Front, Later, Look, Material, OverFullScreen, OverlayMotion,
+    OverlayRequest, OverlaySize, Overlays, Theme,
 };
 use sneck_contracts::problem::Problem;
 use sneck_contracts::system::System;
@@ -20,6 +20,8 @@ number = 97
 id = "hold-a-tiny-parade"
 title = "Hold a tiny parade"
 does = "Sends small marching shapes across the screen for three seconds"
+enter = "Start"
+icon = "party-popper"
 keywords = ["celebrate", "confetti"]
 kind = "funny"
 group = "silly"
@@ -63,7 +65,7 @@ impl Handler for March {
             };
             let overlay = OverlayRequest {
                 drawing: "parade".to_owned(),
-                screen: context.front.screen,
+                screen: context.launcher_screen(),
                 length_ms: 3000,
                 motion,
                 crosses: Some(PARADE),
@@ -84,6 +86,9 @@ impl Appearance for Calm {
             scheduled: false,
             reduced_motion: true,
             more_contrast: false,
+            less_transparency: false,
+            clock_24: true,
+            material: Material::Solid,
         })
     }
 }
@@ -108,11 +113,10 @@ fn marches_on_the_screen_of_the_launcher_and_respects_reduced_motion() {
     let mut fake = Fake::on(System::Windows);
     fake.appearance = Box::new(Calm);
     fake.overlays = Box::new(shown);
-    let mut context = bench.context(&fake);
-    context.front = Front {
+    let context = bench.context(&fake).in_front(Front {
         screen: 2,
         ..Front::default()
-    };
+    });
     bench.run(Input::default(), &context).unwrap();
     let expected = OverlayRequest {
         drawing: "parade".to_owned(),

@@ -4,10 +4,9 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use sneck_contracts::action::{
-    ActionHandlers, Caller, Context, Handler, Input, Invocation, Outcome, Screen, Takes,
+    ActionHandlers, Caller, Context, Handler, Input, Invocation, Outcome, Screen, Takes, Trigger,
     UncheckedCall,
 };
-use sneck_contracts::names::{ConversationId, ToolCallId};
 use sneck_contracts::problem::Problem;
 use sneck_contracts::system::System;
 use sneck_contracts::task::BoxFuture;
@@ -15,13 +14,15 @@ use sneck_contracts::view::{
     ActionPanel, Detail, Drawing, Element, PanelAction, PanelStyle, Part, View,
 };
 
-use crate::harness::{Bench, Fake, entry};
+use crate::harness::{Bench, Fake, entry, model};
 
 const CATALOG: &str = r#"
 number = 71
 id = "flip-a-coin"
 title = "Flip a coin"
 does = "Heads or tails, with a running count that proves nothing"
+enter = "Flip"
+icon = "coins"
 keywords = ["heads", "tails"]
 kind = "funny"
 group = "games"
@@ -59,7 +60,7 @@ impl Handler for Flip {
             let call = call.recheck(&[])?;
             let is_heads = context.services().chance().is_heads();
             let side = if is_heads { "Heads" } else { "Tails" };
-            if context.caller != Caller::Person {
+            if *context.caller() != Caller::Person {
                 return Ok(Outcome::text(side));
             }
 
@@ -76,6 +77,7 @@ impl Handler for Flip {
                     input: Input::default(),
                 },
                 Takes::Nothing,
+                "Flips the coin again",
             );
             let page = Element::from(Part::Detail(Detail::default()))
                 .child(Drawing {
@@ -90,6 +92,7 @@ impl Handler for Flip {
                     keys: None,
                     style: PanelStyle::Plain,
                     submits: false,
+                    picks_date: None,
                     selected: true,
                     on_run: again,
                 }));
@@ -108,18 +111,14 @@ fn counts_the_flips_of_the_person_only() {
     let bench = Bench::new(&spec, &handlers, "flip");
     let fake = Fake::on(System::Macos);
     *fake.outcomes.lock().unwrap() = vec![0, 1, 1, 0];
-    let mut context = bench.context(&fake);
-    let mut flip = |caller| {
-        context.caller = caller;
+    let flip = |caller| {
+        let context = bench.context(&fake).started_by(caller, Trigger::Enter);
         bench.run(Input::default(), &context).unwrap()
     };
 
     let first = flip(Caller::Person);
     flip(Caller::Person);
-    let by_model = flip(Caller::Assistant {
-        conversation: ConversationId::fixed("chat"),
-        tool_call: ToolCallId::fixed("call"),
-    });
+    let by_model = flip(model());
     assert_eq!(by_model, Outcome::text("Tails"));
 
     let third = flip(Caller::Person);

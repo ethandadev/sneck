@@ -2,11 +2,14 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::message::{Message, Method, Party, Request};
+use crate::names::HandlerId;
+use crate::view::{StripButton, few_buttons};
 
 pub const METHODS: &[Method] = &[
     Method::request::<CloseWindow>(),
     Method::request::<LeaveCommand>(),
     Method::request::<SayBriefly>(),
+    Method::notice::<MessageGone>(),
     Method::request::<ClearOwnSearch>(),
     Method::request::<OpenPreferences>(),
 ];
@@ -41,12 +44,29 @@ pub struct LeaveCommand {
     pub clears_search: bool,
 }
 
-/// Hides the launcher and shows a few words in the strip.
+/// Hides the launcher and shows a few words in the strip. The reply comes as soon
+/// as they are there.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct SayBriefly {
     pub text: String,
+    /// Goes up with each message of this process.
+    pub number: u32,
+    /// At most `MOST_BUTTONS`. A tool and a command that runs in the background
+    /// cannot have any, and get `Unsupported` for them.
+    #[serde(deserialize_with = "few_buttons")]
+    pub buttons: Vec<StripButton>,
     pub clears_search: bool,
     pub next_open: NextOpen,
+}
+
+/// The short message is gone, because the person pressed a button on it, its
+/// time was over or another one came. Sent once for each one with buttons, and
+/// for no other.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(optional_fields = nullable)]
+pub struct MessageGone {
+    pub number: u32,
+    pub pressed: Option<HandlerId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -86,6 +106,11 @@ impl Message for SayBriefly {
 
 impl Request for SayBriefly {
     type Reply = Happened;
+}
+
+impl Message for MessageGone {
+    const METHOD: &'static str = "window.message-gone";
+    const SENDERS: &'static [Party] = &[Party::Launcher];
 }
 
 impl Message for ClearOwnSearch {

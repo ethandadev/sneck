@@ -1,43 +1,49 @@
 use std::collections::BTreeMap;
 
 use sneck_contracts::action::{
-    Input, InputSource, Invocation, OperationRef, Outgoing, Reach, ReadNote, ReadSource,
+    Input, InputSource, Invocation, OperationRef, Outgoing, Output, Reach, ReadNote, ReadSource,
     ResolvedCall, Risk, Target, TargetKind,
 };
-use sneck_contracts::approval::{ApprovalCard, ApprovalChoice, ApprovalQuestion, EarlierStep};
+use sneck_contracts::approval::{
+    ApprovalCard, ApprovalChoice, ApprovalQuestion, EarlierStep, StepEnd,
+};
 use sneck_contracts::capability::{
-    AppInfo, Look, OverFullScreen, OverlayMotion, OverlayRequest, OverlaySize, Theme,
+    AppInfo, Look, Material, OverFullScreen, OverlayMotion, OverlayRequest, OverlaySize, Theme,
 };
 use sneck_contracts::message::Channel::Interface;
+use sneck_contracts::message::interface::app::{
+    LauncherCommand, LauncherCommandRan, RunLauncherCommand,
+};
 use sneck_contracts::message::interface::approval::{
-    AnswerApproval, ApprovalHold, ApprovalTaken, CloseApproval, ShowApproval,
+    AnswerApproval, AnswerResult, ApprovalHold, ApprovalShown, ApprovalTaken, CloseApproval,
+    CloseResult, ModelGets, ResultShown, ShowApproval, ShowResult,
 };
 use sneck_contracts::message::interface::operation::{
-    ConfirmPrepared, DropPrepared, HoldChanged, Prepared, Sent, StartItem, StartOperation, Started,
-    StartedBy, Undo, UndoOffer,
+    ConfirmPrepared, DropPrepared, HoldChanged, Prepared, PreparedShown, Sent, StartItem,
+    StartOperation, Started, StartedBy, Undo, UndoOffer,
 };
 use sneck_contracts::message::interface::overlay::DrawOverlay;
 use sneck_contracts::message::interface::search::{
     ClearSearch, FailedSource, Row, SearchQuery, SearchResults,
 };
 use sneck_contracts::message::interface::settings::{AllSettings, ChangeSetting, ReadSettings};
-use sneck_contracts::message::interface::strip::ShowStrip;
+use sneck_contracts::message::interface::strip::{ShowStrip, StripGone, StripOffer, StripSize};
 use sneck_contracts::message::interface::view::{
-    Effect, LeaveView, OpenViewLink, ToastChanged, ViewChanged, ViewClosed, ViewLost, ViewOpened,
-    ViewUsed,
+    Effect, LeaveView, OpenViewLink, PickFiles, PickedFiles, RestartView, ToastChanged,
+    ToastClosed, ViewChanged, ViewClosed, ViewLost, ViewOpened, ViewUsed,
 };
 use sneck_contracts::message::interface::window::{
     AskPermission, ClearWindow, Cleared, HideWindow, LookChanged, WindowShown,
 };
 use sneck_contracts::names::{
-    ActionId, AppId, ApprovalId, CommandName, ExtensionId, FieldName, HandlerId, HostName, ItemKey,
-    OperationId, PreparedId, UndoId, ViewId,
+    ActionId, AppId, ApprovalId, CommandName, ConversationId, Destination, ExtensionId, FieldName,
+    HandlerId, HostName, ItemKey, OperationId, PreparedId, ToolCallId, UndoId, ViewId,
 };
 use sneck_contracts::problem::Problem;
 use sneck_contracts::settings::{Document, HOTKEY_OPEN, LOOK_THEME};
 use sneck_contracts::system::{Permission, System};
 use sneck_contracts::value::{Generation, Json, TextRange, Timestamp};
-use sneck_contracts::view::{Picture, PictureSource, ViewOwner};
+use sneck_contracts::view::{NodeId, Picture, PictureSource, ViewOwner};
 
 use super::{Samples, parts};
 
@@ -92,6 +98,7 @@ pub fn add(samples: &mut Samples) {
     windows(samples);
     approvals(samples);
     settings(samples);
+    launcher_commands(samples);
 }
 
 fn search(samples: &mut Samples) {
@@ -171,6 +178,7 @@ fn operations(samples: &mut Samples) {
     let needs_confirm = |hold_ms| Started::NeedsConfirm {
         prepared: Box::new(Prepared {
             id: prepared(),
+            title: "Convert currency".to_owned(),
             reach: call().reach(),
             call: call(),
             hold_ms,
@@ -188,6 +196,7 @@ fn operations(samples: &mut Samples) {
         };
         samples.request(Interface, StartOperation { call }, started);
     }
+    samples.notice(Interface, PreparedShown { id: prepared() });
     let hold = HoldChanged {
         id: prepared(),
         held: true,
@@ -219,8 +228,30 @@ fn operations(samples: &mut Samples) {
     let strip = ShowStrip {
         message: "Renamed 12 files".to_owned(),
         undo: Some(undo()),
+        offer: None,
     };
     samples.notice(Interface, strip);
+    let view = || ViewId::fixed("v1");
+    let offer = StripOffer {
+        view: view(),
+        number: 1,
+        buttons: vec![parts::strip_button()],
+    };
+    let strip = ShowStrip {
+        message: "Saved the color".to_owned(),
+        undo: None,
+        offer: Some(offer),
+    };
+    samples.notice(Interface, strip);
+    for pressed in [Some(parts::handler()), None] {
+        let gone = StripGone {
+            view: view(),
+            number: 1,
+            pressed,
+        };
+        samples.notice(Interface, gone);
+    }
+    samples.notice(Interface, StripSize { height: 96 });
 }
 
 fn views(samples: &mut Samples) {
@@ -257,17 +288,39 @@ fn views(samples: &mut Samples) {
             Interface,
             ToastChanged {
                 view: view(),
+                number: 1,
                 toast,
             },
         );
     }
+    let closed = ToastClosed {
+        view: view(),
+        number: 1,
+    };
+    samples.notice(Interface, closed);
     let event = parts::event();
     samples.request(Interface, ViewUsed { event }, done());
-    let kept = parts::kept();
-    samples.notice(Interface, LeaveView { kept });
+    for page in [Some(NodeId(2)), None] {
+        let kept = parts::kept();
+        samples.notice(Interface, LeaveView { page, kept });
+    }
     samples.notice(Interface, ViewLost { view: view() });
     let url = "https://example.com/a".to_owned();
     samples.notice(Interface, OpenViewLink { view: view(), url });
+    let opened = Started::Opened {
+        view: ViewId::fixed("v2"),
+        message: None,
+        undo: None,
+    };
+    samples.request(Interface, RestartView { view: view() }, opened);
+    for paths in [Some(vec!["/tmp/a.txt".to_owned()]), None] {
+        let pick = PickFiles {
+            view: view(),
+            field: NodeId(1),
+            folders: false,
+        };
+        samples.request(Interface, pick, PickedFiles { paths });
+    }
 }
 
 fn windows(samples: &mut Samples) {
@@ -276,6 +329,9 @@ fn windows(samples: &mut Samples) {
         scheduled: true,
         reduced_motion: false,
         more_contrast: false,
+        less_transparency: false,
+        clock_24: true,
+        material: Material::Solid,
     };
     samples.notice(
         Interface,
@@ -319,17 +375,30 @@ fn approvals(samples: &mut Samples) {
         number: "4F2A".to_owned(),
         reach: call().reach(),
         expires_at: Timestamp(1_798_000_300_000),
+        call: call(),
         question: ApprovalQuestion {
             asked: "What is 100 dollars in rupees?".to_owned(),
-            model: "Claude".to_owned(),
-            earlier: vec![EarlierStep {
-                title: "Convert units".to_owned(),
-                left_at: None,
-            }],
+            model: "Qwen".to_owned(),
+            earlier: vec![
+                EarlierStep {
+                    title: "Your question went to Qwen".to_owned(),
+                    ended: StepEnd::Worked,
+                    left_at: Some(Timestamp(1_798_000_000_000)),
+                },
+                EarlierStep {
+                    title: "Convert currency".to_owned(),
+                    ended: StepEnd::Failed,
+                    left_at: Some(Timestamp(1_798_000_001_000)),
+                },
+                EarlierStep {
+                    title: "Move the notes".to_owned(),
+                    ended: StepEnd::Unclear,
+                    left_at: None,
+                },
+            ],
             step: 2,
             title: "Convert currency".to_owned(),
-            call: call(),
-            result_goes_to: Some(HostName::fixed("api.example.com")),
+            result_goes_to: Some(Destination::fixed("192.168.1.20:11434")),
             choices: vec![
                 ApprovalChoice::RunAndShow,
                 ApprovalChoice::RunAndSend,
@@ -339,12 +408,70 @@ fn approvals(samples: &mut Samples) {
         },
     };
     samples.notice(Interface, ShowApproval { card });
+    samples.notice(Interface, ApprovalShown { id: id() });
     samples.notice(Interface, CloseApproval { id: id() });
     let held = false;
     samples.notice(Interface, ApprovalHold { id: id(), held });
     let choice = ApprovalChoice::RunAndShow;
     let answer = AnswerApproval { id: id(), choice };
     samples.request(Interface, answer, ApprovalTaken {});
+    results(samples);
+}
+
+fn results(samples: &mut Samples) {
+    let chat = || ConversationId::fixed("c1");
+    let tool_call = || ToolCallId::fixed("t1");
+    let output = |text: &str| Output {
+        text: Some(text.to_owned()),
+        values: BTreeMap::from([("count".to_owned(), 2_u32.into())]),
+    };
+    for (goes_to, stays_here, model_gets) in [
+        (
+            Some(Destination::fixed("192.168.1.20:11434")),
+            None,
+            ModelGets::Output {
+                output: output("Two addresses"),
+            },
+        ),
+        (None, Some(output("a new password")), ModelGets::Worked),
+        (
+            None,
+            None,
+            ModelGets::Failed {
+                message: "This took too long".to_owned(),
+            },
+        ),
+    ] {
+        let result = ShowResult {
+            chat: chat(),
+            tool_call: tool_call(),
+            title: "Extract links and emails".to_owned(),
+            model: "Qwen".to_owned(),
+            goes_to,
+            message: Some("Found 2 addresses".to_owned()),
+            stays_here,
+            model_gets,
+        };
+        samples.notice(Interface, result);
+    }
+    let shown = ResultShown {
+        chat: chat(),
+        tool_call: tool_call(),
+    };
+    samples.notice(Interface, shown);
+    let close = CloseResult {
+        chat: chat(),
+        tool_call: tool_call(),
+    };
+    samples.notice(Interface, close);
+    for send in [true, false] {
+        let answer = AnswerResult {
+            chat: chat(),
+            tool_call: tool_call(),
+            send,
+        };
+        samples.request(Interface, answer, ApprovalTaken {});
+    }
 }
 
 fn settings(samples: &mut Samples) {
@@ -362,5 +489,19 @@ fn settings(samples: &mut Samples) {
     for value in [Some(Json("dark".into())), None] {
         let key = LOOK_THEME.key.to_owned();
         samples.request(Interface, ChangeSetting { key, value }, all());
+    }
+}
+
+fn launcher_commands(samples: &mut Samples) {
+    for (command, message) in [
+        (LauncherCommand::OpenSettings, None),
+        (
+            LauncherCommand::CheckForUpdate,
+            Some("This is the newest version".to_owned()),
+        ),
+        (LauncherCommand::Quit, None),
+    ] {
+        let run = RunLauncherCommand { command };
+        samples.request(Interface, run, LauncherCommandRan { message });
     }
 }

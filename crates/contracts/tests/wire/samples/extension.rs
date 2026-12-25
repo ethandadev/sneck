@@ -2,7 +2,9 @@ use std::collections::BTreeMap;
 
 use sneck_contracts::capability::Theme;
 use sneck_contracts::message::Channel::Extension;
-use sneck_contracts::message::extension::apps::{AppList, FrontApp, ListApps, OpenThing};
+use sneck_contracts::message::extension::apps::{
+    AppList, FindUsualApp, FrontApp, ListApps, OpenThing, UsualApp,
+};
 use sneck_contracts::message::extension::clipboard::{
     ClearClipboard, ClipboardItem, CopyToClipboard, PasteText, ReadClipboard, ReadSelection,
     SelectedText,
@@ -12,17 +14,20 @@ use sneck_contracts::message::extension::command::{
     LaunchCommand, LaunchReason, Launched, RunCommand, RunTool, StopCommand, ToolResult,
 };
 use sneck_contracts::message::extension::files::{FileList, RevealFile, SelectedFiles, TrashFiles};
+use sneck_contracts::message::extension::offer::{OfferQuickLink, OfferSnippet};
 use sneck_contracts::message::extension::storage::{
     ChangeStorage, ClearStorage, ReadStorage, StoredValues,
 };
 use sneck_contracts::message::extension::view::{
-    ExtensionToastChanged, ExtensionViewChanged, ExtensionViewUsed, GoBack,
+    ExtensionToastChanged, ExtensionToastClosed, ExtensionViewChanged, ExtensionViewUsed, GoBack,
 };
 use sneck_contracts::message::extension::window::{
-    ClearOwnSearch, CloseWindow, Happened, LeaveCommand, NextOpen, OpenPreferences, SayBriefly,
+    ClearOwnSearch, CloseWindow, Happened, LeaveCommand, MessageGone, NextOpen, OpenPreferences,
+    SayBriefly,
 };
 use sneck_contracts::names::{CommandName, ExtensionId, ManifestName, ViewId};
 use sneck_contracts::value::Json;
+use sneck_contracts::view::NodeId;
 
 use super::{Samples, interface, parts};
 
@@ -106,14 +111,20 @@ pub fn add(samples: &mut Samples) {
             subtitle: Some("3 new".to_owned()),
         },
     );
-    let update = parts::update();
-    samples.notice(Extension, ExtensionViewChanged { update });
-    for toast in [Some(parts::toast()), None] {
-        samples.notice(Extension, ExtensionToastChanged { toast });
+    for submitted in [None, Some(true), Some(false)] {
+        let changed = ExtensionViewChanged {
+            update: parts::update(),
+            submitted,
+        };
+        samples.notice(Extension, changed);
     }
+    for toast in [Some(parts::toast()), None] {
+        samples.notice(Extension, ExtensionToastChanged { number: 1, toast });
+    }
+    samples.notice(Extension, ExtensionToastClosed { number: 1 });
     let event = parts::event();
     samples.notice(Extension, ExtensionViewUsed { event });
-    samples.notice(Extension, GoBack {});
+    samples.notice(Extension, GoBack { page: NodeId(2) });
     system(samples);
     window(samples);
 }
@@ -144,6 +155,21 @@ fn system(samples: &mut Samples) {
         with: Some(interface::app().id),
     };
     samples.request(Extension, open, Happened {});
+    for app in [Some(interface::app()), None] {
+        samples.request(Extension, FindUsualApp { what: path() }, UsualApp { app });
+    }
+    let link = OfferQuickLink {
+        title: Some("Search the docs".to_owned()),
+        link: "https://example.com/?q={text}".to_owned(),
+        with: None,
+    };
+    samples.request(Extension, link, Happened {});
+    let snippet = OfferSnippet {
+        title: None,
+        text: "Best wishes".to_owned(),
+        keyword: Some("bw".to_owned()),
+    };
+    samples.request(Extension, snippet, Happened {});
 
     let paths = || vec![path()];
     samples.request(Extension, SelectedFiles {}, FileList { paths: paths() });
@@ -177,10 +203,15 @@ fn window(samples: &mut Samples) {
     samples.request(Extension, LeaveCommand { clears_search }, Happened {});
     let say = SayBriefly {
         text: "Copied".to_owned(),
+        number: 1,
+        buttons: vec![parts::strip_button()],
         clears_search,
         next_open: NextOpen::MainSearch,
     };
     samples.request(Extension, say, Happened {});
+    for pressed in [Some(parts::handler()), None] {
+        samples.notice(Extension, MessageGone { number: 1, pressed });
+    }
     samples.request(Extension, ClearOwnSearch { to_top: true }, Happened {});
     let of_command = false;
     samples.request(Extension, OpenPreferences { of_command }, Happened {});

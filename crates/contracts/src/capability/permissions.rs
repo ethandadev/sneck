@@ -28,7 +28,9 @@ pub enum MayAsk {
 /// A newer macOS gives some permissions for each app that Sneck reads or
 /// controls. `app` is that app, and nothing stands for all of them.
 pub trait Permissions: Send + Sync {
-    /// Never shows a question.
+    /// Never shows a question. macOS does not say whether Files & Folders is given,
+    /// so there the answer for it is `Unknown`. The guard goes by this to know
+    /// when a method may wait for the person.
     fn state<'a>(
         &'a self,
         _permission: Permission,

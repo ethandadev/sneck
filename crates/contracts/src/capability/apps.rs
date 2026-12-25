@@ -16,6 +16,13 @@ pub struct AppInfo {
     pub path: Option<String>,
 }
 
+impl AppInfo {
+    /// For opening it, or for opening something with it.
+    pub fn target(&self) -> Target {
+        Target::new(TargetKind::App, self.id.as_str(), &self.name)
+    }
+}
+
 /// An app that is open. Process ids are used again, so only the id together
 /// with the start time means one app.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -37,10 +44,12 @@ impl RunningApp {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OpenTarget {
-    /// A web address or a link of another app. Never one that runs a command or
-    /// opens a file.
+    /// The call has it as a target of kind `link`, with exactly these characters
+    /// as its id, and its entry or `sends` says where it leads. See `LinkKind`.
     Link(String),
-    /// The full path of a file or folder.
+    /// The full path of a file or folder that the call has as a target with
+    /// `Target::opened`. An operation that makes a file and then opens it names
+    /// the new path too.
     Path(String),
 }
 
@@ -63,13 +72,27 @@ pub trait Apps: Send + Sync {
         unsupported_later()
     }
 
-    /// Opens the app, or brings it to the front if it is open.
+    /// Opens the app, or brings it to the front if it is open. The call has it as
+    /// `AppInfo::target`.
     fn launch<'a>(&'a self, _app: &'a AppId) -> Later<'a, ()> {
         unsupported_later()
     }
 
-    /// Opens something, with the usual app if none is named.
+    /// Opens something, with the usual app if none is named. The call has a named
+    /// one as `AppInfo::target`.
     fn open<'a>(&'a self, _what: &'a OpenTarget, _with: Option<&'a AppId>) -> Later<'a, ()> {
+        unsupported_later()
+    }
+
+    /// The app that `open` uses if none is named, or nothing if this computer has
+    /// none for it.
+    fn usual_for<'a>(&'a self, _what: &'a OpenTarget) -> Later<'a, Option<AppInfo>> {
+        unsupported_later()
+    }
+
+    /// The apps that this computer names for opening it, in the order it gives,
+    /// or none. Any other app can still be named to `open`.
+    fn that_open<'a>(&'a self, _what: &'a OpenTarget) -> Later<'a, Vec<AppInfo>> {
         unsupported_later()
     }
 

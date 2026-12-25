@@ -19,6 +19,8 @@ number = 18
 id = "test-a-regular-expression"
 title = "Test a regular expression"
 does = "Highlights matches and groups as you type"
+enter = "Show"
+icon = "regex"
 keywords = ["regex", "pattern"]
 kind = "useful"
 group = "developer"
@@ -29,7 +31,6 @@ platforms = ["macos", "windows"]
 [[operations]]
 id = "test"
 risk = "read"
-reads = ["selection"]
 permissions = [{ permission = "accessibility", optional = true }]
 output = { values = ["matches", "stopped"] }
 ai = "offered"
@@ -119,7 +120,7 @@ fn marks_the_matches_where_javascript_finds_them() {
     let bench = Bench::new(&spec, &handlers, "test");
     let fake = Fake::on(System::Windows);
     let input = typed(r"(?<year>\d{4})-(\d{2})", "\u{1F600} 2026-12 and 1999-01");
-    let outcome = bench.type_in(input, &mut bench.context(&fake)).unwrap();
+    let outcome = bench.type_in(input, bench.context(&fake)).unwrap();
     assert_eq!(
         outcome.output.values["matches"],
         Value::from(vec!["2026-12", "1999-01"])
@@ -145,7 +146,7 @@ fn stops_after_a_second_and_keeps_what_it_found() {
     let mut fake = Fake::on(System::Macos);
     fake.clock.step = 400;
     let outcome = bench
-        .type_in(typed("a", "aaaaaaaa"), &mut bench.context(&fake))
+        .type_in(typed("a", "aaaaaaaa"), bench.context(&fake))
         .unwrap();
     assert_eq!(outcome.output.values["stopped"], Value::Flag(true));
     assert_eq!(
@@ -168,8 +169,8 @@ fn the_next_key_cancels_it() {
     let spec = entry(CATALOG, &handlers);
     let bench = Bench::new(&spec, &handlers, "test");
     let fake = Fake::on(System::Macos);
-    let mut context = bench.context(&fake);
+    let context = bench.context(&fake);
     context.cancel.cancel();
-    let outcome = bench.type_in(typed("a", "aaa"), &mut context);
+    let outcome = bench.type_in(typed("a", "aaa"), context);
     assert_eq!(outcome, Err(Problem::Cancelled));
 }

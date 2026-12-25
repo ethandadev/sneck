@@ -14,25 +14,29 @@ mod panel;
 mod picture;
 
 pub use detail::{
-    Detail, Drawing, ExactText, Mark, Metadata, MetadataLink, MetadataTags, MetadataText, Notice,
-    Tag, Tone,
+    Detail, Drawing, ExactText, Mark, MarkdownPicture, Metadata, MetadataLink, MetadataTags,
+    MetadataText, Notice, Tag, Tone,
 };
 pub use event::{EventValue, Kept, KeptField, ViewEvent};
-pub use feedback::{Alert, LoadState, Toast, ToastButton, ToastKind};
+pub(crate) use feedback::few_buttons;
+pub use feedback::{Alert, LoadState, MOST_BUTTONS, StripButton, Toast, ToastButton, ToastKind};
 pub use form::{
-    Checkbox, DateField, Dropdown, DropdownItem, Field, FilePicker, Form, FormText, TagPicker,
-    TextField,
+    Checkbox, DateField, Dropdown, DropdownItem, Field, FilePicker, Form, FormLink, FormText,
+    TagPicker, TextField,
 };
 pub use grid::{Fit, Grid, GridItem, GridLayout, Inset};
 pub use list::{Accessory, Empty, Filter, List, ListItem, SearchField, Section};
-pub use panel::{ActionPanel, PanelAction, PanelMenu, PanelSection, PanelStyle};
-pub use picture::{Hue, PICTURE_SCHEME, Picture, PictureShape, PictureSource, Tint};
+pub use panel::{ActionPanel, PanelAction, PanelMenu, PanelSection, PanelStyle, PickDate};
+pub use picture::{
+    Hue, LARGEST_PICTURE, PICTURE_SCHEME, Picture, PictureShape, PictureSource, PictureType, Tint,
+};
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::capability::is_local_path;
 use crate::names::{ActionId, CommandName, ExtensionId, ViewId};
 use crate::value::Generation;
 
@@ -105,25 +109,23 @@ pub enum Part {
 }
 
 impl Part {
-    /// Whether the launcher would fetch something from the internet to draw it.
-    fn loads_from_web(&self) -> bool {
-        let pictures = match self {
-            Self::Detail(part) => return part.loads_pictures,
-            Self::DropdownItem(part) => vec![&part.picture],
-            Self::Empty(part) => vec![&part.picture],
+    fn pictures(&self) -> Vec<&Picture> {
+        match self {
+            Self::Detail(part) => part.pictures.iter().map(|one| &one.picture).collect(),
+            Self::DropdownItem(part) => part.picture.iter().collect(),
+            Self::Empty(part) => part.picture.iter().collect(),
             Self::GridItem(part) => {
-                if part.picture.is_from_web() {
-                    return true;
-                }
-                vec![part.accessory.as_ref().map_or(&None, |one| &one.picture)]
+                let accessory = part.accessory.iter().flat_map(|one| &one.picture);
+                std::iter::once(&part.picture).chain(accessory).collect()
             }
-            Self::ListItem(part) => std::iter::once(&part.picture)
-                .chain(part.accessories.iter().map(|one| &one.picture))
-                .collect(),
-            Self::MetadataText(part) => vec![&part.picture],
-            Self::PanelAction(part) => vec![&part.picture],
-            Self::PanelMenu(part) => vec![&part.picture],
-            Self::Tag(part) => vec![&part.picture],
+            Self::ListItem(part) => {
+                let accessories = part.accessories.iter().flat_map(|one| &one.picture);
+                part.picture.iter().chain(accessories).collect()
+            }
+            Self::MetadataText(part) => part.picture.iter().collect(),
+            Self::PanelAction(part) => part.picture.iter().collect(),
+            Self::PanelMenu(part) => part.picture.iter().collect(),
+            Self::Tag(part) => part.picture.iter().collect(),
             Self::ActionPanel(_)
             | Self::Checkbox(_)
             | Self::DateField(_)
@@ -143,9 +145,28 @@ impl Part {
             | Self::PanelSection(_)
             | Self::Section(_)
             | Self::TagPicker(_)
-            | Self::TextField(_) => return false,
-        };
-        pictures.into_iter().flatten().any(Picture::is_from_web)
+            | Self::TextField(_) => Vec::new(),
+        }
+    }
+
+    fn preview(&self) -> Option<&str> {
+        match self {
+            Self::GridItem(part) => part.preview.as_deref(),
+            Self::ListItem(part) => part.preview.as_deref(),
+            _ => None,
+        }
+    }
+
+    fn is_field(&self) -> bool {
+        matches!(
+            self,
+            Self::Checkbox(_)
+                | Self::DateField(_)
+                | Self::Dropdown(_)
+                | Self::FilePicker(_)
+                | Self::TagPicker(_)
+                | Self::TextField(_)
+        )
     }
 
     fn may_be_root(&self) -> bool {
@@ -207,11 +228,10 @@ impl Part {
             ),
             P::Dropdown(_) => matches!(child, P::Section(_) | P::DropdownItem(_)),
             P::TagPicker(_) => matches!(child, P::DropdownItem(_)),
-            P::ActionPanel(_) => matches!(
+            P::ActionPanel(_) | P::PanelMenu(_) => matches!(
                 child,
                 P::PanelSection(_) | P::PanelAction(_) | P::PanelMenu(_)
             ),
-            P::PanelMenu(_) => matches!(child, P::PanelSection(_) | P::PanelAction(_)),
             P::PanelSection(_) => matches!(child, P::PanelAction(_) | P::PanelMenu(_)),
             P::Checkbox(_)
             | P::DateField(_)
@@ -250,7 +270,8 @@ pub struct View {
 /// Every event gets one, also when nothing changes. Only `value` of a field,
 /// `text` of a search field and `selected` depend on `generation`: where the
 /// person has changed that same thing after the event with this number, it stays
-/// as the person left it. Everywhere else they are put in place again.
+/// as the person left it. Everywhere else they are put in place again. A field
+/// that the update resets starts over in any case.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 pub struct ViewUpdate {
     pub view: ViewId,
@@ -281,8 +302,15 @@ pub enum ViewChange {
         ids: Vec<NodeId>,
     },
     /// Puts the keyboard into this field, once. Without it a new form starts at
-    /// its first field.
+    /// its first field. The last one counts.
     Focus {
+        id: NodeId,
+    },
+    /// Starts this field over, once and after all other changes, whatever the
+    /// person typed. It shows its `value`, or else its `default`, or else
+    /// nothing, and never a draft or the value from last time. `on_change` runs
+    /// if that is not what was there.
+    Reset {
         id: NodeId,
     },
     State {
@@ -295,8 +323,11 @@ pub enum ViewChange {
 
 /// In all pages of a view together.
 pub const MOST_NODES: usize = 20_000;
-/// In one page, which is 1.
-pub const DEEPEST_NODE: usize = 16;
+/// Menus inside one another. The panel around them does not count.
+pub const DEEPEST_MENU: usize = 3;
+/// In one page, which is 1. No check needs it, because it follows from what each
+/// kind may hold and from `DEEPEST_MENU`, and a test says so.
+pub const DEEPEST_NODE: usize = 15;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ViewError {
@@ -308,80 +339,143 @@ pub enum ViewError {
     WrongParent { parent: NodeId, child: NodeId },
     #[error("Node {0:?} cannot be a whole page")]
     WrongRoot(NodeId),
+    #[error("Node {0:?} gets a reset or the keyboard, but it is no field")]
+    NoField(NodeId),
+    #[error("More than {DEEPEST_MENU} menus are inside one another")]
+    DeepMenu,
     #[error("Only an extension may load pictures from the internet")]
     PictureFromWeb,
-    #[error("The view has more than {MOST_NODES} nodes or is deeper than {DEEPEST_NODE}")]
+    #[error("A picture has no full path on this computer and no plain address on the web")]
+    PictureElsewhere,
+    #[error("A picture belongs to another extension")]
+    PictureOfAnother,
+    #[error("A picture in the view is no base64 or has more than {LARGEST_PICTURE} bytes")]
+    PictureData,
+    #[error("A file to preview has no full path on this computer")]
+    PreviewElsewhere,
+    #[error("The view has more than {MOST_NODES} nodes")]
     TooLarge,
+}
+
+/// A node as it will be after an update.
+#[derive(Clone, Copy)]
+struct Drawn<'a> {
+    part: &'a Part,
+    children: &'a [NodeId],
+    /// The part came with this update.
+    is_new: bool,
+}
+
+/// A view as it will be after an update, before anything of it is copied.
+struct Draft<'a> {
+    before: &'a BTreeMap<NodeId, Node>,
+    changed: BTreeMap<NodeId, Drawn<'a>>,
+    roots: &'a [NodeId],
+    new_alert: Option<&'a Alert>,
 }
 
 impl View {
     /// Applies the changes, drops every node that no root leads to any more, and
     /// checks the result. After an error the view is as it was.
+    ///
+    /// Of the pictures and previews it checks only those that come with the
+    /// changes, because a picture can be long. So a receiver starts with an empty
+    /// view, and everything in it has been through here.
     pub fn apply(&mut self, changes: &[ViewChange], owner: &ViewOwner) -> Result<(), ViewError> {
-        let mut next = self.clone();
+        let mut draft = Draft {
+            before: &self.nodes,
+            changed: BTreeMap::new(),
+            roots: &self.roots,
+            new_alert: None,
+        };
         let mut focused = None;
+        let mut named = Vec::new();
         for change in changes {
-            match change.clone() {
+            match change {
                 ViewChange::Put { node } => {
-                    next.nodes.insert(node.id, node);
+                    let drawn = Drawn {
+                        part: &node.part,
+                        children: &node.children,
+                        is_new: true,
+                    };
+                    draft.changed.insert(node.id, drawn);
                 }
                 ViewChange::Children { id, children } => {
-                    let node = next.nodes.get_mut(&id).ok_or(ViewError::UnknownNode(id))?;
-                    node.children = children;
+                    let node = draft.node(*id)?;
+                    draft.changed.insert(*id, Drawn { children, ..node });
                 }
-                ViewChange::Roots { ids } => next.roots = ids,
-                ViewChange::Focus { id } => focused = Some(id),
-                ViewChange::State { state } => next.state = state,
-                ViewChange::Alert { alert } => next.alert = alert,
+                ViewChange::Roots { ids } => draft.roots = ids,
+                ViewChange::Focus { id } => focused = Some(*id),
+                ViewChange::Reset { id } => named.push(*id),
+                ViewChange::State { .. } => {}
+                ViewChange::Alert { alert } => draft.new_alert = alert.as_ref(),
             }
         }
-        let reached = next.check(owner)?;
-        if let Some(gone) = focused.filter(|id| !reached.contains(id)) {
-            return Err(ViewError::UnknownNode(gone));
+        let reached = draft.check(owner)?;
+        named.extend(focused);
+        for id in named {
+            if !reached.contains(&id) {
+                return Err(ViewError::UnknownNode(id));
+            }
+            if !draft.node(id)?.part.is_field() {
+                return Err(ViewError::NoField(id));
+            }
         }
-        next.nodes.retain(|id, _| reached.contains(id));
-        *self = next;
+        for change in changes {
+            match change {
+                ViewChange::Put { node } => {
+                    self.nodes.insert(node.id, node.clone());
+                }
+                ViewChange::Children { id, children } => {
+                    if let Some(node) = self.nodes.get_mut(id) {
+                        node.children.clone_from(children);
+                    }
+                }
+                ViewChange::Roots { ids } => self.roots.clone_from(ids),
+                ViewChange::Focus { .. } | ViewChange::Reset { .. } => {}
+                ViewChange::State { state } => self.state = state.clone(),
+                ViewChange::Alert { alert } => self.alert.clone_from(alert),
+            }
+        }
+        self.nodes.retain(|id, _| reached.contains(id));
         Ok(())
     }
 
-    /// Checks every tree from its root down and returns the nodes in them.
-    fn check(&self, owner: &ViewOwner) -> Result<BTreeSet<NodeId>, ViewError> {
-        let may_load = matches!(owner, ViewOwner::Extension { .. });
-        let mut reached = BTreeSet::new();
-        let node = |id: NodeId| self.nodes.get(&id).ok_or(ViewError::UnknownNode(id));
-        let alert = self.alert.as_ref().and_then(|one| one.picture.as_ref());
-        if !may_load && alert.is_some_and(Picture::is_from_web) {
-            return Err(ViewError::PictureFromWeb);
-        }
-        let mut open = Vec::new();
-        for &root in &self.roots {
-            if !node(root)?.part.may_be_root() {
-                return Err(ViewError::WrongRoot(root));
-            }
-            if !reached.insert(root) {
-                return Err(ViewError::TwoParents(root));
-            }
-            open.push((root, 1));
-        }
-        while let Some((id, depth)) = open.pop() {
-            let parent = node(id)?;
-            if !may_load && parent.part.loads_from_web() {
-                return Err(ViewError::PictureFromWeb);
-            }
-            for &child in &parent.children {
-                if !parent.part.may_hold(&node(child)?.part) {
-                    return Err(ViewError::WrongParent { parent: id, child });
-                }
-                if !reached.insert(child) {
-                    return Err(ViewError::TwoParents(child));
-                }
-                if depth == DEEPEST_NODE || reached.len() > MOST_NODES {
-                    return Err(ViewError::TooLarge);
-                }
-                open.push((child, depth + 1));
+    /// Whether a window that has this view may load the picture from the
+    /// launcher, because the view shows it. An address on the web that stands in
+    /// a Markdown counts too, letter for letter, where that may load pictures.
+    pub fn shows(&self, source: &PictureSource) -> bool {
+        let parts = || self.nodes.values().map(|node| &node.part);
+        let alert = self.alert.iter().flat_map(|alert| &alert.picture);
+        let mut pictures = parts().flat_map(Part::pictures).chain(alert);
+        let mut details = parts().filter_map(|part| match part {
+            Part::Detail(detail) if detail.loads_pictures => detail.markdown.as_deref(),
+            _ => None,
+        });
+        pictures.any(|picture| picture.sources().any(|one| one == source))
+            || matches!(source, PictureSource::Web { url }
+                if source.check().is_ok() && details.any(|markdown| markdown.contains(url)))
+    }
+
+    /// Whether `page` is the root that is on top now, or both have none. The
+    /// person can press Esc on a page that its owner has just taken away, and
+    /// then the page under it must stay.
+    pub fn is_on_top(&self, page: Option<NodeId>) -> bool {
+        self.roots.last().copied() == page
+    }
+
+    /// The field for which the main window may open the file dialog. Only one on
+    /// the page that is shown counts.
+    pub fn file_picker(&self, field: NodeId) -> Option<&FilePicker> {
+        let mut open = vec![*self.roots.last()?];
+        while let Some(id) = open.pop() {
+            let node = self.nodes.get(&id)?;
+            match &node.part {
+                Part::FilePicker(picker) if id == field => return Some(picker),
+                _ => open.extend(&node.children),
             }
         }
-        Ok(reached)
+        None
     }
 
     /// The changes that turn this view into the next one.
@@ -410,6 +504,78 @@ impl View {
             changes.push(ViewChange::Alert { alert });
         }
         changes
+    }
+}
+
+impl<'a> Draft<'a> {
+    fn node(&self, id: NodeId) -> Result<Drawn<'a>, ViewError> {
+        let before = || {
+            self.before.get(&id).map(|node| Drawn {
+                part: &node.part,
+                children: &node.children,
+                is_new: false,
+            })
+        };
+        let node = self.changed.get(&id).copied().or_else(before);
+        node.ok_or(ViewError::UnknownNode(id))
+    }
+
+    /// Checks every tree from its root down and returns the nodes in them.
+    fn check(&self, owner: &ViewOwner) -> Result<BTreeSet<NodeId>, ViewError> {
+        let may_load = matches!(owner, ViewOwner::Extension { .. });
+        let mut reached = BTreeSet::new();
+        let check = |picture: &Picture| {
+            let mut sources = picture.sources();
+            sources.try_for_each(|source| source.check_for(owner))
+        };
+        let alert = self.new_alert.and_then(|alert| alert.picture.as_ref());
+        alert.map_or(Ok(()), check)?;
+        let mut open = Vec::new();
+        for &root in self.roots {
+            if !self.node(root)?.part.may_be_root() {
+                return Err(ViewError::WrongRoot(root));
+            }
+            if !reached.insert(root) {
+                return Err(ViewError::TwoParents(root));
+            }
+            if reached.len() > MOST_NODES {
+                return Err(ViewError::TooLarge);
+            }
+            open.push((root, 0));
+        }
+        while let Some((id, menus)) = open.pop() {
+            let parent = self.node(id)?;
+            let menus = menus + usize::from(matches!(parent.part, Part::PanelMenu(_)));
+            if menus > DEEPEST_MENU {
+                return Err(ViewError::DeepMenu);
+            }
+            if !may_load && matches!(parent.part, Part::Detail(part) if part.loads_pictures) {
+                return Err(ViewError::PictureFromWeb);
+            }
+            if parent.is_new {
+                parent.part.pictures().into_iter().try_for_each(check)?;
+                if parent
+                    .part
+                    .preview()
+                    .is_some_and(|path| !is_local_path(path))
+                {
+                    return Err(ViewError::PreviewElsewhere);
+                }
+            }
+            for &child in parent.children {
+                if !parent.part.may_hold(self.node(child)?.part) {
+                    return Err(ViewError::WrongParent { parent: id, child });
+                }
+                if !reached.insert(child) {
+                    return Err(ViewError::TwoParents(child));
+                }
+                if reached.len() > MOST_NODES {
+                    return Err(ViewError::TooLarge);
+                }
+                open.push((child, menus));
+            }
+        }
+        Ok(reached)
     }
 }
 

@@ -1,17 +1,21 @@
 //! Only calculates, so it is one function.
 
-use sneck_contracts::action::{ActionHandlers, Context, Input, InputSource, Outcome, calculate};
+use sneck_contracts::action::{
+    ActionHandlers, Context, Input, InputSource, Outcome, Trigger, calculate,
+};
 use sneck_contracts::problem::Problem;
 use sneck_contracts::system::System;
 use sneck_contracts::value::Value;
 
-use crate::harness::{Bench, Fake, entry};
+use crate::harness::{Bench, Fake, entry, model};
 
 const CATALOG: &str = r#"
 number = 10
 id = "clean-a-link"
 title = "Clean a link"
 does = "Removes known tracking tags from a web address and lists what it removed"
+enter = "Clean"
+icon = "link"
 keywords = ["url", "tracking", "utm"]
 kind = "useful"
 group = "text"
@@ -22,7 +26,6 @@ platforms = ["macos", "windows"]
 [[operations]]
 id = "clean"
 risk = "read"
-reads = ["selection", "clipboard"]
 permissions = [{ permission = "accessibility", optional = true }]
 output = { text = true, values = ["removed"] }
 ai = "offered"
@@ -90,7 +93,7 @@ fn removes_known_tags_and_keeps_the_rest() {
     let fake = Fake::on(System::Macos);
     let run = |link: &str| {
         let input = Input::default().with("links", link, InputSource::Typed);
-        bench.type_in(input, &mut bench.context(&fake))
+        bench.type_in(input, bench.context(&fake))
     };
 
     let link = "https://example.com/a%20b?q=red+shoes&utm_source=mail&ref=home&fbclid=AbC123&size=9#reviews";
@@ -124,4 +127,18 @@ fn removes_known_tags_and_keeps_the_rest() {
         run("file:///etc/hosts"),
         Err(Problem::InvalidInput { .. })
     ));
+}
+
+/// It has no `prepare` of its own, and the card of a model still has a sentence.
+#[test]
+fn the_card_of_a_calculation_says_what_the_entry_says() {
+    let handlers = handlers();
+    let spec = entry(CATALOG, &handlers);
+    let bench = Bench::new(&spec, &handlers, "clean");
+    let fake = Fake::on(System::Macos);
+    let context = bench.context(&fake).started_by(model(), Trigger::Enter);
+    let input = Input::default().with("links", "https://example.com", InputSource::Assistant);
+    let call = bench.prepare(input, &context).unwrap();
+    let does = "Removes tracking tags from web addresses, one per line. Never opens them.";
+    assert_eq!(call.does, does);
 }

@@ -88,23 +88,35 @@ impl Backup {
 /// What to do about the database when Sneck starts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Opening {
-    /// There was never one here. Make a key, a key file and a database.
+    /// There was never one here. Make a key, a key file and a database, both
+    /// files under other names first, and give them their real names only when
+    /// both are complete. A key file that is left alone looks like lost data.
     FirstRun,
     Open(Secret),
     /// Make nothing and touch nothing. The person decides.
     Stop(StoreError),
 }
 
+/// What is in the data folder when Sneck starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Found {
+    pub database: bool,
+    /// Also one that cannot be read.
+    pub key_file: bool,
+    pub backups: bool,
+}
+
 /// Only a folder without any trace of earlier data gets a new key. `key` is the
-/// answer for the id in the key file, or `Ok(None)` if there is no such file.
-pub fn opening(database: bool, backups: bool, key: Answer<Option<Secret>>) -> Opening {
+/// answer of the system for the id in the key file, or `Ok(None)` if there is no
+/// such file or no id in it.
+pub fn opening(found: Found, key: Answer<Option<Secret>>) -> Opening {
     let locked = |key| Opening::Stop(StoreError::Locked { key });
-    match (database, key) {
-        (true, Ok(Some(key))) => Opening::Open(key),
-        (true, Ok(None)) => locked(KeyTrouble::Missing),
-        (true, Err(_)) => locked(KeyTrouble::Refused),
-        (false, Ok(None)) if !backups => Opening::FirstRun,
-        (false, _) => Opening::Stop(StoreError::Gone),
+    match key {
+        _ if found == Found::default() => Opening::FirstRun,
+        _ if !found.database => Opening::Stop(StoreError::Gone),
+        Ok(Some(key)) => Opening::Open(key),
+        Ok(None) => locked(KeyTrouble::Missing),
+        Err(_) => locked(KeyTrouble::Refused),
     }
 }
 
@@ -129,6 +141,8 @@ pub enum Collection {
     TrackedTime,
     /// The volume and microphone state before Sneck changed it.
     VolumeUndo,
+    /// The last forecast for each place.
+    Weather,
     WeatherPlaces,
 }
 
@@ -165,6 +179,7 @@ impl Collection {
         Self::ToDos,
         Self::TrackedTime,
         Self::VolumeUndo,
+        Self::Weather,
         Self::WeatherPlaces,
     ];
 
@@ -185,6 +200,7 @@ impl Collection {
             Self::ToDos => (true, Keep::UntilDeleted),
             Self::TrackedTime => (true, Keep::UntilDeleted),
             Self::VolumeUndo => (false, Keep::WhileUseful),
+            Self::Weather => (false, Keep::WhileUseful),
             Self::WeatherPlaces => (true, Keep::UntilDeleted),
         };
         CollectionRules { syncs, keep }
@@ -199,8 +215,9 @@ pub struct SyncStamp {
     pub order: u64,
     /// The computer that made the last edit.
     pub device: DeviceId,
-    /// Of the entry without its stamp. If it does not match, somebody edited the
-    /// file by hand, and the entry needs a new stamp.
+    /// Of the entry without its id and its stamp. If it does not match, somebody
+    /// edited the file by hand, and the entry needs a new stamp. Every version of
+    /// Sneck gets the same one for the same entry. See `Entry::content_hash`.
     pub content: ContentHash,
     /// Set for a deleted one, which stays for a while so that the other
     /// computers hear about it.
@@ -228,8 +245,12 @@ pub struct Record {
 impl Record {
     /// The version is a fact, so another change in the meantime stops the call.
     pub fn target(&self, collection: Collection, name: impl Into<String>) -> Target {
-        let id = format!("{collection:?}/{}", self.id);
+        let id = Self::target_id(collection, &self.id);
         Target::new(TargetKind::Record, id, name).fact("version", self.version)
+    }
+
+    pub(crate) fn target_id(collection: Collection, id: &RecordId) -> String {
+        format!("{collection:?}/{id}")
     }
 }
 
@@ -301,8 +322,8 @@ pub enum StoreError {
     /// recovery code and Start fresh.
     #[error("Your saved data is locked: {key}")]
     Locked { key: KeyTrouble },
-    /// The database is not where it was, but its key or a backup still is. Make
-    /// no new one. Offer Retry, the last backup and Start fresh.
+    /// The database is not where it was, but its key file or a backup still is.
+    /// Make no new one. Offer Retry, the last backup and Start fresh.
     #[error("Your saved data is gone")]
     Gone,
     #[error("Your saved data comes from a newer version of Sneck")]
@@ -412,16 +433,32 @@ mod tests {
         let locked = |key| Opening::Stop(StoreError::Locked { key });
         let gone = Opening::Stop(StoreError::Gone);
 
-        assert_eq!(opening(false, false, Ok(None)), Opening::FirstRun);
+        let found = |database, key_file, backups| Found {
+            database,
+            key_file,
+            backups,
+        };
+
+        let open = Opening::Open(Secret(vec![7; 32]));
         assert_eq!(
-            opening(true, true, key()),
-            Opening::Open(Secret(vec![7; 32]))
+            opening(found(false, false, false), Ok(None)),
+            Opening::FirstRun
         );
-        assert_eq!(opening(true, false, Ok(None)), locked(KeyTrouble::Missing));
-        assert_eq!(opening(true, true, refused()), locked(KeyTrouble::Refused));
-        assert_eq!(opening(false, true, Ok(None)), gone);
-        assert_eq!(opening(false, false, key()), gone);
-        assert_eq!(opening(false, false, refused()), gone);
+        assert_eq!(opening(found(true, true, true), key()), open);
+        assert_eq!(opening(found(true, true, false), key()), open);
+        let missing = locked(KeyTrouble::Missing);
+        assert_eq!(opening(found(true, false, false), Ok(None)), missing);
+        assert_eq!(opening(found(true, true, false), Ok(None)), missing);
+        let not_given = locked(KeyTrouble::Refused);
+        assert_eq!(opening(found(true, true, true), refused()), not_given);
+
+        // The key file says that there was a database, also after its key was
+        // lost.
+        for key in [key(), Ok(None), refused()] {
+            assert_eq!(opening(found(false, true, false), key.clone()), gone);
+            assert_eq!(opening(found(false, true, true), key.clone()), gone);
+        }
+        assert_eq!(opening(found(false, false, true), Ok(None)), gone);
     }
 
     #[test]
