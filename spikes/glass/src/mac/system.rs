@@ -1,11 +1,22 @@
-//! What the system says about itself.
+//! What the system says about itself and about a window, and how to change its
+//! settings. Changing them is only for machines that nobody sits at.
 
+use std::ffi::{CStr, c_void};
 use std::process::Command;
+use std::ptr::NonNull;
+use std::thread::sleep;
+use std::time::Duration;
 
-use objc2::runtime::AnyClass;
-use objc2::{ClassType, MainThreadMarker, sel};
-use objc2_app_kit::{NSAppKitVersionNumber, NSGlassEffectView, NSScreen, NSView, NSWorkspace};
-use objc2_core_foundation::{CFArray, CFBoolean, CFDictionary, CFRetained};
+use objc2::rc::Retained;
+use objc2::runtime::{AnyClass, NSObjectProtocol};
+use objc2::{ClassType, MainThreadMarker, msg_send, sel};
+use objc2_app_kit::{
+    NSAppKitVersionNumber, NSAppearanceCustomization, NSApplication, NSPanel, NSScreen, NSWindow,
+    NSWorkspace,
+};
+use objc2_core_foundation::{
+    CFArray, CFBoolean, CFDictionary, CFRetained, CGPoint, CGRect, CGSize,
+};
 use objc2_core_graphics::{
     CGDisplayCopyAllDisplayModes, CGDisplayMode, CGDisplaySetDisplayMode, CGError, CGMainDisplayID,
     kCGDisplayShowDuplicateLowResolutionModes,
@@ -14,8 +25,17 @@ use objc2_foundation::{NSBundle, NSProcessInfo, NSString, ns_string};
 use objc2_web_kit::WKWebView;
 use serde_json::{Value, json};
 
+use super::picture::AROUND;
+
+/// The window with that number.
+pub fn window(_: MainThreadMarker, number: usize) -> Retained<NSWindow> {
+    let pointer = NonNull::new(number as *mut NSWindow).expect("the window was made");
+    // SAFETY: The test asks for no window after it has closed it, and the marker
+    // shows that this is the main thread.
+    unsafe { Retained::retain(pointer.as_ptr()) }.expect("the window is still there")
+}
+
 pub fn describe(mtm: MainThreadMarker) -> Value {
-    let glass = AnyClass::get(c"NSGlassEffectView");
     let workspace = NSWorkspace::sharedWorkspace();
     // SAFETY: A class that is loaded, because the windows are open.
     let webkit = unsafe { NSBundle::bundleForClass(WKWebView::class()) };
@@ -28,50 +48,210 @@ pub fn describe(mtm: MainThreadMarker) -> Value {
         // SAFETY: AppKit sets this number when it loads and never again.
         "appkit": unsafe { NSAppKitVersionNumber },
         "webkit": version.map(|text| text.to_string()),
-        "class NSGlassEffectView": glass.is_some(),
-        "class NSGlassEffectContainerView": AnyClass::get(c"NSGlassEffectContainerView").is_some(),
-        "glass can be interactive": glass
-            .is_some_and(|_| NSGlassEffectView::class().responds_to(sel!(setEffectIsInteractive:))),
-        "views have a corner configuration": NSView::class().responds_to(sel!(cornerConfiguration)),
         "reduce transparency": workspace.accessibilityDisplayShouldReduceTransparency(),
         "increase contrast": workspace.accessibilityDisplayShouldIncreaseContrast(),
         "screen": screen.map(|screen| {
             let size = screen.frame().size;
-            json!({
-                "points": [size.width, size.height],
-                "pixels per point": screen.backingScaleFactor(),
-                "color space": screen.colorSpace()
-                    .and_then(|space| space.localizedName())
-                    .map(|name| name.to_string()),
-                "brighter than white": screen.maximumPotentialExtendedDynamicRangeColorComponentValue(),
-            })
+            json!([size.width, size.height, screen.backingScaleFactor()])
         }),
-        "sizes that the screen offers": sizes(),
-        "graphics": lines(
-            Command::new("/usr/sbin/system_profiler")
-                .args(["-detailLevel", "mini", "SPDisplaysDataType"]),
-            &["Chipset Model", "Type", "Total Number of Cores", "Metal", "Resolution", "UI Looks"],
-        ),
     })
 }
 
-/// What the graphics processor says about its work, if it says anything.
-pub fn graphics_load() -> Vec<String> {
-    lines(
-        Command::new("/usr/sbin/ioreg").args(["-r", "-d", "1", "-w", "0", "-c", "IOAccelerator"]),
-        &["\"IOClass\"", "\"PerformanceStatistics\""],
+/// Which class the window has, and how much memory it and the class of a panel
+/// need.
+pub fn classes(window: &NSWindow) -> Value {
+    let of = |class: &AnyClass| {
+        let own: Vec<_> = class
+            .instance_variables()
+            .iter()
+            .map(|one| one.name().to_string_lossy().into_owned())
+            .collect();
+        json!([class.name().to_string_lossy(), class.instance_size(), own])
+    };
+    // SAFETY: The window is an object of its own on the heap.
+    let room = unsafe { libc::malloc_size(std::ptr::from_ref(window).cast::<c_void>()) };
+    json!({
+        "window": of(window.class()),
+        "NSWindow": of(NSWindow::class())[1],
+        "NSPanel": of(NSPanel::class()),
+        "bytes that the system gave the window": room,
+    })
+}
+
+/// The class while the page is taken out, which shows whether anybody but WebKit
+/// observes the window.
+pub fn class_without_page(window: &NSWindow) -> String {
+    let content = window.contentView();
+    window.setContentView(None);
+    let class = window.class().name().to_string_lossy().into_owned();
+    window.setContentView(content.as_deref());
+    class
+}
+
+/// What a window really is.
+pub fn facts(mtm: MainThreadMarker, window: &NSWindow) -> Value {
+    let content = window.contentView();
+    let views: Vec<_> = content
+        .iter()
+        .flat_map(|content| content.subviews())
+        .map(|view| {
+            let size = view.frame().size;
+            json!([
+                view.class().name().to_string_lossy(),
+                size.width,
+                size.height
+            ])
+        })
+        .collect();
+    json!({
+        "visible": window.isVisible(),
+        "key": window.isKeyWindow(),
+        "on this space": window.isOnActiveSpace(),
+        "Sneck says it is active": NSApplication::sharedApplication(mtm).isActive(),
+        "class": window.class().name().to_string_lossy(),
+        "opaque": window.isOpaque(),
+        "color": format!("{:?}", window.backgroundColor()),
+        "appearance": window.appearance().map(|one| one.name().to_string()),
+        "shadow": window.hasShadow(),
+        "style": window.styleMask().bits(),
+        "level": window.level(),
+        "views": views,
+    })
+}
+
+/// The window and a little around it, counted from the upper left corner of the
+/// screen.
+pub fn place(mtm: MainThreadMarker, window: &NSWindow) -> CGRect {
+    let CGRect { origin, size } = window.frame();
+    // AppKit counts from the lower left corner of the first screen.
+    let high = NSScreen::screens(mtm)
+        .firstObject()
+        .map_or(0.0, |s| s.frame().size.height);
+    let top = high - origin.y - size.height;
+    CGRect::new(
+        CGPoint::new(origin.x - AROUND, top - AROUND),
+        CGSize::new(size.width + 2.0 * AROUND, size.height + 2.0 * AROUND),
     )
 }
 
-fn lines(command: &mut Command, wanted: &[&str]) -> Vec<String> {
-    let Ok(output) = command.output() else {
-        return Vec::new();
-    };
-    String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .map(|line| line.trim_matches([' ', '|', '+', '-', 'o']).to_owned())
-        .filter(|line| wanted.iter().any(|start| line.starts_with(start)))
-        .collect()
+/// Tells the window server, as the product does, or takes it back.
+pub fn set_prevents_activation(window: &NSWindow, prevents: bool) -> bool {
+    let known = window.respondsToSelector(sel!(_setPreventsActivation:));
+    if known {
+        // SAFETY: The method is there. It takes one BOOL and gives nothing back.
+        let () = unsafe { msg_send![window, _setPreventsActivation: prevents] };
+    }
+    known
+}
+
+/// A setting of the system, and the value it gets.
+#[derive(Clone, Copy)]
+pub enum Change {
+    Transparency(bool),
+    Contrast(bool),
+    Dark(bool),
+}
+
+/// How a setting is changed. What the settings of the system do themselves cannot
+/// be called from here, so these come as close as possible.
+pub enum Way {
+    /// A function of a framework that is not documented.
+    Private {
+        framework: &'static CStr,
+        function: &'static CStr,
+        value: bool,
+    },
+    /// The file of the setting, and a new start of the program that watches it.
+    File { key: &'static str, value: bool },
+}
+
+impl Change {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Transparency(true) => "transparency-on",
+            Self::Transparency(false) => "transparency-off",
+            Self::Contrast(true) => "contrast-more",
+            Self::Contrast(false) => "contrast-usual",
+            Self::Dark(true) => "dark",
+            Self::Dark(false) => "light",
+        }
+    }
+
+    pub fn ways(self) -> Vec<Way> {
+        const ACCESS: &CStr =
+            c"/System/Library/PrivateFrameworks/UniversalAccess.framework/UniversalAccess";
+        const SCREEN: &CStr = c"/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight";
+        let private = |framework, function, value| Way::Private {
+            framework,
+            function,
+            value,
+        };
+        match self {
+            Self::Transparency(on) => vec![
+                private(ACCESS, c"UAReduceTransparencySetEnabled", !on),
+                Way::File {
+                    key: "reduceTransparency",
+                    value: !on,
+                },
+            ],
+            Self::Contrast(on) => vec![
+                private(ACCESS, c"UAIncreaseContrastSetEnabled", on),
+                Way::File {
+                    key: "increaseContrast",
+                    value: on,
+                },
+            ],
+            Self::Dark(on) => vec![private(SCREEN, c"SLSSetAppearanceThemeLegacy", on)],
+        }
+    }
+}
+
+impl Way {
+    pub fn name(&self) -> String {
+        match self {
+            Self::Private { function, .. } => function.to_string_lossy().into_owned(),
+            Self::File { key, .. } => format!("defaults write {key}"),
+        }
+    }
+
+    /// Whether the change was at least asked for.
+    pub fn go(&self) -> bool {
+        match *self {
+            Self::Private {
+                framework,
+                function,
+                value,
+            } => {
+                // SAFETY: A framework of the system, which stays loaded, and a look-up.
+                let found = unsafe {
+                    let framework = libc::dlopen(framework.as_ptr(), libc::RTLD_LAZY);
+                    if framework.is_null() {
+                        return false;
+                    }
+                    libc::dlsym(framework, function.as_ptr())
+                };
+                if found.is_null() {
+                    return false;
+                }
+                // SAFETY: These functions take one bool and give nothing back.
+                unsafe {
+                    std::mem::transmute::<*mut c_void, unsafe extern "C" fn(bool)>(found)(value);
+                }
+                true
+            }
+            Self::File { key, value } => {
+                let done = Command::new("/usr/bin/defaults")
+                    .args(["write", "com.apple.universalaccess", key, "-bool"])
+                    .arg(value.to_string())
+                    .status();
+                sleep(Duration::from_millis(300));
+                let _ = Command::new("/usr/bin/killall")
+                    .arg("universalaccessd")
+                    .status();
+                done.is_ok_and(|done| done.success())
+            }
+        }
+    }
 }
 
 /// Everything that the main screen can be set to.
@@ -91,30 +271,19 @@ fn modes() -> Option<CFRetained<CFArray<CGDisplayMode>>> {
     }
 }
 
-/// The width in points, the height in points and the width in pixels of each.
-pub fn sizes() -> Vec<[usize; 3]> {
-    let Some(modes) = modes() else {
-        return Vec::new();
-    };
-    let mut sizes: Vec<_> = modes
-        .iter()
-        .map(|mode| {
-            let mode = Some(&*mode);
-            [
-                CGDisplayMode::width(mode),
-                CGDisplayMode::height(mode),
-                CGDisplayMode::pixel_width(mode),
-            ]
-        })
-        .collect();
-    sizes.sort_unstable();
-    sizes.dedup();
-    sizes
+/// Shows two pixels per point, if the screen can. The system takes it back when
+/// the program ends.
+pub fn sharpen() -> Option<[usize; 2]> {
+    set_mode(1280, |wide, pixels| pixels == 2 * wide)
 }
 
-/// Shows two pixels per point, if the screen can. The system takes it back when
-/// the program ends. Only for machines that nobody sits at.
-pub fn sharpen() -> Option<[usize; 2]> {
+/// Shows one pixel per point on a larger screen, as if the window moved to
+/// another one.
+pub fn coarsen() -> Option<[usize; 2]> {
+    set_mode(1600, |wide, pixels| pixels == wide)
+}
+
+fn set_mode(wanted: usize, fits: impl Fn(usize, usize) -> bool) -> Option<[usize; 2]> {
     let mode = modes()?
         .iter()
         .filter(|mode| {
@@ -122,9 +291,9 @@ pub fn sharpen() -> Option<[usize; 2]> {
             // The window and what shows around it have to fit.
             wide >= 960
                 && CGDisplayMode::height(Some(mode)) >= 640
-                && CGDisplayMode::pixel_width(Some(mode)) == 2 * wide
+                && fits(wide, CGDisplayMode::pixel_width(Some(mode)))
         })
-        .min_by_key(|mode| CGDisplayMode::width(Some(mode)).abs_diff(1280))?;
+        .min_by_key(|mode| CGDisplayMode::width(Some(mode)).abs_diff(wanted))?;
     // SAFETY: The mode belongs to this screen.
     let done = unsafe { CGDisplaySetDisplayMode(CGMainDisplayID(), Some(&mode), None) };
     (done == CGError::Success).then(|| {

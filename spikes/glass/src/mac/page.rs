@@ -1,51 +1,41 @@
-//! The web view: what it needs to be clear, and how it is told what to show.
+//! How the two pages are told what to show.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use objc2::rc::Retained;
-use objc2::runtime::NSObjectProtocol;
-use objc2::{MainThreadMarker, msg_send, sel};
-use objc2_web_kit::WKWebViewConfiguration;
+use serde_json::json;
+use sneck_contracts::capability::Look;
 use tauri::WebviewWindow;
 
 use super::Problem;
 
-pub struct Setup {
-    pub configuration: Retained<WKWebViewConfiguration>,
-    /// wry sets a private key for a clear page without asking whether it is
-    /// there, and the program would end if it were not.
-    pub can_be_clear: bool,
-    /// WebKit has the switch for the glass of the system inside a page.
-    pub knows_materials: bool,
-}
-
-pub fn setup(mtm: MainThreadMarker) -> Setup {
-    // SAFETY: A new configuration, used on the main thread only.
-    let configuration = unsafe { WKWebViewConfiguration::new(mtm) };
-    let can_be_clear = configuration.respondsToSelector(sel!(_setDrawsBackground:));
-    // SAFETY: As above.
-    let preferences = unsafe { configuration.preferences() };
-    let knows_materials = preferences.respondsToSelector(sel!(_setUseSystemAppearance:));
-    if knows_materials {
-        // SAFETY: The method is there and takes one BOOL.
-        let () = unsafe { msg_send![&*preferences, _setUseSystemAppearance: true] };
-    }
-    Setup {
-        configuration,
-        can_be_clear,
-        knows_materials,
-    }
-}
-
 static ORDER: AtomicU32 = AtomicU32::new(1);
+
+fn next() -> u32 {
+    ORDER.fetch_add(1, Ordering::Relaxed)
+}
 
 /// Runs a script that ends with `finish(order)` and waits until it is drawn.
 pub fn order(window: &WebviewWindow, script: impl FnOnce(u32) -> String) -> Result<(), Problem> {
-    let order = ORDER.fetch_add(1, Ordering::Relaxed);
+    let order = next();
     window.eval(script(order))?;
+    wait_until_drawn(window, order)
+}
+
+/// Tells the launcher its look without waiting, as the product does. The number
+/// that comes back is for `wait_until_drawn`.
+pub fn tell(launcher: &WebviewWindow, look: Look, words: bool) -> u32 {
+    let order = next();
+    let wish = json!({ "order": order, "look": look, "words": words });
+    if let Err(problem) = launcher.eval(format!("glass.show({wish})")) {
+        eprintln!("the page was not told: {problem}");
+    }
+    order
+}
+
+pub fn wait_until_drawn(window: &WebviewWindow, order: u32) -> Result<(), Problem> {
     wait_for(window, &format!("globalThis.done === {order}"))
 }
 

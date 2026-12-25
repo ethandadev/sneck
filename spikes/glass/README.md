@@ -1,8 +1,8 @@
 # The launcher on the glass of macOS
 
-A test app that puts the interface of `apps/desktop/ui`, with its fake launcher, on `NSGlassEffectView` and takes pictures of the screen. It is not part of the product: it has its own Cargo workspace, and only `.github/workflows/glass.yml` builds it.
+A test app that opens the interface of `apps/desktop/ui`, with its fake launcher, on `NSGlassEffectView` and takes pictures of the screen. The window code is that of the product, `sneck_platform::glass`. The app itself is not part of the product: it has its own Cargo workspace, and only `.github/workflows/glass.yml` builds it.
 
-Behind the window lies a second one with pictures that `page/stage.ts` paints: a bright day, a night, white, black, gray, one hard edge and a page of text. The app closes by itself.
+Behind the window lies a second one with pictures that `page/stage.ts` paints: a bright day, a night, white, black and a page of text. For the sets `panel` and `strip` the app starts itself a second time and is then the other app in front. It closes by itself.
 
 ```
 pnpm install --frozen-lockfile
@@ -11,17 +11,17 @@ cd spikes/glass
 cargo run --locked --release -- --out ~/Desktop/sneck-glass
 ```
 
-It needs macOS 26 or later on Apple silicon. The program that starts it, such as Terminal, needs the permission "Screen & System Audio Recording", or the pictures show only the wallpaper.
+It needs macOS 26 or later on Apple silicon. The program that starts it, such as Terminal, needs the permission "Screen & System Audio Recording", or the pictures show only the wallpaper, and "Accessibility" for the keys and clicks of those two sets.
 
-| Set | Pictures |
+| Set | What it does |
 |---|---|
-| `settle` | None. How fast the glass follows what is behind it, and what the system says about itself |
-| `measure` | The material alone, in both styles, with five tints, with and without the keyboard |
-| `look` | The interface on glass and on the solid ground |
-| `pieces` | Four ways to draw the two controls at the bottom |
-| `around` | The web view inside the glass instead of above it |
-| `panel` | A panel that has the keyboard while another app is in front |
-| `timing` | None. How long the window takes to appear |
-| `reduce` | Glass while "Reduce transparency" is on. It runs only when asked for with `--set reduce` |
+| `open` | Opens ten times, and then over every ground, in both themes, on glass and solid |
+| `change` | Changes between glass and solid while the window is open, also with a page that hears of it too late |
+| `panel` | Opens over another app, in a window and in full screen, and sends real keys and clicks |
+| `strip` | Opens the small window of a message, which never gets the keyboard, over another app and beside the launcher |
+| `life` | Loads the page again, changes the height, the style and the screen, and closes the window |
+| `abort`, `stopped`, `again` | Ends the program between the note and the first drawing, and starts it two more times |
+| `timing` | Measures the time from the order to open until the window is on the screen |
+| `system` | Changes "Reduce transparency", "Increase contrast" and light or dark while the window is open. It changes settings of the Mac, so it runs only when asked for with `--set system` |
 
-Each set writes a file with one line of JSON per picture: what was asked for, what the window really was, and the colors that came out.
+Each set writes a file with one line of JSON for each step: what the window really was, who had the keyboard, and the colors that came out. `corner` is the mean color 2 points inside the upper left corner, and `rim` goes across the left edge.

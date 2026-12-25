@@ -21,6 +21,6 @@ export default {
     outDir: here("dist"),
     emptyOutDir: true,
     target: "es2022",
-    rolldownOptions: { input: [here("launcher.html"), here("stage.html")] },
+    rolldownOptions: { input: ["launcher.html", "stage.html", "strip.html"].map(here) },
   },
 };

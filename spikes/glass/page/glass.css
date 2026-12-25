@@ -4,50 +4,43 @@
   --round: 28px;
   --gap: 12px;
   --piece: 40px;
-  --cover: 85%;
-  --ground: light-dark(#f7fafb, #081113);
+  /* What the page paints on the glass: 55% in light and 62% in dark. */
+  --ground: light-dark(rgb(247 250 251 / 55%), rgb(8 17 19 / 62%));
   --veil: light-dark(#1a282b, #dce5e7);
 }
 
-:root[data-ground] body {
-  background: transparent;
-}
-
-:root[data-ground] .window {
-  border-radius: var(--round);
-}
-
-:root[data-words="false"] #root {
+:root[data-words="false"] body > * {
   visibility: hidden;
 }
 
-/* The page's own ground lies once between the glass and the text. */
 :root[data-ground="glass"] {
   --sneck-ground-outside: transparent;
   --sneck-text-secondary: light-dark(#394b50, #9faeb2);
   --sneck-border-control: light-dark(#54676c, #9faeb2);
 }
 
-:root[data-ground="glass"] .window {
-  background: color-mix(in srgb, var(--ground) var(--cover), transparent);
+:root[data-ground="glass"] body {
+  background: transparent;
 }
 
-/* A soft row with a strong tip in place of the solid bar, as one possible look. */
-:root[data-row="soft"] .bar-ink {
+:root[data-ground="glass"] .window {
+  border-radius: var(--round);
+  background: var(--ground);
+}
+
+/* A soft row with a strong tip in place of the solid bar. */
+:root[data-ground="glass"] .bar-ink {
   background: color-mix(in srgb, var(--veil) 12%, transparent);
   border-inline-end: 4px solid var(--sneck-line);
 }
 
-:root[data-row="soft"] .row-content[data-selected] :is(.row-main, .row-picture, .row-subtitle) {
+:root[data-ground="glass"] .row-content[data-selected] :is(.row-main, .row-picture, .row-subtitle) {
   color: var(--sneck-text);
 }
 
 /* The list runs under the pieces at the bottom and is gone before they begin. */
-:root[data-controls]:not([data-controls="none"]) .rows {
+:root[data-ground="glass"] .rows {
   padding-block-end: calc(var(--piece) + 2 * var(--gap));
-}
-
-:root[data-controls="fill"] .rows {
   mask-image: linear-gradient(
     to top,
     transparent calc(var(--piece) + var(--gap)),
@@ -60,13 +53,12 @@
   z-index: 10;
   /* On this side of the line. */
   inset: auto calc(48px + 4px + var(--gap)) var(--gap) var(--gap);
-  display: flex;
+  display: none;
   justify-content: space-between;
 }
 
-.pieces[hidden],
-.swatches[hidden] {
-  display: none;
+:root[data-ground="glass"] .pieces {
+  display: flex;
 }
 
 .piece {
@@ -107,37 +99,7 @@
 }
 
 /* What Apple advises for things on top of glass: a fill and an edge. */
-:root[data-controls="fill"] .pieces .piece-ground {
+.piece-ground {
   background: color-mix(in srgb, var(--veil) 12%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--veil) 24%, transparent);
-}
-
-/* The material of the system, drawn by WebKit for this element. */
-:root[data-controls="page-glass"] .pieces .piece-ground {
-  -apple-visual-effect: -apple-system-glass-material-media-controls;
-}
-
-/* A blur of the page, only to compare. */
-:root[data-controls="page-blur"] .pieces .piece-ground {
-  background: color-mix(in srgb, var(--ground) 40%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--veil) 24%, transparent);
-  -webkit-backdrop-filter: blur(16px) saturate(1.6);
-  backdrop-filter: blur(16px) saturate(1.6);
-}
-
-.swatches {
-  position: fixed;
-  z-index: 9;
-  inset: 128px 64px auto 24px;
-  display: grid;
-  gap: 16px;
-}
-
-.piece-swatch {
-  height: 48px;
-  padding-inline: 24px;
-}
-
-.piece-swatch .piece-ground {
-  border-radius: 24px;
 }

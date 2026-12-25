@@ -1,11 +1,3 @@
-/** How the two pieces at the bottom are drawn. "native" leaves them to AppKit. */
-export type Controls = "none" | "fill" | "page-glass" | "page-blur" | "native";
-
-/** The glass effects in WebKit's own list of CSS values. */
-const effects = ["", "-clear", "-subdued", "-media-controls", "-media-controls-subdued"].map(
-  (end) => `-apple-system-glass-material${end}`,
-);
-
 function piece(kind: string, ...inside: (Node | string)[]): HTMLElement {
   const element = document.createElement("div");
   element.className = `piece piece-${kind}`;
@@ -46,18 +38,4 @@ export function makeControls(): HTMLElement {
     piece("capsule", words("Open, Enter"), words("More, Tab", true)),
   );
   return both;
-}
-
-/** One piece for each effect, so that a picture shows which of them WebKit
- * really draws. */
-export function makeSwatches(): HTMLElement {
-  const all = document.createElement("div");
-  all.className = "swatches";
-  for (const effect of effects) {
-    const one = piece("swatch", words(effect.replace("-apple-system-glass-", "")));
-    one.querySelector<HTMLElement>(".piece-ground")?.style.setProperty("-apple-visual-effect", effect);
-    all.append(one);
-  }
-  all.hidden = true;
-  return all;
 }

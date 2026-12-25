@@ -1,14 +1,16 @@
 name: Glass on a real Mac
 
-# Builds the test app in spikes/glass, which puts the interface on the glass of
-# macOS, and photographs the screen. Nothing of it is part of the product.
+# Builds the test app in spikes/glass, which opens the interface on the glass of
+# macOS with the window code of crates/platform, and photographs the screen. The
+# app itself is not part of the product.
 #
 # The runner macos-26 has macOS 26, and xcode-27 has macOS 27.
 on:
   push:
-    branches: [build/glass]
+    branches: [build/glass-native]
     paths:
       - .github/workflows/glass.yml
+      - crates/platform/**
       - spikes/glass/**
   workflow_dispatch:
 
@@ -86,13 +88,21 @@ jobs:
         timeout-minutes: 25
         run: '"$GLASS" --out "$PICTURES" --sharp'
 
-      # The setting is switched on while the app runs, to see whether it notices.
-      - name: Take the pictures with less transparency
+      # This one changes settings of the system while the window is open.
+      - name: Take the pictures while the system changes
         if: always()
         timeout-minutes: 8
+        run: '"$GLASS" --out "$PICTURES" --sharp --set system'
+
+      # What macOS says about a crash of the app, apart from the one on purpose.
+      - name: Look for crashes
+        if: always()
         run: |
-          (sleep 15 && defaults write com.apple.universalaccess reduceTransparency -bool true) &
-          "$GLASS" --out "$PICTURES" --sharp --set reduce
+          mkdir -p "$PICTURES"
+          ls ~/Library/Logs/DiagnosticReports || true
+          cp ~/Library/Logs/DiagnosticReports/sneck-glass* "$PICTURES" || true
+          dyld_info -exports /System/Library/PrivateFrameworks/UniversalAccess.framework/UniversalAccess \
+            | grep -iE 'transparen|contrast' || true
 
       - name: Keep the pictures
         if: always()
