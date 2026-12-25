@@ -20,7 +20,7 @@
     "Skip a file already in the chosen format instead of compressing it again",
     "Refuse CMYK JPEGs with a clear message",
     "A quality slider appears for JPEG and WebP, starting at 90",
-    "Skip cloud-only files, say how many, and offer to download them"
+    "Skip cloud-only files and say how many. Version one never downloads them"
   ],
   "test": "Input: logo.png, 100 by 100 pixels, every pixel fully clear black, RGBA (0, 0, 0, 0), in a folder that already has logo.jpg. Convert to JPEG at quality 90. Expected: a new 'logo 2.jpg' of 100 by 100 pixels where every pixel decodes to RGB (255, 255, 255). logo.png and logo.jpg are unchanged. Then convert an animated WebP. Expected: a refusal that names the file, and no new file.",
   "unverified": "Adding a color profile to the webp crate's output through img-parts. Test it with a Display P3 photo."

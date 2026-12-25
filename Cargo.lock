@@ -3877,7 +3877,6 @@ dependencies = [
  "sha1",
  "sha2",
  "sneck-contracts",
- "sneck-platform",
  "thiserror 2.0.21",
  "toml",
  "unicode-normalization",

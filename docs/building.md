@@ -33,6 +33,16 @@ Every commit needs a GitHub no-reply address as author and committer, and its me
 
 All TypeScript in `apps/desktop/ui` and in each folder of `packages` is type-checked, and every `*.test.ts(x)` and `*.spec.ts(x)` file there is run. TypeScript anywhere else is not covered until it has its own `tsconfig.json` and `typecheck` script in a folder listed in `pnpm-workspace.yaml`.
 
+## Before a release
+
+Every operation that is due has to be ready. This test fails and lists the ones that are missing, here for milestone 1:
+
+```
+SNECK_MILESTONE=1 scripts/with-compile-lock.sh cargo test -p sneck-actions --test registry -- --ignored
+```
+
+The milestones are 1, 2a, 2b and 2c, and each one includes those before it. `scripts/check.sh` leaves this test out, because it fails until the milestone is done.
+
 ## Run the app
 
 ```

@@ -17,7 +17,7 @@
     "Drop scripts, launch actions, and attachments",
     "The list can be reordered before joining. The same file may appear twice",
     "Write a temporary file, reopen it, and compare the page count, sizes, and rotations. Then rename without replacing",
-    "Skip cloud-only files, name them, and offer to download them",
+    "Skip cloud-only files and name them. Version one never downloads them",
     "If lopdf fails the pinned test files, switch to PDFium and refuse any file where FPDF_GetSecurityHandlerRevision is not -1"
   ],
   "test": "Input: A.pdf with 2 portrait pages reading A1 and A2, and B.pdf with 3 pages reading B1, B2 (landscape), and B3. Order: B, then A. Expected: one new 5-page PDF reading B1, B2, B3, A1, A2, where only page 2 is landscape. Then add C.pdf, which opens normally but has an owner password, and separately D.pdf, which needs a password to open. Expected: a refusal naming C.pdf, a refusal naming D.pdf, and no output file either time.",
