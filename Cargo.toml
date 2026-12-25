@@ -45,7 +45,9 @@ unicode-segmentation = "=1.14.0"
 
 # Numbers, dates and formats
 base64 = "=0.23.1"
-jiff = { version = "=1.1.1", features = ["tzdb-bundle-always"] }
+# It never reads the time zone files of the computer, so that the same call gives
+# the same answer everywhere.
+jiff = { version = "=1.1.1", default-features = false, features = ["std", "tz-system", "tz-fat", "tzdb-bundle-always", "tzdb-bundle-platform", "perf-inline"] }
 num-bigint = "=0.5.1"
 qrcodegen = "=1.8.0"
 rust_decimal = "=1.43.0"
