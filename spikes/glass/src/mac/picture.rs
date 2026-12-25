@@ -106,6 +106,20 @@ pub fn measure(file: &Path) -> Result<Numbers, Problem> {
     })
 }
 
+/// The mean of 16 by 16 pixels in the middle of a picture.
+pub fn middle(file: &Path) -> Result<[u8; 3], Problem> {
+    let Pixels { wide, high, colors } = read(file)?;
+    let mut sum = [0_u32; 3];
+    for y in high / 2 - 8..high / 2 + 8 {
+        for x in wide / 2 - 8..wide / 2 + 8 {
+            for (part, value) in sum.iter_mut().zip(colors[y * wide + x]) {
+                *part += u32::from(value);
+            }
+        }
+    }
+    Ok(sum.map(|part| (part / 256) as u8))
+}
+
 /// How many pixels of two pictures differ at all, and by how much at most.
 pub fn compare(one: &Path, two: &Path) -> Result<Value, Problem> {
     let (one, two) = (read(one)?, read(two)?);

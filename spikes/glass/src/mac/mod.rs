@@ -634,7 +634,31 @@ impl Desk {
         let glass = Arc::clone(&self.glass);
         self.main(move |_| glass.hide(handle))??;
         input::press(Key::X);
-        step("5 hidden, typed x")
+        step("5 hidden, typed x")?;
+
+        // A small glass is not as dark or as light as a big one. This is the glass
+        // alone, which the page has to be readable on.
+        drop(other);
+        self.main(move |mtm| window(mtm, stage).orderFrontRegardless())?;
+        page::ask(
+            &strip,
+            "document.querySelector('main').style.visibility = 'hidden'",
+        )?;
+        for theme in THEMES {
+            for behind in ["white", "black"] {
+                self.put_behind(behind)?;
+                let glass = Arc::clone(&self.glass);
+                self.main(move |_| glass.open(handle, Self::now(theme), |_| {}))??;
+                sleep(REST);
+                let name = format!("{}-bare-{behind}", word(theme));
+                let file = self.file(&name);
+                picture::take(Some(place), &file)?;
+                self.note(&json!({ "bare": name, "glass": picture::middle(&file)? }))?;
+                let glass = Arc::clone(&self.glass);
+                self.main(move |_| glass.hide(handle))??;
+            }
+        }
+        Ok(())
     }
 
     /// The page loads again, the screen changes, and the window closes.
