@@ -980,7 +980,26 @@ export const interfaceNotices: Notices<sneck.InterfaceNotices> = {
         "search": "re",
         "selected": "red",
         "view": "v1"
-      }
+      },
+      "page": 2
+    },
+    {
+      "kept": {
+        "fields": {
+          "due": {
+            "is_date": true,
+            "value": ""
+          },
+          "name": {
+            "is_date": false,
+            "value": "2026-12-23"
+          }
+        },
+        "search": "re",
+        "selected": "red",
+        "view": "v1"
+      },
+      "page": null
     }
   ],
   "view.lost": [
@@ -1528,7 +1547,9 @@ export const extensionNotices: Notices<sneck.ExtensionNotices> = {
     {}
   ],
   "view.back": [
-    {}
+    {
+      "page": 2
+    }
   ],
   "view.changed": [
     {

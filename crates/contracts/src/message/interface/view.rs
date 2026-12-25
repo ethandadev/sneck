@@ -88,8 +88,14 @@ pub struct ViewUsed {
 }
 
 /// Esc in a view. It goes one page back, or closes if there is none under it.
+/// Where `View::is_on_top` says no, nothing happens, because the page that the
+/// person wanted to leave is gone already.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(optional_fields = nullable)]
 pub struct LeaveView {
+    /// The root of the page that the window showed when the person pressed Esc,
+    /// or nothing if it had none to show.
+    pub page: Option<NodeId>,
     pub kept: Kept,
 }
 

@@ -457,6 +457,13 @@ impl View {
                 if source.check().is_ok() && details.any(|markdown| markdown.contains(url)))
     }
 
+    /// Whether `page` is the root that is on top now, or both have none. The
+    /// person can press Esc on a page that its owner has just taken away, and
+    /// then the page under it must stay.
+    pub fn is_on_top(&self, page: Option<NodeId>) -> bool {
+        self.roots.last().copied() == page
+    }
+
     /// The field for which the main window may open the file dialog. Only one on
     /// the page that is shown counts.
     pub fn file_picker(&self, field: NodeId) -> Option<&FilePicker> {

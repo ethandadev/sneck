@@ -27,6 +27,7 @@ use sneck_contracts::message::extension::window::{
 };
 use sneck_contracts::names::{CommandName, ExtensionId, ManifestName, ViewId};
 use sneck_contracts::value::Json;
+use sneck_contracts::view::NodeId;
 
 use super::{Samples, interface, parts};
 
@@ -123,7 +124,7 @@ pub fn add(samples: &mut Samples) {
     samples.notice(Extension, ExtensionToastClosed { number: 1 });
     let event = parts::event();
     samples.notice(Extension, ExtensionViewUsed { event });
-    samples.notice(Extension, GoBack {});
+    samples.notice(Extension, GoBack { page: NodeId(2) });
     system(samples);
     window(samples);
 }

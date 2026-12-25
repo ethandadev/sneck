@@ -1397,9 +1397,13 @@ export type Generation = number;
 
 /**
  * Esc while another page is under this one. The extension takes the top one
- * away.
+ * away, unless another page is on top by now.
  */
-export type GoBack = Record<symbol, never>;
+export type GoBack = {
+/**
+ * The root of the page that the person wanted to leave.
+ */
+page: NodeId, };
 
 export type Grid = { title?: string | null, search?: SearchField | null, layout: GridLayout,
 /**
@@ -1641,8 +1645,15 @@ export type LeaveCommand = { clears_search: boolean, };
 
 /**
  * Esc in a view. It goes one page back, or closes if there is none under it.
+ * Where `View::is_on_top` says no, nothing happens, because the page that the
+ * person wanted to leave is gone already.
  */
-export type LeaveView = { kept: Kept, };
+export type LeaveView = {
+/**
+ * The root of the page that the window showed when the person pressed Esc,
+ * or nothing if it had none to show.
+ */
+page?: NodeId | null, kept: Kept, };
 
 /**
  * What a link leads to, which its part before the colon says.

@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::message::{Message, Method, Party};
-use crate::view::{Toast, ViewEvent, ViewUpdate};
+use crate::view::{NodeId, Toast, ViewEvent, ViewUpdate};
 
 pub const METHODS: &[Method] = &[
     Method::notice::<ExtensionViewChanged>(),
@@ -52,9 +52,12 @@ pub struct ExtensionViewUsed {
 }
 
 /// Esc while another page is under this one. The extension takes the top one
-/// away.
+/// away, unless another page is on top by now.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-pub struct GoBack {}
+pub struct GoBack {
+    /// The root of the page that the person wanted to leave.
+    pub page: NodeId,
+}
 
 impl Message for ExtensionViewChanged {
     const METHOD: &'static str = "view.changed";

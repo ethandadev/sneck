@@ -127,6 +127,19 @@ fn going_back_shows_the_page_that_was_there() {
 
 /// The fields and what comes out of them stand in one form.
 #[test]
+fn a_late_esc_leaves_no_other_page() {
+    let mut view = View::default();
+    assert!(view.is_on_top(None));
+    view.roots = vec![NodeId(1), NodeId(5), NodeId(9)];
+    assert!(view.is_on_top(Some(NodeId(9))));
+    // The page went away by itself just before the person pressed Esc on it.
+    view.roots.pop();
+    assert!(!view.is_on_top(Some(NodeId(9))));
+    assert!(!view.is_on_top(Some(NodeId(1))));
+    assert!(!view.is_on_top(None));
+}
+
+#[test]
 fn a_form_can_hold_its_result() {
     let form = Form::default();
     let page = View::from(Element::from(form).child(Detail::default()));

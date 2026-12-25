@@ -300,8 +300,10 @@ fn views(samples: &mut Samples) {
     samples.notice(Interface, closed);
     let event = parts::event();
     samples.request(Interface, ViewUsed { event }, done());
-    let kept = parts::kept();
-    samples.notice(Interface, LeaveView { kept });
+    for page in [Some(NodeId(2)), None] {
+        let kept = parts::kept();
+        samples.notice(Interface, LeaveView { page, kept });
+    }
     samples.notice(Interface, ViewLost { view: view() });
     let url = "https://example.com/a".to_owned();
     samples.notice(Interface, OpenViewLink { view: view(), url });

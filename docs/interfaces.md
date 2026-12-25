@@ -91,6 +91,7 @@ Which app opens a link is a question for the system too, so the guard refuses it
 A `View` is a flat map of nodes that name their children, and a list of pages, each with its own root. The last page is shown, and Esc goes back to the one under it. Code writes nested `Element` values and turns them into a `View`. `changes_to` finds the difference to the next one, and `apply` checks a whole update before it changes anything. It checks only the pictures that come with the update, so a receiver starts with an empty view.
 
 - A handler is an id. The interface sends back the id, a value and the `revision` of the update that it had drawn, never a call. The reply to `view.used` says how it went.
+- Esc names the page that the window showed, as its root. If `View::is_on_top` says no, another page is on top by now, and `view.leave` and `view.back` do nothing.
 - A built-in action gets its handler ids from `Screen::on`. The id comes from the call itself, so an event that arrives late cannot start a different one. Each needs a sentence, and the same call has the same one everywhere in a screen. Tests stop if not. `effects` in `view.changed` says how far each handler reaches.
 - Rows are told apart by `key`. Node ids of built-in actions follow the position.
 - `LoadState` says whether the view is ready, loading, partly there or failed. What is already there stays usable. A `Detail` beside a list has a `loading` of its own. For one that is a whole page its owner sets both, and they agree.
