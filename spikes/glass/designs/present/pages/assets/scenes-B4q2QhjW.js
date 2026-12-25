@@ -1,0 +1,1 @@
+export{n as makeFake}from"./scenes-DL0Dn6aK.js";

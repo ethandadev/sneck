@@ -1,0 +1,1 @@
+import{t as e}from"./jsx-runtime-C0-Hjw_K.js";var t=e(),n=new Map;function r(e,t){n.set(e,t)}function i({name:e,values:r={},onResult:i}){let a=n.get(e);return a?t.jsx(a,{values:r,onResult:i}):null}export{r as n,i as t};

@@ -1,0 +1,26 @@
+{
+  "pages": "pages",
+  "shots": [
+    { "name": "launcher", "page": "index.html?scene=search/usual&system=macos&material=glass&clock=12" },
+    {
+      "name": "third-row",
+      "page": "index.html?scene=search/usual&system=macos&material=glass&clock=12",
+      "over": ["bright"],
+      "do": [{ "press": "Down" }, { "press": "Down" }, { "press": "Down" }]
+    },
+    {
+      "name": "typed",
+      "page": "index.html?scene=search/usual&system=macos&material=glass&clock=12",
+      "over": ["bright"],
+      "do": [{ "type": "weather" }, { "wait": 500 }]
+    },
+    {
+      "name": "settings",
+      "page": "settings.html?system=macos&clock=12",
+      "framed": true,
+      "width": 1024,
+      "height": 640,
+      "over": ["bright"]
+    }
+  ]
+}

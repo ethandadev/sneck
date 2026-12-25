@@ -1,0 +1,14 @@
+{
+  "pages": "../present/pages",
+  "style": "symbols.css",
+  "script": "symbols.js",
+  "shots": [
+    { "name": "launcher", "page": "index.html?scene=search/usual&system=macos&material=glass&clock=12" },
+    {
+      "name": "third-row",
+      "page": "index.html?scene=search/usual&system=macos&material=glass&clock=12",
+      "over": ["bright"],
+      "do": [{ "press": "Down" }, { "press": "Down" }, { "press": "Down" }]
+    }
+  ]
+}

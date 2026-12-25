@@ -1,0 +1,5 @@
+/* Nothing changes but the font. */
+:root {
+  --sneck-font-reading: system-ui, sans-serif;
+  --sneck-font-exact: ui-monospace, monospace;
+}

@@ -1,0 +1,7 @@
+{
+  "pages": "../present/pages",
+  "style": "system-font.css",
+  "shots": [
+    { "name": "launcher", "page": "index.html?scene=search/usual&system=macos&material=glass&clock=12" }
+  ]
+}

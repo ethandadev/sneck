@@ -1,0 +1,1 @@
+var e=16777216,t=1200,n=3e5,r=`sneck-picture`;export{r as i,t as n,e as r,n as t};

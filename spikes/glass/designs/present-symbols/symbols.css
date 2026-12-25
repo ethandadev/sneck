@@ -1,0 +1,11 @@
+/* The font of the system, and its symbols in place of the line icons. */
+:root {
+  --sneck-font-reading: system-ui, sans-serif;
+  --sneck-font-exact: ui-monospace, monospace;
+}
+
+.row-picture {
+  --symbol-size: 15;
+  --symbol-weight: regular;
+  --symbol-scale: medium;
+}
