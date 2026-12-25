@@ -185,10 +185,9 @@ impl Glass {
         panel
     }
 
-    /// Shows the window and gives it the keyboard, if it may have it. `tell` gets the look that the
-    /// page has to draw, after the window has the ground for it.
+    /// Shows the window and gives it the keyboard, if it may have it. `tell` gets the
+    /// look that the page has to draw, after the window has the ground for it.
     pub fn open(&self, window: WindowHandle, now: Look, tell: impl FnOnce(Look)) -> Answer<Look> {
-        self.native.is_shown(window)?;
         let look = self.dress(window, now, tell)?;
         let shown = self.native.show(window);
         if shown.is_err() {

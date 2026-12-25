@@ -504,6 +504,14 @@ fn a_window_that_is_gone_is_an_error_and_writes_nothing() {
 }
 
 #[test]
+fn a_window_that_closes_while_the_page_is_told_leaves_no_note() {
+    let desk = Desk::new(true);
+    let tell = |_| desk.fake.record().closed.push(ONE);
+    desk.glass.open(ONE, NOW, tell).unwrap_err();
+    assert!(!desk.noted());
+}
+
+#[test]
 fn the_page_may_ask_while_it_is_told() {
     let desk = Desk::new(true);
     desk.glass
