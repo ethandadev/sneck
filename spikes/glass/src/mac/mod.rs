@@ -125,7 +125,10 @@ fn run(set: String, folder: PathBuf, sharp: bool) -> ExitCode {
             let handle = app.handle().clone();
             thread::spawn(move || {
                 let name = desk.set.clone();
-                let done = desk.work();
+                let done = desk.work().and_then(|()| match thrown::how_many() {
+                    0 => Ok(()),
+                    many => Err(format!("the system threw {many} exceptions").into()),
+                });
                 if let Err(problem) = &done {
                     eprintln!("{name}: {problem}");
                 }
